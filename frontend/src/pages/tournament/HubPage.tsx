@@ -42,6 +42,11 @@ export function HubPage() {
         <Badge color={STATUS_COLORS[tournament.status]} size="lg">{tournament.status}</Badge>
       </Group>
 
+      <Button variant="subtle" leftSection={<IconCards size={16} />} mb="md"
+        onClick={() => navigate(`/tournament/${id}/cubes`)}>
+        {t("hub.cubeList")}
+      </Button>
+
       {tournament.status === "SETUP" && (
         <Alert color="gray" title={t("hub.waitingForAdmin")} mb="md">
           {t("hub.waitingForAdminDesc")}

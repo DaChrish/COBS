@@ -47,6 +47,30 @@ export interface Cube {
   max_players: number | null;
 }
 
+export interface CubePhoto {
+  type: "pool" | "deck" | "checkout";
+  filename: string;
+  url: string;
+}
+
+export interface CubePhotoPlayer {
+  username: string;
+  record: string;
+  photos: CubePhoto[];
+}
+
+export interface CubePhotoGallery {
+  cube: {
+    id: string;
+    name: string;
+    image_url: string | null;
+    artist: string | null;
+    notes: string;
+    description: string;
+  };
+  players: CubePhotoPlayer[];
+}
+
 export interface Vote {
   tournament_cube_id: string;
   cube_name: string;

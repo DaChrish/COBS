@@ -44,6 +44,7 @@ import {
   IconPlus,
   IconTrash,
   IconCopy,
+  IconCheck,
 } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "../../hooks/useApi";
@@ -261,6 +262,13 @@ function CubesTab({ tournament, onRefetch }: { tournament: TournamentDetail; onR
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [copiedCube, setCopiedCube] = useState<string | null>(null);
+
+  const copyPublicLink = (cubeId: string) => {
+    navigator.clipboard.writeText(`${window.location.origin}/cube/${tournament.id}/${cubeId}`);
+    setCopiedCube(cubeId);
+    setTimeout(() => setCopiedCube((c) => (c === cubeId ? null : c)), 1500);
+  };
 
   // Create-modal state
   const [createOpen, setCreateOpen] = useState(false);
@@ -433,14 +441,27 @@ function CubesTab({ tournament, onRefetch }: { tournament: TournamentDetail; onR
                     })()}
                   </Table.Td>
                   <Table.Td>
-                    <ActionIcon
-                      color="red"
-                      variant="subtle"
-                      loading={removing === c.cube_id}
-                      onClick={() => removeCube(c.cube_id)}
-                    >
-                      <IconTrash size={16} />
-                    </ActionIcon>
+                    <Group gap={4} justify="flex-end" wrap="nowrap">
+                      {tournament.status === "FINISHED" && (
+                        <Tooltip label={copiedCube === c.cube_id ? t("cubeGallery.linkCopied") : t("cubeGallery.copyLink")}>
+                          <ActionIcon
+                            variant="subtle"
+                            color={copiedCube === c.cube_id ? "green" : "gray"}
+                            onClick={() => copyPublicLink(c.cube_id)}
+                          >
+                            {copiedCube === c.cube_id ? <IconCheck size={16} /> : <IconCopy size={16} />}
+                          </ActionIcon>
+                        </Tooltip>
+                      )}
+                      <ActionIcon
+                        color="red"
+                        variant="subtle"
+                        loading={removing === c.cube_id}
+                        onClick={() => removeCube(c.cube_id)}
+                      >
+                        <IconTrash size={16} />
+                      </ActionIcon>
+                    </Group>
                   </Table.Td>
                 </Table.Tr>
               ))}

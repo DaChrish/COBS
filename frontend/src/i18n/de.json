@@ -99,7 +99,18 @@
     "tournamentFinishedDesc": "Das Turnier ist abgeschlossen.",
     "finalResults": "Endergebnis",
     "drafts": "Drafts",
-    "maxDrafts": "Max Drafts"
+    "maxDrafts": "Max Drafts",
+    "cubeList": "Cube-Liste"
+  },
+  "cubeGallery": {
+    "title": "Cubes",
+    "viewPhotos": "Fotos ansehen",
+    "photosWhenFinished": "Fotos sind verfügbar, sobald das Turnier beendet ist.",
+    "downloadAll": "Alle herunterladen (ZIP)",
+    "noPhotos": "Noch keine Fotos für diesen Cube.",
+    "notAvailable": "Diese Foto-Galerie ist nicht verfügbar.",
+    "copyLink": "Öffentlichen Link kopieren",
+    "linkCopied": "Link kopiert!"
   },
   "vote": {
     "myVotes": "Meine Votes",

@@ -9,6 +9,8 @@ import { DashboardPage } from "./pages/DashboardPage";
 import { AccountPage } from "./pages/AccountPage";
 import { HubPage } from "./pages/tournament/HubPage";
 import { VotePage } from "./pages/tournament/VotePage";
+import { CubeListPage } from "./pages/tournament/CubeListPage";
+import { CubeGalleryPage } from "./pages/CubeGalleryPage";
 import { DraftPage } from "./pages/tournament/DraftPage";
 import { StandingsPage } from "./pages/tournament/StandingsPage";
 import { AdminOverview } from "./pages/admin/AdminOverview";
@@ -22,11 +24,13 @@ export function App() {
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/join" element={<JoinPage />} />
+        <Route path="/cube/:tournamentId/:cubeId" element={<CubeGalleryPage />} />
         <Route element={<Layout />}>
           <Route path="/" element={<AuthGuard><DashboardPage /></AuthGuard>} />
           <Route path="/account" element={<AuthGuard><AccountPage /></AuthGuard>} />
           <Route path="/tournament/:id" element={<AuthGuard><HubPage /></AuthGuard>} />
           <Route path="/tournament/:id/vote" element={<AuthGuard><VotePage /></AuthGuard>} />
+          <Route path="/tournament/:id/cubes" element={<AuthGuard><CubeListPage /></AuthGuard>} />
           <Route path="/tournament/:id/draft/:round" element={<AuthGuard><DraftPage /></AuthGuard>} />
           <Route path="/tournament/:id/standings" element={<AuthGuard><StandingsPage /></AuthGuard>} />
           <Route path="/admin" element={<AdminGuard><AdminOverview /></AdminGuard>} />
