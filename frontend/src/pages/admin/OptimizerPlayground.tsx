@@ -37,6 +37,7 @@ import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useApi } from "../../hooks/useApi";
 import { apiFetch } from "../../api/client";
+import { describeFailure } from "../../utils/errors";
 import type { Tournament, Simulation, CubeVoteSummary, BatchAnalysis, SimulateMultiRoundResponse } from "../../api/types";
 
 export function OptimizerPlayground() {
@@ -153,7 +154,7 @@ export function OptimizerPlayground() {
       const sims = await apiFetch<Simulation[]>(`/tournaments/${selectedTournament}/simulations`);
       setSimulations(sims);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("optimizerPlayground.loadError"));
+      setError(describeFailure(e, t("optimizerPlayground.loadError"), t));
     }
   };
 
@@ -189,7 +190,7 @@ export function OptimizerPlayground() {
       setSimulations((prev) => [sim, ...prev]);
       setSelectedSim(sim);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("optimizerPlayground.simulationFailed"));
+      setError(describeFailure(e, t("optimizerPlayground.simulationFailed"), t));
     } finally {
       setSimulating(false);
     }
@@ -230,7 +231,7 @@ export function OptimizerPlayground() {
       );
       setMultiResult(res);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("optimizerPlayground.simulationFailed"));
+      setError(describeFailure(e, t("optimizerPlayground.simulationFailed"), t));
     } finally {
       setMultiRunning(false);
     }
@@ -245,7 +246,7 @@ export function OptimizerPlayground() {
       setSimulations((prev) => prev.filter((s) => s.id !== simId));
       if (selectedSim?.id === simId) setSelectedSim(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("optimizerPlayground.deleteFailed"));
+      setError(describeFailure(e, t("optimizerPlayground.deleteFailed"), t));
     }
   };
 
@@ -264,7 +265,7 @@ export function OptimizerPlayground() {
       setTestModalOpen(false);
       setSelectedTournament(t.tournament_id);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("optimizerPlayground.testTournamentFailed"));
+      setError(describeFailure(e, t("optimizerPlayground.testTournamentFailed"), t));
     } finally {
       setTestLoading(false);
     }
@@ -302,7 +303,7 @@ export function OptimizerPlayground() {
       setBatchAnalyses((prev) => [result, ...prev]);
       setSelectedBatch(result);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("optimizerPlayground.batchAnalysisFailed"));
+      setError(describeFailure(e, t("optimizerPlayground.batchAnalysisFailed"), t));
     } finally {
       setBatchRunning(false);
     }
@@ -314,7 +315,7 @@ export function OptimizerPlayground() {
       setBatchAnalyses((prev) => prev.filter((b) => b.id !== id));
       if (selectedBatch?.id === id) setSelectedBatch(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("optimizerPlayground.deleteFailed"));
+      setError(describeFailure(e, t("optimizerPlayground.deleteFailed"), t));
     }
   };
 

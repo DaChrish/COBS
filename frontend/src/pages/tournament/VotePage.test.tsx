@@ -69,12 +69,12 @@ describe("VotePage", () => {
 
     await voteDesiredAndSave();
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(de.draft.noConnection);
+    expect(await screen.findByRole("alert")).toHaveTextContent(`${de.vote.saveFailed}: ${de.errors.noConnection}`);
   });
 
   it("can save again after a failure", async () => {
     mockFetch
-      .mockRejectedValueOnce(new ApiError(500, "HTTP 500"))
+      .mockRejectedValueOnce(new ApiError(500, null))
       .mockResolvedValueOnce(undefined);
     renderWithProviders(<VotePage />);
 

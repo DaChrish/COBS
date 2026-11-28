@@ -32,6 +32,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { useApi } from "../../hooks/useApi";
 import { apiFetch } from "../../api/client";
 import { notifyError } from "../../utils/notify";
+import { describeError, describeFailure } from "../../utils/errors";
 import { MarkdownNotes } from "../../components/MarkdownNotes";
 import { TRANS_PLAIN_VALUES } from "../../i18n/trans";
 import type { Cube } from "../../api/types";
@@ -92,7 +93,7 @@ export function AdminCubes() {
       setCubeName(meta.name);
       setMaxPlayers(meta.max_players ?? undefined);
     } catch (e) {
-      alert(e instanceof Error ? e.message : t("adminCubes.loadError"));
+      alert(describeFailure(e, t("adminCubes.loadError"), t));
     } finally {
       setLoading(false);
     }
@@ -121,7 +122,7 @@ export function AdminCubes() {
       setPreview(null);
       await refetch();
     } catch (e) {
-      notifyError(e instanceof Error ? e.message : t("common.error"));
+      notifyError(describeError(e, t));
     } finally {
       setLoading(false);
     }
@@ -138,7 +139,7 @@ export function AdminCubes() {
       await refetch();
       setConfirmDelete(null);
     } catch (e) {
-      notifyError(e instanceof Error ? e.message : t("common.error"));
+      notifyError(describeError(e, t));
     } finally {
       setDeleting(false);
     }
@@ -156,7 +157,7 @@ export function AdminCubes() {
       setConfirmRefresh(null);
       await refetch();
     } catch (e) {
-      notifyError(e instanceof Error ? e.message : t("common.error"));
+      notifyError(describeError(e, t));
     } finally {
       setLoading(false);
     }

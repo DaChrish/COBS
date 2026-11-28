@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from "react";
-import { ApiError, apiFetch, apiUpload } from "../api/client";
+import { apiFetch, apiUpload } from "../api/client";
 import i18n from "../i18n";
+import { describeError, describeFailure } from "../utils/errors";
 import { notifyError } from "../utils/notify";
 
 export type PhotoType = "POOL" | "DECK" | "RETURNED";
@@ -10,22 +11,6 @@ export interface UploadState {
   /** Files already sent successfully. */
   done: number;
   total: number;
-}
-
-/**
- * A readable text for a failed photo request. The server's text when it sent
- * one; otherwise (e.g. a proxy answering 413 without JSON, or no connection)
- * a fallback that names the action.
- */
-export function describePhotoError(err: unknown, actionKey: string): string {
-  const action = i18n.t(actionKey);
-  if (err instanceof ApiError) {
-    if (err.message && err.message !== `HTTP ${err.status}`) return err.message;
-    if (err.status === 413) return i18n.t("draft.uploadTooLarge");
-    return `${action} (HTTP ${err.status})`;
-  }
-  if (err instanceof TypeError) return `${action}: ${i18n.t("draft.noConnection")}`;
-  return err instanceof Error && err.message ? `${action}: ${err.message}` : action;
 }
 
 export function usePhotoUpload(opts: {
@@ -46,7 +31,7 @@ export function usePhotoUpload(opts: {
     try {
       await onChanged();
     } catch (err) {
-      notifyError(describePhotoError(err, "draft.photosLoadFailed"));
+      notifyError(describeFailure(err, i18n.t("draft.photosLoadFailed"), i18n.t));
     }
   }, [onChanged]);
 
@@ -62,7 +47,7 @@ export function usePhotoUpload(opts: {
         try {
           await apiUpload(`/tournaments/${tournamentId}/drafts/${draftId}/photos/${type}`, form);
         } catch (err) {
-          let message = `${files[i].name}: ${describePhotoError(err, "draft.uploadFailed")}`;
+          let message = `${files[i].name}: ${describeError(err, i18n.t)}`;
           const skipped = files.slice(i + 1).map((f) => f.name);
           if (skipped.length > 0) {
             message += ` – ${i18n.t("draft.uploadSkipped", { names: skipped.join(", ") })}`;
@@ -85,7 +70,7 @@ export function usePhotoUpload(opts: {
     try {
       await apiFetch(`/tournaments/${tournamentId}/drafts/${draftId}/photos/item/${id}`, { method: "DELETE" });
     } catch (err) {
-      notifyError(describePhotoError(err, "draft.deleteFailed"));
+      notifyError(describeFailure(err, i18n.t("draft.deleteFailed"), i18n.t));
     }
     await refresh();
   }, [tournamentId, draftId, refresh]);

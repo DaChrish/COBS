@@ -4,6 +4,7 @@ import { Container, Paper, Title, TextInput, PasswordInput, Button, Text, Group,
 import { IconCube, IconAlertCircle } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../hooks/useAuth";
+import { describeFailure } from "../utils/errors";
 
 export function LoginPage() {
   const { t } = useTranslation();
@@ -22,7 +23,7 @@ export function LoginPage() {
       await login(username, password);
       navigate("/");
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("login.loginFailed"));
+      setError(describeFailure(err, t("login.loginFailed"), t));
     } finally {
       setLoading(false);
     }

@@ -90,9 +90,18 @@ describe("usePhotoUpload", () => {
     expect(mockUpload).toHaveBeenCalledTimes(2);
     expect(mockNotifyError).toHaveBeenCalledTimes(1);
     const message = mockNotifyError.mock.calls[0][0];
-    expect(message).toContain("Invalid image file");
+    expect(message).toContain(de.errors.server.invalidImage);
     expect(message).toContain("b.txt");
     expect(message).toContain("c.jpg"); // named as not uploaded
+  });
+
+  it("shows a rejected file's server text translated, with the file name", async () => {
+    mockUpload.mockRejectedValueOnce(new ApiError(400, "Invalid image file"));
+    const { result } = setup("d1");
+
+    await act(() => result.current.uploadFiles([file("notes.txt")], "POOL"));
+
+    expect(mockNotifyError).toHaveBeenCalledWith(`notes.txt: ${de.errors.server.invalidImage}`);
   });
 
   it("refreshes photos even after a failure", async () => {
@@ -121,7 +130,7 @@ describe("usePhotoUpload", () => {
 
     expect(mockFetch).toHaveBeenCalledWith(
       "/tournaments/t1/drafts/d1/photos/item/p1", { method: "DELETE" });
-    expect(mockNotifyError).toHaveBeenCalledWith(expect.stringContaining("Photo not found"));
+    expect(mockNotifyError).toHaveBeenCalledWith(de.errors.server.photoNotFound);
   });
 
   it("keeps the files sent before a failure and refreshes so they show", async () => {
@@ -140,24 +149,23 @@ describe("usePhotoUpload", () => {
   });
 
   it("explains a rejection without a server text, e.g. 413 from the proxy", async () => {
-    mockUpload.mockRejectedValueOnce(new ApiError(413, "HTTP 413"));
+    mockUpload.mockRejectedValueOnce(new ApiError(413, null));
     const { result } = setup("d1");
 
     await act(() => result.current.uploadFiles([file("big.jpg")], "DECK"));
 
     const message = mockNotifyError.mock.calls[0][0];
-    expect(message).toContain(de.draft.uploadTooLarge);
+    expect(message).toBe(`big.jpg: ${de.errors.tooLarge}`);
   });
 
-  it("names the upload and the status when the server sends no text", async () => {
-    mockUpload.mockRejectedValueOnce(new ApiError(502, "HTTP 502"));
+  it("names the file and explains a server outage when the server sends no text", async () => {
+    mockUpload.mockRejectedValueOnce(new ApiError(502, null));
     const { result } = setup("d1");
 
     await act(() => result.current.uploadFiles([file("a.jpg")], "DECK"));
 
     const message = mockNotifyError.mock.calls[0][0];
-    expect(message).toContain(de.draft.uploadFailed);
-    expect(message).toContain("502");
+    expect(message).toBe(`a.jpg: ${de.errors.serverUnavailable}`);
   });
 
   it("explains a network failure", async () => {
@@ -166,7 +174,7 @@ describe("usePhotoUpload", () => {
 
     await act(() => result.current.uploadFiles([file("a.jpg")], "DECK"));
 
-    expect(mockNotifyError.mock.calls[0][0]).toContain(de.draft.noConnection);
+    expect(mockNotifyError.mock.calls[0][0]).toBe(`a.jpg: ${de.errors.noConnection}`);
     expect(result.current.upload).toBeNull();
   });
 

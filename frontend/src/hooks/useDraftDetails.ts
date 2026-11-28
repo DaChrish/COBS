@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch } from "../api/client";
 import type { Draft, DraftPhotoStatus, Match } from "../api/types";
+import i18n from "../i18n";
+import { describeFailure } from "../utils/errors";
 import { notifyError } from "../utils/notify";
-import { describePhotoError } from "./usePhotoUpload";
 import type { WSEvent } from "./useWebSocket";
 
 /**
@@ -58,7 +59,7 @@ export function useDraftDetails(
     const alreadyReported = failing.current.size > 0;
     failing.current.add(draftId);
     if (!alreadyReported) {
-      notifyError(describePhotoError(failure.reason, "adminTournament.draftDetailsLoadFailed"));
+      notifyError(describeFailure(failure.reason, i18n.t("adminTournament.draftDetailsLoadFailed"), i18n.t));
     }
   }, [tournamentId]);
 

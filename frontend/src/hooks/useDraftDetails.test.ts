@@ -2,6 +2,7 @@ import { act, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, apiFetch } from "../api/client";
 import type { Draft, DraftPhotoStatus, Match } from "../api/types";
+import de from "../i18n/de.json";
 import { notifyError } from "../utils/notify";
 import { renderHookWithProviders } from "../test/render";
 import { useDraftDetails } from "./useDraftDetails";
@@ -179,7 +180,7 @@ describe("useDraftDetails", () => {
   it("keeps the last data and notifies once when reloading keeps failing", async () => {
     const { result } = setup([draft("d1", 1)]);
     await waitFor(() => expect(result.current.matchesByDraft.d1).toBeDefined());
-    mockFetch.mockRejectedValue(new ApiError(503, "HTTP 503"));
+    mockFetch.mockRejectedValue(new ApiError(503, null));
 
     for (let i = 0; i < 3; i++) {
       await act(async () => {
@@ -191,14 +192,15 @@ describe("useDraftDetails", () => {
     expect(result.current.matchesByDraft.d1[0].id).toBe("d1-m1");
     expect(result.current.photoStatus.d1.pool_deck_ready).toBe(1);
     expect(mockNotifyError).toHaveBeenCalledTimes(1);
-    expect(mockNotifyError.mock.calls[0][0]).toContain("503");
+    expect(mockNotifyError.mock.calls[0][0])
+      .toBe(`${de.adminTournament.draftDetailsLoadFailed}: ${de.errors.serverUnavailable}`);
 
     // After a successful reload, a new failure is reported again.
     serve();
     await act(async () => {
       result.current.handleEvent({ event: "match_reported", data: { match_id: "x", draft_id: "d1" } });
     });
-    mockFetch.mockRejectedValue(new ApiError(503, "HTTP 503"));
+    mockFetch.mockRejectedValue(new ApiError(503, null));
     await act(async () => {
       result.current.handleEvent({ event: "match_reported", data: { match_id: "x", draft_id: "d1" } });
     });

@@ -6,6 +6,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { apiFetch } from "../api/client";
 import { useAuth } from "../hooks/useAuth";
 import { TRANS_PLAIN_VALUES } from "../i18n/trans";
+import { describeFailure } from "../utils/errors";
 
 export function JoinPage() {
   const { t } = useTranslation();
@@ -28,7 +29,7 @@ export function JoinPage() {
       });
       navigate(`/tournament/${res.tournament_id}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("join.joinFailed"));
+      setError(describeFailure(err, t("join.joinFailed"), t));
     } finally {
       setLoading(false);
     }
@@ -46,7 +47,7 @@ export function JoinPage() {
       await setToken(res.access_token);
       navigate("/");
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("join.joinFailed"));
+      setError(describeFailure(err, t("join.joinFailed"), t));
     } finally {
       setLoading(false);
     }

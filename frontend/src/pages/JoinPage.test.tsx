@@ -57,13 +57,13 @@ describe("JoinPage", () => {
     expect(setToken).toHaveBeenCalledWith("tok");
   });
 
-  it("shows the server message when the input is rejected", async () => {
+  it("shows the server message with the form's field label when the input is rejected", async () => {
     mockFetch.mockRejectedValueOnce(new ApiError(422, "password: mindestens 8 Zeichen"));
     renderWithProviders(<JoinPage />);
 
     await fillAnonymousForm("Neu", "kurz");
 
-    expect(await screen.findByText("password: mindestens 8 Zeichen")).toBeInTheDocument();
+    expect(await screen.findByText("Passwort: mindestens 8 Zeichen")).toBeInTheDocument();
     expect(setToken).not.toHaveBeenCalled();
   });
 

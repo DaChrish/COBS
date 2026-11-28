@@ -21,6 +21,7 @@ import { useTranslation } from "react-i18next";
 import { useApi } from "../../hooks/useApi";
 import { apiFetch } from "../../api/client";
 import { notifyError } from "../../utils/notify";
+import { describeError } from "../../utils/errors";
 import type { Tournament, Cube } from "../../api/types";
 
 /** Longest tournament name the server accepts (after trimming). */
@@ -65,7 +66,7 @@ export function AdminOverview() {
       setMaxRounds(3);
       navigate(`/admin/tournament/${t.id}`);
     } catch (e) {
-      notifyError((e as Error).message);
+      notifyError(describeError(e, t));
     } finally {
       setLoading(false);
     }
@@ -87,7 +88,7 @@ export function AdminOverview() {
       setName("");
       navigate(`/admin/tournament/${t.tournament_id}`);
     } catch (e) {
-      notifyError((e as Error).message);
+      notifyError(describeError(e, t));
     } finally {
       setLoading(false);
     }

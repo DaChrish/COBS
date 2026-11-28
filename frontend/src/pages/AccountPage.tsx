@@ -3,6 +3,7 @@ import { Container, Title, Paper, PasswordInput, Button, Stack, Alert } from "@m
 import { IconCheck, IconAlertCircle } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { apiFetch } from "../api/client";
+import { describeError } from "../utils/errors";
 
 const MIN_PASSWORD_LENGTH = 8;
 
@@ -38,7 +39,7 @@ export function AccountPage() {
       setPassword("");
       setConfirm("");
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("common.error"));
+      setError(describeError(err, t));
     } finally {
       setLoading(false);
     }

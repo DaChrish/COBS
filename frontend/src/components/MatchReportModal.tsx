@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { Modal, Stack, Text, Group, ActionIcon, Button, Alert } from "@mantine/core";
 import { IconPlus, IconMinus, IconAlertCircle } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
-import { ApiError } from "../api/client";
+import { describeFailure } from "../utils/errors";
 
 /** Most games one side can win in a match (best of three). */
 const MAX_WINS = 2;
@@ -58,12 +58,7 @@ export function MatchReportModal({ opened, onClose, opponentName, onSubmit }: Pr
     try {
       await onSubmit(myWins, oppWins);
     } catch (err) {
-      setError(
-        err instanceof ApiError || err instanceof ReportError ? err.message
-          : err instanceof TypeError ? `${t("matchReport.failed")}: ${t("draft.noConnection")}`
-          : err instanceof Error && err.message ? `${t("matchReport.failed")}: ${err.message}`
-          : t("matchReport.failed")
-      );
+      setError(err instanceof ReportError ? err.message : describeFailure(err, t("matchReport.failed"), t));
       return;
     } finally {
       busy.current = false;

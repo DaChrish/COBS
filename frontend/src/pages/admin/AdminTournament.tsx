@@ -48,11 +48,12 @@ import {
 } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "../../hooks/useApi";
-import { apiFetch } from "../../api/client";
+import { ApiError, apiFetch } from "../../api/client";
 import { useAuth } from "../../hooks/useAuth";
 import { useWebSocket } from "../../hooks/useWebSocket";
 import { useDraftDetails } from "../../hooks/useDraftDetails";
 import { notifyError } from "../../utils/notify";
+import { describeError, describeFailure } from "../../utils/errors";
 import i18n from "../../i18n";
 import { PhotoViewer } from "../../components/PhotoViewer";
 import { LazyImage } from "../../components/LazyImage";
@@ -63,7 +64,7 @@ async function downloadFile(path: string, filename: string) {
   const res = await fetch(`/api${path}`, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new ApiError(res.status, null);
   const blob = await res.blob();
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -86,13 +87,14 @@ function DownloadButton({
   filename,
   ...props
 }: ButtonProps & { path: string; filename: string }) {
+  const { t } = useTranslation();
   const [loading, setLoading] = useState(false);
   const handleClick = async () => {
     setLoading(true);
     try {
       await downloadFile(path, filename);
     } catch (e) {
-      alert(e instanceof Error ? e.message : String(e));
+      alert(describeError(e, t));
     } finally {
       setLoading(false);
     }
@@ -130,32 +132,6 @@ async function awaitRefresh(...reloads: (Promise<string | null | void> | void)[]
   const results = await Promise.all(reloads);
   const failed = results.find((r): r is string => typeof r === "string");
   if (failed) notifyError(i18n.t("adminTournament.refreshFailed", { error: failed }));
-}
-
-function useTranslateError() {
-  const { t } = useTranslation();
-  return (msg: string): string => {
-    if (msg.toLowerCase().includes("missing pool/deck photo")) {
-      const match = msg.match(/(\d+) player/);
-      const count = match ? match[1] : "?";
-      return t("translateError.missingPoolDeck", { count });
-    }
-    if (msg.toLowerCase().includes("missing returned photo")) {
-      const match = msg.match(/(\d+) player/);
-      const count = match ? match[1] : "?";
-      return t("translateError.missingReturned", { count });
-    }
-    if (msg.toLowerCase().includes("unreported match")) {
-      return t("translateError.unreportedMatch");
-    }
-    if (msg.toLowerCase().includes("unresolved match conflict")) {
-      return t("translateError.unresolvedConflict");
-    }
-    if (msg.toLowerCase().includes("max 3 swiss rounds")) {
-      return t("translateError.maxSwissRounds");
-    }
-    return msg;
-  };
 }
 
 function Countdown({ endsAt }: { endsAt: string }) {
@@ -211,7 +187,7 @@ function OverviewTab({
       });
       await awaitRefresh(onRefetch());
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Error");
+      setError(describeError(e, t));
     } finally {
       setSaving(false);
     }
@@ -327,7 +303,7 @@ function CubesTab({ tournament, onRefetch }: { tournament: TournamentDetail; onR
       });
       await awaitRefresh(onRefetch());
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("common.error"));
+      setError(describeError(e, t));
     } finally {
       setAdding(false);
     }
@@ -342,7 +318,7 @@ function CubesTab({ tournament, onRefetch }: { tournament: TournamentDetail; onR
       });
       await awaitRefresh(onRefetch());
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("common.error"));
+      setError(describeError(e, t));
     } finally {
       setRemoving(null);
     }
@@ -357,7 +333,7 @@ function CubesTab({ tournament, onRefetch }: { tournament: TournamentDetail; onR
       setNewCubeName(meta.name);
       setNewMaxPlayers(meta.max_players ?? "");
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("adminCubes.loadError"));
+      setError(describeFailure(e, t("adminCubes.loadError"), t));
     } finally {
       setSaving(false);
     }
@@ -386,7 +362,7 @@ function CubesTab({ tournament, onRefetch }: { tournament: TournamentDetail; onR
       setNewCubeName("");
       setCobraPreview(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("common.error"));
+      setError(describeError(e, t));
     } finally {
       setSaving(false);
     }
@@ -579,7 +555,7 @@ function PlayersTab({
       });
       await awaitRefresh(onRefetch());
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Error");
+      setError(describeError(e, t));
     } finally {
       setDropping(null);
     }
@@ -598,7 +574,7 @@ function PlayersTab({
       await setToken(res.access_token);
       navigate("/");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Impersonation failed");
+      setError(describeError(e, t));
     }
   };
 
@@ -700,7 +676,6 @@ const POD_ACCENT_COLORS = [
 
 function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string; isTest: boolean; tournament: TournamentDetail }) {
   const { t } = useTranslation();
-  const translateError = useTranslateError();
   const { token, setToken } = useAuth();
   const navigate = useNavigate();
   const { data: drafts, loading, refetch } = useApi<Draft[]>(
@@ -744,7 +719,7 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
       }
       await awaitRefresh(refetch());
     } catch (e) {
-      setError(translateError(e instanceof Error ? e.message : "Error"));
+      setError(describeError(e, t));
     } finally {
       setSettingTimer(null);
     }
@@ -759,7 +734,7 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
       });
       await awaitRefresh(refetch());
     } catch (e) {
-      setError(translateError(e instanceof Error ? e.message : "Error"));
+      setError(describeError(e, t));
     } finally {
       setSettingTimer(null);
     }
@@ -774,7 +749,7 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
       });
       await awaitRefresh(refetch());
     } catch (e) {
-      setError(translateError(e instanceof Error ? e.message : "Error"));
+      setError(describeError(e, t));
     } finally {
       setSettingTimer(null);
     }
@@ -817,7 +792,7 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
       });
       await awaitRefresh(refetch(), reloadAllDrafts());
     } catch (e) {
-      setError(translateError(e instanceof Error ? e.message : "Error"));
+      setError(describeError(e, t));
     } finally {
       setSimulating(null);
     }
@@ -833,7 +808,7 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
       });
       await awaitRefresh(refetch(), reloadAllDrafts());
     } catch (e) {
-      setError(translateError(e instanceof Error ? e.message : "Error"));
+      setError(describeError(e, t));
     } finally {
       setSimulating(null);
     }
@@ -849,12 +824,10 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
       });
       await awaitRefresh(refetch());
     } catch (e) {
-      const msg = e instanceof Error ? e.message : "Error";
-      if (msg.toLowerCase().includes("photo") && !skipPhotoCheck) {
-        setError(translateError(msg));
+      setError(describeError(e, t));
+      // The server's text names missing photos; then the admin may override.
+      if (e instanceof Error && e.message.toLowerCase().includes("photo") && !skipPhotoCheck) {
         setForceOverride({ type: "draft", draftId: null });
-      } else {
-        setError(translateError(msg));
       }
     } finally {
       setGenerating(false);
@@ -874,12 +847,10 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
       );
       await awaitRefresh(refetch(), reloadDraft(draftId));
     } catch (e) {
-      const msg = e instanceof Error ? e.message : "Error";
-      if (msg.toLowerCase().includes("photo") && !skipPhotoCheck) {
-        setError(translateError(msg));
+      setError(describeError(e, t));
+      // The server's text names missing photos; then the admin may override.
+      if (e instanceof Error && e.message.toLowerCase().includes("photo") && !skipPhotoCheck) {
         setForceOverride({ type: "pairings", draftId, podId });
-      } else {
-        setError(translateError(msg));
       }
     } finally {
       setPairingFor(null);
@@ -898,7 +869,7 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
       await awaitRefresh(refetch(), reloadDraft(resolveState.draftId));
       setResolveState(null);
     } catch (e) {
-      setResolveError(translateError(e instanceof Error ? e.message : "Error"));
+      setResolveError(describeError(e, t));
     } finally {
       setResolving(false);
     }
@@ -1443,7 +1414,7 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
                     await setToken(res.access_token);
                     navigate("/");
                   } catch (e) {
-                    setError(translateError(e instanceof Error ? e.message : "Error"));
+                    setError(describeError(e, t));
                   }
                 }}
               >

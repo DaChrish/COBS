@@ -1,5 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { apiFetch } from "../api/client";
+import i18n from "../i18n";
+import { describeError } from "../utils/errors";
 
 interface ApiState<T> {
   /** The path the data and error belong to. */
@@ -17,8 +19,9 @@ interface ApiState<T> {
  * update the state, so late answers (an old path, an earlier refetch) are
  * dropped.
  *
- * `refetch()` resolves once its result is in place: to the error message if
- * it failed, otherwise (or when a newer request took over) to null. It never
+ * `refetch()` resolves once its result is in place: to the error text (from
+ * `describeError`, in the language at that moment) if it failed, otherwise
+ * (or when a newer request took over) to null. It never
  * rejects, so callers can await it to keep an action locked until the
  * refreshed data is on screen.
  */
@@ -46,7 +49,7 @@ export function useApi<T>(path: string | null) {
       return null;
     } catch (e) {
       if (request !== latestRequest.current) return null;
-      const message = e instanceof Error ? e.message : "Unknown error";
+      const message = describeError(e, i18n.t);
       setState((prev) => ({
         path,
         data: prev.path === path ? prev.data : null,

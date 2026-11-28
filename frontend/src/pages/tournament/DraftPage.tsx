@@ -5,9 +5,10 @@ import { IconUpload, IconChevronLeft, IconChevronRight, IconTrophy, IconTrash, I
 import { useTranslation } from "react-i18next";
 import { useApi } from "../../hooks/useApi";
 import { useAuth } from "../../hooks/useAuth";
-import { describePhotoError, usePhotoUpload, type PhotoType } from "../../hooks/usePhotoUpload";
+import { usePhotoUpload, type PhotoType } from "../../hooks/usePhotoUpload";
 import { useWebSocket } from "../../hooks/useWebSocket";
 import { ApiError, apiFetch } from "../../api/client";
+import { describeFailure } from "../../utils/errors";
 import { notifyError } from "../../utils/notify";
 import { Timer } from "../../components/Timer";
 import { MatchCard } from "../../components/MatchCard";
@@ -93,7 +94,7 @@ export function DraftPage() {
         setPhotosError(true);
         if (!photosErrorNotified.current) {
           photosErrorNotified.current = true;
-          notifyError(describePhotoError(err, "draft.photosLoadFailed"));
+          notifyError(describeFailure(err, t("draft.photosLoadFailed"), t));
         }
       });
     return () => {
@@ -122,7 +123,7 @@ export function DraftPage() {
     try {
       await refreshPhotos();
     } catch (err) {
-      notifyError(describePhotoError(err, "draft.photosLoadFailed"));
+      notifyError(describeFailure(err, t("draft.photosLoadFailed"), t));
     } finally {
       setRetryingPhotos(false);
     }

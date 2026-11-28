@@ -41,7 +41,7 @@
     "loginButton": "Login",
     "joinPrompt": "Turnier beitreten?",
     "joinLink": "Join",
-    "loginFailed": "Login failed"
+    "loginFailed": "Login fehlgeschlagen"
   },
   "join": {
     "title": "Turnier beitreten",
@@ -149,11 +149,8 @@
     "waitingForPairings": "Warte auf Pairings... Dein Gegner wird gleich ermittelt.",
     "photos": "Fotos",
     "afterLastRound": "(nach der letzten Runde)",
-    "uploadFailed": "Upload fehlgeschlagen",
     "uploadProgress": "{{done}} von {{total}}",
-    "uploadTooLarge": "Die Datei ist zu groß (max. 25 MB).",
     "uploadSkipped": "nicht hochgeladen: {{names}}",
-    "noConnection": "keine Verbindung zum Server",
     "deleteFailed": "Foto konnte nicht gelöscht werden",
     "photosLoadFailed": "Fotos konnten nicht geladen werden",
     "photosRetry": "Erneut versuchen",

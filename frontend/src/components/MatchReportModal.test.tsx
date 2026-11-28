@@ -112,9 +112,20 @@ describe("MatchReportModal", () => {
     await user.click(screen.getByRole("button", { name: de.matchReport.next }));
     await user.click(screen.getByRole("button", { name: de.matchReport.confirm }));
 
-    expect(await screen.findByText(`${de.matchReport.failed}: ${de.draft.noConnection}`)).toBeInTheDocument();
+    expect(await screen.findByText(`${de.matchReport.failed}: ${de.errors.noConnection}`)).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByText("1 - 0")).toBeInTheDocument();
+  });
+
+  it("explains a server outage instead of showing \"HTTP 502\"", async () => {
+    const onSubmit = vi.fn().mockRejectedValueOnce(new ApiError(502, null));
+    const { user } = renderModal(onSubmit);
+    await enterScore(user, 1, 0);
+    await user.click(screen.getByRole("button", { name: de.matchReport.next }));
+    await user.click(screen.getByRole("button", { name: de.matchReport.confirm }));
+
+    expect(await screen.findByText(`${de.matchReport.failed}: ${de.errors.serverUnavailable}`)).toBeInTheDocument();
+    expect(screen.queryByText(/HTTP 502/)).not.toBeInTheDocument();
   });
 
   it("closes after a successful report", async () => {
