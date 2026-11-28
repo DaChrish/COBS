@@ -1,7 +1,7 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { ActionIcon, Alert, Button, Container, Title, Text, Stack, Card, Group, Center, Loader, FileInput, Badge, Image, SimpleGrid } from "@mantine/core";
-import { IconUpload, IconChevronLeft, IconChevronRight, IconTrophy, IconTrash, IconCamera } from "@tabler/icons-react";
+import { IconUpload, IconChevronLeft, IconChevronRight, IconTrophy, IconTrash, IconCamera, IconAlertCircle } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "../../hooks/useApi";
 import { useAuth } from "../../hooks/useAuth";
@@ -40,12 +40,19 @@ export function DraftPage() {
   const [reportMatch, setReportMatch] = useState<Match | null>(null);
   const [myPhotos, setMyPhotos] = useState<PhotoMap>(EMPTY_PHOTOS);
   const [photosLoaded, setPhotosLoaded] = useState(false);
+  // Loading the own photos failed; stays until a load succeeds.
+  const [photosError, setPhotosError] = useState(false);
+  const [retryingPhotos, setRetryingPhotos] = useState(false);
+  // Automatic reloads (every live event) notify only once per failure streak.
+  const photosErrorNotified = useRef(false);
   const [fullscreenPhoto, setFullscreenPhoto] = useState<string | null>(null);
 
   // Another round: its photos are not known yet.
   useEffect(() => {
     setMyPhotos(EMPTY_PHOTOS);
     setPhotosLoaded(false);
+    setPhotosError(false);
+    photosErrorNotified.current = false;
   }, [id, draft?.id]);
 
   // Load existing photos
@@ -57,9 +64,16 @@ export function DraftPage() {
         if (!current) return;
         setMyPhotos({ POOL: photos.POOL ?? [], DECK: photos.DECK ?? [], RETURNED: photos.RETURNED ?? [] });
         setPhotosLoaded(true);
+        setPhotosError(false);
+        photosErrorNotified.current = false;
       })
       .catch((err) => {
-        if (current) notifyError(describePhotoError(err, "draft.photosLoadFailed"));
+        if (!current) return;
+        setPhotosError(true);
+        if (!photosErrorNotified.current) {
+          photosErrorNotified.current = true;
+          notifyError(describePhotoError(err, "draft.photosLoadFailed"));
+        }
       });
     return () => {
       current = false;
@@ -68,9 +82,29 @@ export function DraftPage() {
 
   const refreshPhotos = async () => {
     if (!draft) return;
-    const photos = await apiFetch<PhotoMap>(`/tournaments/${id}/drafts/${draft.id}/photos/mine`);
+    let photos: PhotoMap;
+    try {
+      photos = await apiFetch<PhotoMap>(`/tournaments/${id}/drafts/${draft.id}/photos/mine`);
+    } catch (err) {
+      setPhotosError(true);
+      throw err;
+    }
     setMyPhotos({ POOL: photos.POOL ?? [], DECK: photos.DECK ?? [], RETURNED: photos.RETURNED ?? [] });
     setPhotosLoaded(true);
+    setPhotosError(false);
+    photosErrorNotified.current = false;
+  };
+
+  // Explicit retry: the player asked, so a failure is reported again.
+  const retryPhotos = async () => {
+    setRetryingPhotos(true);
+    try {
+      await refreshPhotos();
+    } catch (err) {
+      notifyError(describePhotoError(err, "draft.photosLoadFailed"));
+    } finally {
+      setRetryingPhotos(false);
+    }
   };
 
   const { upload, uploadFiles, deletePhoto } = usePhotoUpload({
@@ -86,6 +120,16 @@ export function DraftPage() {
     pod.players.some((pp) => pp.tournament_player_id === myPlayer?.id)
   );
   const isDraftActive = draft.status === "ACTIVE";
+  const photosErrorHint = (
+    <Alert color="red" icon={<IconAlertCircle size={20} />} mb="md">
+      <Group justify="space-between" gap="xs">
+        <Text size="sm">{t("draft.photosLoadFailed")}</Text>
+        <Button variant="light" color="red" size="xs" loading={retryingPhotos} onClick={retryPhotos}>
+          {t("draft.photosRetry")}
+        </Button>
+      </Group>
+    </Alert>
+  );
   const myMatches = matches?.filter(
     (m) => m.player1_id === myPlayer?.id || m.player2_id === myPlayer?.id
   ) ?? [];
@@ -144,7 +188,7 @@ export function DraftPage() {
       </Group>
 
       {isDraftActive && myMatches.length === 0 && !photosLoaded && (
-        <Center mb="md"><Loader size="sm" /></Center>
+        photosError ? photosErrorHint : <Center mb="md"><Loader size="sm" /></Center>
       )}
 
       {isDraftActive && myMatches.length === 0 && photosLoaded && (myPhotos.POOL.length === 0 || myPhotos.DECK.length === 0) && (
@@ -240,6 +284,8 @@ export function DraftPage() {
       )}
 
       <Text id="photos-section" fw={500} mb="xs" c="dimmed" size="sm" tt="uppercase">{t("draft.photos")}</Text>
+      {/* Shown once: up top while the upload reminder would be there, else here. */}
+      {photosError && !(isDraftActive && myMatches.length === 0 && !photosLoaded) && photosErrorHint}
       <Stack gap="xs">
         {(["POOL", "DECK", "RETURNED"] as const).map((type) => {
           const items = myPhotos[type];
@@ -254,7 +300,7 @@ export function DraftPage() {
                     <Text size="xs" c="dimmed">{t("draft.afterLastRound")}</Text>
                   )}
                   {!photosLoaded ? (
-                    <Loader size="xs" />
+                    !photosError && <Loader size="xs" />
                   ) : count > 0 ? (
                     <Badge color="green" size="xs" variant="light">{count}</Badge>
                   ) : (

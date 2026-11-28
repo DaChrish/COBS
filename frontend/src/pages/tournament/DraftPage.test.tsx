@@ -28,13 +28,16 @@ const tournament = {
   cubes: [],
 } as unknown as TournamentDetail;
 
-const drafts: Draft[] = [{
+const DRAFTS: Draft[] = [{
   id: "d1", round_number: 1, status: "ACTIVE",
   pods: [{
     id: "p1", pod_number: 1, pod_size: 8, cube_name: "Cube", cube_id: "c1", timer_ends_at: null,
     players: [{ tournament_player_id: "tp1", username: "max", seat_number: 1, vote: null, match_points: 0 }],
   }],
 }];
+
+// Replaced by a fresh copy to simulate a live event that refetches the drafts.
+let drafts = DRAFTS;
 
 vi.mock("../../hooks/useApi", () => ({
   useApi: (path: string | null) => {
@@ -62,7 +65,11 @@ function deferred<T>() {
 
 // Like renderWithProviders, but the router starts on the draft route.
 function renderPage() {
-  return render(
+  return render(pageTree());
+}
+
+function pageTree() {
+  return (
     <I18nextProvider i18n={i18n}>
       <MantineProvider>
         <MemoryRouter initialEntries={["/tournament/t1/draft/1"]}>
@@ -75,6 +82,11 @@ function renderPage() {
   );
 }
 
+/** Loaders in the photo area; the "waiting for pairings" card has its own. */
+function photoLoaders(container: HTMLElement) {
+  return container.querySelectorAll(".mantine-Loader-root").length - 1;
+}
+
 function fileInputs(container: HTMLElement) {
   return Array.from(container.querySelectorAll<HTMLInputElement>('input[type="file"]'));
 }
@@ -84,6 +96,7 @@ function photo(name: string) {
 }
 
 beforeEach(() => {
+  drafts = DRAFTS;
   mockFetch.mockReset();
   mockUpload.mockReset();
   vi.mocked(notifyError).mockReset();
@@ -110,6 +123,47 @@ describe("DraftPage photos", () => {
 
     await waitFor(() => expect(notifyError).toHaveBeenCalledWith("boom"));
     expect(screen.queryByText(de.common.missing)).not.toBeInTheDocument();
+  });
+
+  it("shows a lasting retry hint instead of a spinner when loading fails", async () => {
+    mockFetch.mockRejectedValueOnce(new ApiError(500, "boom"));
+    const { container } = renderPage();
+
+    expect(await screen.findByText(de.draft.photosLoadFailed)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: de.draft.photosRetry })).toBeInTheDocument();
+    expect(photoLoaders(container)).toBe(0);
+    expect(screen.queryByText(de.common.missing)).not.toBeInTheDocument();
+  });
+
+  it("loads again on retry and then shows the photos state", async () => {
+    mockFetch.mockRejectedValueOnce(new ApiError(500, "boom"));
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText(de.draft.photosLoadFailed);
+
+    mockFetch.mockResolvedValueOnce({ POOL: [{ id: "ph1", url: "/uploads/a.jpg" }], DECK: [], RETURNED: [] });
+    await user.click(screen.getByRole("button", { name: de.draft.photosRetry }));
+
+    await waitFor(() => expect(screen.getAllByText(de.common.missing)).toHaveLength(2));
+    expect(screen.getByText("1")).toBeInTheDocument();
+    expect(screen.queryByText(de.draft.photosLoadFailed)).not.toBeInTheDocument();
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not repeat the notification when live refetches keep failing", async () => {
+    mockFetch.mockRejectedValue(new ApiError(500, "boom"));
+    const { rerender } = renderPage();
+    await screen.findByText(de.draft.photosLoadFailed);
+
+    for (let i = 0; i < 3; i++) {
+      drafts = DRAFTS.map((d) => ({ ...d }));
+      rerender(pageTree());
+      await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(i + 2));
+    }
+    await act(async () => {});
+
+    expect(notifyError).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(de.draft.photosLoadFailed)).toBeInTheDocument();
   });
 
   it("shows progress only on the uploading type and locks all inputs and deletes", async () => {

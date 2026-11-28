@@ -145,6 +145,7 @@
     "noConnection": "no connection to the server",
     "deleteFailed": "Photo could not be deleted",
     "photosLoadFailed": "Photos could not be loaded",
+    "photosRetry": "Try again",
     "replace": "Replace...",
     "upload": "Upload...",
     "addMore": "Add more...",
