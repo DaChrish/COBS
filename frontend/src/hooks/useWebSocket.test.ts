@@ -1,5 +1,5 @@
 import { act } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHookWithProviders } from "../test/render";
 import { useWebSocket, type WSEvent } from "./useWebSocket";
 
@@ -92,8 +92,13 @@ beforeEach(() => {
   Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
 });
 
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
 describe("useWebSocket", () => {
   it("passes parsed events to the handler", () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
     const { onEvent } = setup();
     expect(sockets()).toHaveLength(1);
     expect(last().url).toMatch(/\/api\/ws\/tournaments\/t1$/);
@@ -103,6 +108,32 @@ describe("useWebSocket", () => {
     last().receive("not json");
 
     expect(onEvent).toHaveBeenCalledTimes(1);
+    expect(onEvent).toHaveBeenCalledWith({ event: "match_reported", data: { draft_id: "d1" } });
+  });
+
+  it("does not swallow an error thrown by the handler", () => {
+    const { onEvent } = setup();
+    onEvent.mockImplementation(() => {
+      throw new Error("handler broke");
+    });
+    last().open();
+
+    expect(() => last().receive(JSON.stringify({ event: "match_reported", data: {} }))).toThrow("handler broke");
+  });
+
+  it("ignores a message that is not valid JSON", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { onEvent } = setup();
+    last().open();
+
+    last().receive("not json");
+
+    expect(onEvent).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(sockets()).toHaveLength(1);
+    expect(last().closed).toBe(false);
+
+    last().receive(JSON.stringify({ event: "match_reported", data: { draft_id: "d1" } }));
     expect(onEvent).toHaveBeenCalledWith({ event: "match_reported", data: { draft_id: "d1" } });
   });
 

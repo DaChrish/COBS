@@ -102,10 +102,15 @@ export function useWebSocket(
       };
       socket.onmessage = (event) => {
         if (socket !== ws) return;
+        let parsed: WSEvent;
         try {
-          const parsed = JSON.parse(event.data) as WSEvent;
-          onEventRef.current(parsed);
-        } catch { /* ignore parse errors */ }
+          parsed = JSON.parse(event.data) as WSEvent;
+        } catch {
+          console.warn("Ignoring a live event that is not valid JSON:", event.data);
+          return;
+        }
+        // Outside the try: an error in the page's handler must not be swallowed.
+        onEventRef.current(parsed);
       };
       // Also fires when an attempt fails before it was ever open.
       socket.onclose = () => lost(socket);
