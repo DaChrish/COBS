@@ -323,5 +323,62 @@
     "unreportedMatch": "Es gibt noch offene Matches in diesem Pod.",
     "unresolvedConflict": "Es gibt ungelöste Konflikte in diesem Pod.",
     "maxSwissRounds": "Maximale Anzahl Swiss-Runden (3) erreicht."
+  },
+  "errors": {
+    "serverUnavailable": "Der Server ist gerade nicht erreichbar. Bitte gleich noch einmal versuchen.",
+    "noConnection": "Keine Verbindung zum Server. Bitte Netz prüfen und noch einmal versuchen.",
+    "timeout": "Der Server hat nicht rechtzeitig geantwortet.",
+    "tooLarge": "Die Datei ist zu groß (max. 25 MB).",
+    "requestFailed": "Die Anfrage ist fehlgeschlagen (Fehler {{status}}).",
+    "unknown": "Etwas ist schiefgelaufen. Bitte noch einmal versuchen.",
+    "server": {
+      "invalidCredentials": "Username oder Passwort ist falsch.",
+      "invalidPassword": "Das Passwort passt nicht zu diesem Namen.",
+      "usernameTaken": "Dieser Name ist schon vergeben.",
+      "invalidJoinCode": "Diesen Join-Code gibt es nicht.",
+      "tournamentFinished": "Dieses Turnier ist schon beendet.",
+      "votingNotOpen": "Die Abstimmung ist nicht mehr offen.",
+      "invalidImage": "Diese Datei ist kein Bild, das wir lesen können (JPEG, PNG oder WEBP).",
+      "notParticipant": "Du nimmst an diesem Turnier nicht teil.",
+      "matchFinalized": "Das Ergebnis dieses Matches steht schon fest.",
+      "notInMatch": "Das ist nicht dein Match.",
+      "photoNotFound": "Dieses Foto gibt es nicht mehr.",
+      "currentPasswordWrong": "Aktuelles Passwort ist falsch",
+      "resultTwoTwo": "Ergebnis 2-2 ist nicht möglich",
+      "cubeNotInTournament": "Cube gehört nicht zu diesem Turnier",
+      "returnedPhotoFirst": "Bitte lade zuerst dein RETURNED Foto hoch bevor du das Ergebnis meldest.",
+      "maxRoundsBelowDrafts": "Die Rundenzahl darf nicht kleiner sein als die Zahl bereits erzeugter Drafts.",
+      "noPodAssignment": "Konnte keine gültige Pod-Aufteilung finden. Mögliche Ursachen: zu wenige Cubes für die Anzahl der Pods oder zu geringe max_players-Kapazität der Cubes. (Solver-Status: {{status}})",
+      "draftWrongStatus": "Ein Draft kann nur während der Abstimmung oder des Draftens erzeugt werden.",
+      "maxRoundsReached": "Die maximale Rundenzahl ist erreicht.",
+      "needTwoPlayers": "Es braucht mindestens 2 aktive Spieler.",
+      "noCubes": "Diesem Turnier sind keine Cubes zugeordnet.",
+      "matchNotEditable": "Dieses Match kann nicht mehr geändert werden – die nächste Runde oder der nächste Draft hat schon begonnen.",
+      "cubecobraIdExists": "Es gibt schon einen Cube mit dieser CubeCobra-ID.",
+      "cubeNameExistsNamed": "Es gibt schon einen Cube namens „{{name}}“.",
+      "cubeNameExists": "Es gibt schon einen Cube mit diesem Namen.",
+      "cubecobraFetchFailed": "CubeCobra konnte nicht abgerufen werden: {{reason}}",
+      "cubeAlreadyInTournament": "Dieser Cube ist schon im Turnier."
+    },
+    "validation": {
+      "minLength_one": "mindestens {{count}} Zeichen",
+      "minLength_other": "mindestens {{count}} Zeichen",
+      "maxLength_one": "höchstens {{count}} Zeichen",
+      "maxLength_other": "höchstens {{count}} Zeichen",
+      "minValue": "mindestens {{value}}",
+      "maxValue": "höchstens {{value}}",
+      "required": "fehlt",
+      "lengthRange": "{{min}} bis {{max}} Zeichen",
+      "notEmpty": "darf nicht leer sein"
+    },
+    "fields": {
+      "password": "Passwort",
+      "currentPassword": "Aktuelles Passwort",
+      "username": "Username",
+      "name": "Name",
+      "maxRounds": "Rundenzahl",
+      "minutes": "Minuten",
+      "maxPlayers": "Max. Spieler"
+    }
   }
 }

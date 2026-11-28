@@ -323,5 +323,62 @@
     "unreportedMatch": "There are unreported matches in this pod.",
     "unresolvedConflict": "There are unresolved conflicts in this pod.",
     "maxSwissRounds": "Maximum number of Swiss rounds (3) reached."
+  },
+  "errors": {
+    "serverUnavailable": "The server is not reachable right now. Please try again in a moment.",
+    "noConnection": "No connection to the server. Please check your network and try again.",
+    "timeout": "The server did not answer in time.",
+    "tooLarge": "The file is too large (max. 25 MB).",
+    "requestFailed": "The request failed (error {{status}}).",
+    "unknown": "Something went wrong. Please try again.",
+    "server": {
+      "invalidCredentials": "Username or password is wrong.",
+      "invalidPassword": "The password does not match this name.",
+      "usernameTaken": "This name is already taken.",
+      "invalidJoinCode": "This join code does not exist.",
+      "tournamentFinished": "This tournament has already finished.",
+      "votingNotOpen": "Voting is no longer open.",
+      "invalidImage": "This file is not an image we can read (JPEG, PNG or WEBP).",
+      "notParticipant": "You are not taking part in this tournament.",
+      "matchFinalized": "The result of this match is already final.",
+      "notInMatch": "This is not your match.",
+      "photoNotFound": "This photo no longer exists.",
+      "currentPasswordWrong": "The current password is wrong.",
+      "resultTwoTwo": "A 2-2 result is not possible.",
+      "cubeNotInTournament": "This cube is not part of this tournament.",
+      "returnedPhotoFirst": "Please upload your RETURNED photo before you report the result.",
+      "maxRoundsBelowDrafts": "The number of rounds cannot be lower than the number of drafts already created.",
+      "noPodAssignment": "Could not find a valid pod assignment. Possible causes: too few cubes for the number of pods, or too little max_players capacity of the cubes. (Solver status: {{status}})",
+      "draftWrongStatus": "A draft can only be created during voting or drafting.",
+      "maxRoundsReached": "The maximum number of rounds has been reached.",
+      "needTwoPlayers": "At least 2 active players are needed.",
+      "noCubes": "This tournament has no cubes.",
+      "matchNotEditable": "This match can no longer be edited – the next round or draft has already started.",
+      "cubecobraIdExists": "A cube with this CubeCobra ID already exists.",
+      "cubeNameExistsNamed": "A cube named “{{name}}” already exists.",
+      "cubeNameExists": "A cube with this name already exists.",
+      "cubecobraFetchFailed": "Could not fetch from CubeCobra: {{reason}}",
+      "cubeAlreadyInTournament": "This cube is already in the tournament."
+    },
+    "validation": {
+      "minLength_one": "at least {{count}} character",
+      "minLength_other": "at least {{count}} characters",
+      "maxLength_one": "at most {{count}} character",
+      "maxLength_other": "at most {{count}} characters",
+      "minValue": "at least {{value}}",
+      "maxValue": "at most {{value}}",
+      "required": "required",
+      "lengthRange": "{{min}} to {{max}} characters",
+      "notEmpty": "must not be empty"
+    },
+    "fields": {
+      "password": "Password",
+      "currentPassword": "Current password",
+      "username": "Username",
+      "name": "Name",
+      "maxRounds": "Rounds",
+      "minutes": "Minutes",
+      "maxPlayers": "Max. players"
+    }
   }
 }

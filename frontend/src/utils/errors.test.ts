@@ -1,0 +1,149 @@
+import { describe, expect, it } from "vitest";
+import { ApiError } from "../api/client";
+import i18n from "../i18n";
+import de from "../i18n/de.json";
+import en from "../i18n/en.json";
+import { describeError, describeFailure, translateServerMessage } from "./errors";
+
+const t = i18n.t.bind(i18n);
+
+describe("describeError", () => {
+  it.each([[502], [503], [504]])("says the server is unavailable for %i without a server text", (status) => {
+    expect(describeError(new ApiError(status, null), t)).toBe(de.errors.serverUnavailable);
+  });
+
+  it("says the file is too large for 413 without a server text", () => {
+    expect(describeError(new ApiError(413, null), t)).toBe(de.errors.tooLarge);
+  });
+
+  it("names the status for any other response without a server text", () => {
+    const text = describeError(new ApiError(418, null), t);
+    expect(text).toContain("418");
+    expect(text).not.toContain("HTTP 418");
+    expect(text).toBe(i18n.t("errors.requestFailed", { status: 418 }));
+  });
+
+  it("says there is no connection for a TypeError", () => {
+    expect(describeError(new TypeError("Failed to fetch"), t)).toBe(de.errors.noConnection);
+  });
+
+  it("says the server did not answer in time for an abort", () => {
+    expect(describeError(new DOMException("aborted", "AbortError"), t)).toBe(de.errors.timeout);
+  });
+
+  it("keeps the text of any other error", () => {
+    expect(describeError(new Error("Gateway Timeout"), t)).toBe("Gateway Timeout");
+  });
+
+  it.each([[null], ["boom"], [new Error("")], [{}]])("falls back to a general text for %o", (err) => {
+    expect(describeError(err, t)).toBe(de.errors.unknown);
+  });
+
+  it("translates a known server message", () => {
+    expect(describeError(new ApiError(401, "Invalid credentials"), t))
+      .toBe(de.errors.server.invalidCredentials);
+  });
+
+  it("translates a validation message and its field name", () => {
+    expect(describeError(new ApiError(422, "password: String should have at least 8 characters"), t))
+      .toBe("Passwort: mindestens 8 Zeichen");
+  });
+
+  it("translates each part of a combined validation message", () => {
+    const detail = "username: String should have at least 1 character; name: String should have at most 200 characters";
+    expect(describeError(new ApiError(422, detail), t))
+      .toBe("Username: mindestens 1 Zeichen; Name: höchstens 200 Zeichen");
+  });
+
+  it("keeps an unknown server message as it is", () => {
+    expect(describeError(new ApiError(400, "Something new; and odd: here"), t))
+      .toBe("Something new; and odd: here");
+  });
+
+  it("keeps an unknown field name", () => {
+    expect(describeError(new ApiError(422, "avoid_penalty_formula: Field required"), t))
+      .toBe("avoid_penalty_formula: fehlt");
+  });
+
+  it("follows the selected language", async () => {
+    const err = new ApiError(422, "password: String should have at least 8 characters");
+    await i18n.changeLanguage("en");
+    expect(describeError(err, t)).toBe("Password: at least 8 characters");
+    expect(describeError(new ApiError(401, "Invalid credentials"), t)).toBe(en.errors.server.invalidCredentials);
+    expect(describeError(new ApiError(502, null), t)).toBe(en.errors.serverUnavailable);
+  });
+
+  it("still translates the five admin messages", () => {
+    expect(translateServerMessage("Missing POOL/DECK photos for 3 player(s). Use skip_photo_check to override.", t))
+      .toBe(i18n.t("translateError.missingPoolDeck", { count: 3 }));
+    expect(translateServerMessage("Missing RETURNED photos for 2 player(s) from previous draft. Use skip_photo_check to override.", t))
+      .toBe(i18n.t("translateError.missingReturned", { count: 2 }));
+    expect(translateServerMessage("Unreported matches from previous round in this pod", t))
+      .toBe(de.translateError.unreportedMatch);
+    expect(translateServerMessage("Unreported matches from previous round", t))
+      .toBe(de.translateError.unreportedMatch);
+    expect(translateServerMessage("Unresolved match conflicts exist in this pod", t))
+      .toBe(de.translateError.unresolvedConflict);
+    expect(translateServerMessage("Unresolved match conflicts exist", t))
+      .toBe(de.translateError.unresolvedConflict);
+    expect(translateServerMessage("Max 3 swiss rounds per pod", t)).toBe(de.translateError.maxSwissRounds);
+    expect(translateServerMessage("Max 3 swiss rounds per draft", t)).toBe(de.translateError.maxSwissRounds);
+  });
+});
+
+describe("translateServerMessage", () => {
+  it.each([
+    ["String should have at least 1 character", "mindestens 1 Zeichen"],
+    ["String should have at most 50 characters", "höchstens 50 Zeichen"],
+    ["Input should be greater than or equal to 1", "mindestens 1"],
+    ["Input should be less than or equal to 600", "höchstens 600"],
+    ["Input should be greater than or equal to 0.5", "mindestens 0.5"],
+    ["Field required", "fehlt"],
+  ])("translates the validation text %s", (text, german) => {
+    expect(translateServerMessage(`max_rounds: ${text}`, t)).toBe(`Rundenzahl: ${german}`);
+  });
+
+  it.each([
+    ["new_password", "Passwort"],
+    ["current_password", "Aktuelles Passwort"],
+    ["minutes", "Minuten"],
+    ["max_players", "Max. Spieler"],
+  ])("names the field %s as the form does", (field, label) => {
+    expect(translateServerMessage(`${field}: Field required`, t)).toBe(`${label}: fehlt`);
+  });
+
+  it("keeps German texts from the server in German and translates them to English", async () => {
+    expect(translateServerMessage("password: mindestens 8 Zeichen", t)).toBe("Passwort: mindestens 8 Zeichen");
+    expect(translateServerMessage("username: 1 bis 50 Zeichen", t)).toBe("Username: 1 bis 50 Zeichen");
+    expect(translateServerMessage("Aktuelles Passwort ist falsch", t)).toBe("Aktuelles Passwort ist falsch");
+    await i18n.changeLanguage("en");
+    expect(translateServerMessage("password: mindestens 8 Zeichen", t)).toBe("Password: at least 8 characters");
+    expect(translateServerMessage("username: 1 bis 50 Zeichen", t)).toBe("Username: 1 to 50 characters");
+    expect(translateServerMessage("Ergebnis 2-2 ist nicht möglich", t)).toBe(en.errors.server.resultTwoTwo);
+  });
+
+  it("uses one character in English for a limit of 1", async () => {
+    await i18n.changeLanguage("en");
+    expect(translateServerMessage("name: String should have at least 1 character", t))
+      .toBe("Name: at least 1 character");
+  });
+
+  it("keeps the reason of a failed CubeCobra fetch", () => {
+    expect(translateServerMessage("CubeCobra fetch failed: 404 Not Found", t))
+      .toBe(i18n.t("errors.server.cubecobraFetchFailed", { reason: "404 Not Found" }));
+  });
+});
+
+describe("describeFailure", () => {
+  it("shows a server text as it is (translated)", () => {
+    expect(describeFailure(new ApiError(404, "Photo not found"), "Foto konnte nicht gelöscht werden", t))
+      .toBe(de.errors.server.photoNotFound);
+  });
+
+  it("names the action when the server sent no text", () => {
+    expect(describeFailure(new ApiError(502, null), "Fotos konnten nicht geladen werden", t))
+      .toBe(`Fotos konnten nicht geladen werden: ${de.errors.serverUnavailable}`);
+    expect(describeFailure(new TypeError("Failed to fetch"), "Fotos konnten nicht geladen werden", t))
+      .toBe(`Fotos konnten nicht geladen werden: ${de.errors.noConnection}`);
+  });
+});

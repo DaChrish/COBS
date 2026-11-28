@@ -56,6 +56,22 @@ describe("apiFetch", () => {
     expect((err as ApiError).message).toBe("Name zu lang");
   });
 
+  it("ApiError.detail is the server text, or null when there was none", async () => {
+    stubFetch(jsonResponse({ detail: "Name zu lang" }, 422));
+    const withText = await apiFetch("/x").catch((e: unknown) => e);
+    expect((withText as ApiError).detail).toBe("Name zu lang");
+
+    stubFetch(new Response("Bad Gateway", { status: 502 }));
+    const withoutText = await apiFetch("/x").catch((e: unknown) => e);
+    expect(withoutText).toBeInstanceOf(ApiError);
+    expect((withoutText as ApiError).status).toBe(502);
+    expect((withoutText as ApiError).detail).toBeNull();
+
+    stubFetch(jsonResponse({}, 500));
+    const emptyBody = await apiFetch("/x").catch((e: unknown) => e);
+    expect((emptyBody as ApiError).detail).toBeNull();
+  });
+
   it("falls back to 'HTTP 500' without a JSON body", async () => {
     stubFetch(new Response("Internal Server Error", { status: 500 }));
     const err = await apiFetch("/x").catch((e: unknown) => e);

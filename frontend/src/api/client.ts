@@ -7,11 +7,14 @@ const AUTH_INPUT_PATHS = ["/auth/login", "/tournaments/join"];
 
 export class ApiError extends Error {
   status: number;
+  /** The server's text (`detail`), or null when the response had none. */
+  detail: string | null;
 
-  constructor(status: number, message: string) {
-    super(message);
+  constructor(status: number, detail: string | null) {
+    super(detail ?? `HTTP ${status}`);
     this.name = "ApiError";
     this.status = status;
+    this.detail = detail;
   }
 }
 
@@ -76,7 +79,7 @@ async function request<T>(
       // session is not affected and nothing navigates, so fall through and throw.
     }
     const body = await res.json().catch(() => ({}));
-    throw new ApiError(res.status, body.detail || `HTTP ${res.status}`);
+    throw new ApiError(res.status, typeof body?.detail === "string" && body.detail ? body.detail : null);
   }
 
   if (res.status === 204) return undefined as T;

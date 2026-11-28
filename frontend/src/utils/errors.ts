@@ -1,0 +1,147 @@
+import type { TFunction } from "i18next";
+import { ApiError } from "../api/client";
+
+/** Statuses a proxy answers with when the server behind it is down or slow. */
+const UNAVAILABLE_STATUSES = [502, 503, 504];
+
+interface Rule {
+  pattern: RegExp;
+  key: string;
+  /** Values for the translation, taken from the match or the whole message. */
+  values?: (match: RegExpMatchArray, message: string) => Record<string, unknown>;
+}
+
+/** "Missing ... photos for 3 player(s)" → 3, as the admin page always read it. */
+const playerCount = (_: RegExpMatchArray, message: string) =>
+  ({ count: message.match(/(\d+) player/)?.[1] ?? "?" });
+
+/**
+ * Whole messages the server sends (see backend/cobs/routes/), checked in
+ * order. Messages that only a programming error can cause (an invented id,
+ * a missing admin right) are not listed and are shown as they are.
+ */
+const SERVER_MESSAGES: Rule[] = [
+  { pattern: /^Invalid credentials$/, key: "errors.server.invalidCredentials" },
+  { pattern: /^Invalid password$/, key: "errors.server.invalidPassword" },
+  { pattern: /^Username already taken$/, key: "errors.server.usernameTaken" },
+  { pattern: /^(Invalid join code|Ungültiger Join-Code)$/, key: "errors.server.invalidJoinCode" },
+  { pattern: /^(Tournament is finished|Turnier ist beendet)$/, key: "errors.server.tournamentFinished" },
+  { pattern: /^Voting is not open$/, key: "errors.server.votingNotOpen" },
+  { pattern: /^File too large( \(max 25MB\))?$/, key: "errors.tooLarge" },
+  { pattern: /^Invalid image file$/, key: "errors.server.invalidImage" },
+  { pattern: /^Not a participant( in this tournament)?$/, key: "errors.server.notParticipant" },
+  { pattern: /^Match already finalized$/, key: "errors.server.matchFinalized" },
+  { pattern: /^Not in this match$/, key: "errors.server.notInMatch" },
+  { pattern: /^Photo not found$/, key: "errors.server.photoNotFound" },
+  { pattern: /^Aktuelles Passwort ist falsch$/, key: "errors.server.currentPasswordWrong" },
+  { pattern: /^Ergebnis 2-2 ist nicht möglich$/, key: "errors.server.resultTwoTwo" },
+  { pattern: /^Cube gehört nicht zu diesem Turnier$/, key: "errors.server.cubeNotInTournament" },
+  { pattern: /^Bitte lade zuerst dein RETURNED Foto hoch bevor du das Ergebnis meldest\.$/, key: "errors.server.returnedPhotoFirst" },
+  { pattern: /^max_rounds darf nicht kleiner sein als die Zahl bereits erzeugter Drafts$/, key: "errors.server.maxRoundsBelowDrafts" },
+  { pattern: /^Konnte keine gültige Pod-Aufteilung finden\..*\(Solver-Status: (.*)\)$/s, key: "errors.server.noPodAssignment",
+    values: (m) => ({ status: m[1] }) },
+  { pattern: /^Tournament not in VOTING or DRAFTING status$/, key: "errors.server.draftWrongStatus" },
+  { pattern: /^Max rounds reached$/, key: "errors.server.maxRoundsReached" },
+  { pattern: /^Need at least 2 active players$/, key: "errors.server.needTwoPlayers" },
+  { pattern: /^No cubes in tournament$/, key: "errors.server.noCubes" },
+  { pattern: /^Match can no longer be edited — next round or draft already started$/, key: "errors.server.matchNotEditable" },
+  { pattern: /^Cube with this CubeCobra ID already exists$/, key: "errors.server.cubecobraIdExists" },
+  { pattern: /^Cube name '(.*)' already exists$/s, key: "errors.server.cubeNameExistsNamed", values: (m) => ({ name: m[1] }) },
+  { pattern: /^Cube name already exists$/, key: "errors.server.cubeNameExists" },
+  { pattern: /^CubeCobra fetch failed: (.*)$/s, key: "errors.server.cubecobraFetchFailed", values: (m) => ({ reason: m[1] }) },
+  { pattern: /^Cube already in tournament$/, key: "errors.server.cubeAlreadyInTournament" },
+  // Formerly translateError on the admin page; matched anywhere, any case.
+  { pattern: /missing pool\/deck photo/i, key: "translateError.missingPoolDeck", values: playerCount },
+  { pattern: /missing returned photo/i, key: "translateError.missingReturned", values: playerCount },
+  { pattern: /unreported match/i, key: "translateError.unreportedMatch" },
+  { pattern: /unresolved match conflict/i, key: "translateError.unresolvedConflict" },
+  { pattern: /max 3 swiss rounds/i, key: "translateError.maxSwissRounds" },
+];
+
+/** The text after "<field>: " in a validation message (Pydantic or the server's own). */
+const VALIDATION_MESSAGES: Rule[] = [
+  { pattern: /^String should have at least (\d+) characters?$/, key: "errors.validation.minLength",
+    values: (m) => ({ count: Number(m[1]) }) },
+  { pattern: /^String should have at most (\d+) characters?$/, key: "errors.validation.maxLength",
+    values: (m) => ({ count: Number(m[1]) }) },
+  { pattern: /^Input should be greater than or equal to (-?\d+(?:\.\d+)?)$/, key: "errors.validation.minValue",
+    values: (m) => ({ value: m[1] }) },
+  { pattern: /^Input should be less than or equal to (-?\d+(?:\.\d+)?)$/, key: "errors.validation.maxValue",
+    values: (m) => ({ value: m[1] }) },
+  { pattern: /^Field required$/, key: "errors.validation.required" },
+  { pattern: /^mindestens (\d+) Zeichen$/, key: "errors.validation.minLength",
+    values: (m) => ({ count: Number(m[1]) }) },
+  { pattern: /^(\d+) bis (\d+) Zeichen$/, key: "errors.validation.lengthRange",
+    values: (m) => ({ min: m[1], max: m[2] }) },
+  { pattern: /^darf nicht leer sein$/, key: "errors.validation.notEmpty" },
+];
+
+/** Field names in validation messages → the label the form shows. */
+const FIELD_LABELS: Record<string, string> = {
+  password: "errors.fields.password",
+  new_password: "errors.fields.password",
+  current_password: "errors.fields.currentPassword",
+  username: "errors.fields.username",
+  name: "errors.fields.name",
+  max_rounds: "errors.fields.maxRounds",
+  minutes: "errors.fields.minutes",
+  max_players: "errors.fields.maxPlayers",
+};
+
+function lookup(rules: Rule[], message: string, t: TFunction): string | null {
+  for (const rule of rules) {
+    const match = message.match(rule.pattern);
+    if (match) return t(rule.key, rule.values?.(match, message) ?? {});
+  }
+  return null;
+}
+
+/** One part of a message: a whole known message, or "<field>: <text>". */
+function translatePart(part: string, t: TFunction): string {
+  const known = lookup(SERVER_MESSAGES, part, t);
+  if (known !== null) return known;
+  const validation = part.match(/^([A-Za-z_][\w.]*): (.+)$/s);
+  if (!validation) return part;
+  const [, field, text] = validation;
+  const label = field in FIELD_LABELS ? t(FIELD_LABELS[field]) : field;
+  return `${label}: ${lookup(VALIDATION_MESSAGES, text, t) ?? text}`;
+}
+
+/**
+ * A known server message in the selected language. Validation messages
+ * ("<field>: <text>", several joined with "; ") are translated part by part.
+ * An unknown message comes back unchanged.
+ */
+export function translateServerMessage(message: string, t: TFunction): string {
+  const known = lookup(SERVER_MESSAGES, message, t);
+  if (known !== null) return known;
+  return message.split("; ").map((part) => translatePart(part, t)).join("; ");
+}
+
+/** The text a user sees for a caught error. Never empty. */
+export function describeError(error: unknown, t: TFunction): string {
+  if (error instanceof ApiError) {
+    if (error.detail) return translateServerMessage(error.detail, t);
+    if (error.status === 413) return t("errors.tooLarge");
+    if (UNAVAILABLE_STATUSES.includes(error.status)) return t("errors.serverUnavailable");
+    return t("errors.requestFailed", { status: error.status });
+  }
+  // A timeout via AbortController; DOMException is not an Error everywhere.
+  if (typeof error === "object" && error !== null && (error as { name?: unknown }).name === "AbortError") {
+    return t("errors.timeout");
+  }
+  // How fetch reports that the request did not reach the server.
+  if (error instanceof TypeError) return t("errors.noConnection");
+  if (error instanceof Error && error.message) return error.message;
+  return t("errors.unknown");
+}
+
+/**
+ * A failed action (a save, a photo load): the server's own text says what
+ * went wrong; any other reason (no connection, a proxy error) gets the action
+ * named in front, e.g. "Fotos konnten nicht geladen werden: Keine Verbindung …".
+ */
+export function describeFailure(error: unknown, action: string, t: TFunction): string {
+  const reason = describeError(error, t);
+  return error instanceof ApiError && error.detail ? reason : `${action}: ${reason}`;
+}
