@@ -1,22 +1,28 @@
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { MantineProvider } from "@mantine/core";
-import { render } from "@testing-library/react";
+import { render, renderHook } from "@testing-library/react";
 import { I18nextProvider } from "react-i18next";
 import { MemoryRouter } from "react-router-dom";
 import i18n from "../i18n";
 
-// The project instance detects the language from localStorage/navigator
-// (jsdom reports en-US). Force German so tests can assert visible German
-// texts; changeLanguage caches the choice in localStorage, so wipe it again.
-await i18n.changeLanguage("de");
-localStorage.clear();
-
-export function renderWithProviders(ui: ReactElement) {
-  return render(
+// The language is forced to German per test in setup.ts.
+function Providers({ children }: { children: ReactNode }) {
+  return (
     <I18nextProvider i18n={i18n}>
       <MantineProvider>
-        <MemoryRouter>{ui}</MemoryRouter>
+        <MemoryRouter>{children}</MemoryRouter>
       </MantineProvider>
     </I18nextProvider>
   );
+}
+
+export function renderWithProviders(ui: ReactElement) {
+  return render(ui, { wrapper: Providers });
+}
+
+export function renderHookWithProviders<Result, Props>(
+  hook: (props: Props) => Result,
+  options?: { initialProps?: Props }
+) {
+  return renderHook(hook, { wrapper: Providers, ...options });
 }

@@ -1,9 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { apiFetch } from "./client";
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
 
 describe("apiFetch", () => {
   it("throws the server's detail on a failed request", async () => {
