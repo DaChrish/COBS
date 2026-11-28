@@ -20,6 +20,10 @@
     "load": "Laden",
     "name": "Name"
   },
+  "auth": {
+    "connectionFailed": "Verbindung zum Server fehlgeschlagen. Du bist weiter angemeldet.",
+    "retry": "Erneut versuchen"
+  },
   "layout": {
     "account": "Account",
     "admin": "Admin",

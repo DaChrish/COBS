@@ -20,6 +20,10 @@
     "load": "Load",
     "name": "Name"
   },
+  "auth": {
+    "connectionFailed": "Could not reach the server. You are still logged in.",
+    "retry": "Try again"
+  },
   "layout": {
     "account": "Account",
     "admin": "Admin",

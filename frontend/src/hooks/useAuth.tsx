@@ -7,7 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import { flushSync } from "react-dom";
-import { apiFetch } from "../api/client";
+import { ApiError, apiFetch } from "../api/client";
 
 interface AuthUser {
   id: string;
@@ -22,6 +22,9 @@ interface AuthContextType {
   logout: () => void;
   setToken: (token: string) => Promise<void>;
   loading: boolean;
+  /** /auth/me failed for a reason other than a rejected token; the token is kept. */
+  connectionError: boolean;
+  retry: () => void;
 }
 
 const AuthContext = createContext<AuthContextType | null>(null);
@@ -32,11 +35,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     () => localStorage.getItem("token")
   );
   const [loading, setLoading] = useState(true);
+  const [connectionError, setConnectionError] = useState(false);
 
   const setToken = useCallback(async (t: string): Promise<void> => {
     localStorage.setItem("token", t);
     setTokenState(t);
     setLoading(true);
+    setConnectionError(false);
     // Fetch user immediately so AuthGuard works on redirect
     try {
       const me = await apiFetch<AuthUser>("/auth/me");
@@ -45,12 +50,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(me);
         setLoading(false);
       });
-    } catch {
-      flushSync(() => setLoading(false));
+    } catch (e) {
+      flushSync(() => {
+        setConnectionError(!isRejectedToken(e));
+        setLoading(false);
+      });
     }
   }, []);
 
   const fetchMe = useCallback(async () => {
+    setConnectionError(false);
     if (!token) {
       setLoading(false);
       return;
@@ -58,15 +67,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const me = await apiFetch<AuthUser>("/auth/me");
       setUser(me);
-    } catch {
-      localStorage.removeItem("token");
-      setTokenState(null);
+    } catch (e) {
+      // A rejected token with a token sent never gets here: apiFetch navigates
+      // and does not settle (so a restored admin token is not removed here).
+      if (isRejectedToken(e)) {
+        localStorage.removeItem("token");
+        setTokenState(null);
+      } else {
+        // Network error or 5xx: keep the session, let the user retry.
+        setConnectionError(true);
+      }
     } finally {
       setLoading(false);
     }
   }, [token]);
 
   useEffect(() => {
+    fetchMe();
+  }, [fetchMe]);
+
+  const retry = useCallback(() => {
+    setLoading(true);
     fetchMe();
   }, [fetchMe]);
 
@@ -92,10 +113,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, token, login, logout, setToken, loading }}>
+    <AuthContext.Provider value={{ user, token, login, logout, setToken, loading, connectionError, retry }}>
       {children}
     </AuthContext.Provider>
   );
+}
+
+function isRejectedToken(e: unknown) {
+  return e instanceof ApiError && e.status === 401;
 }
 
 export function useAuth() {
