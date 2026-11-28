@@ -436,7 +436,7 @@ async def report_match(
                 DraftPhoto.photo_type == PhotoType.RETURNED,
             )
         )
-        if not returned_check.scalar_one_or_none():
+        if not returned_check.scalars().first():
             raise HTTPException(
                 status_code=400,
                 detail="Bitte lade zuerst dein RETURNED Foto hoch bevor du das Ergebnis meldest.",
