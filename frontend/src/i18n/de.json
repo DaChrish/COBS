@@ -98,7 +98,9 @@
     "increase": "{{label}} erhöhen",
     "decrease": "{{label}} verringern",
     "failed": "Ergebnis konnte nicht gemeldet werden",
-    "refreshFailed": "Ergebnis gemeldet, aber die Ansicht konnte nicht aktualisiert werden: {{error}}"
+    "refreshFailed": "Ergebnis gemeldet, aber die Ansicht konnte nicht aktualisiert werden: {{error}}",
+    "timeout": "Keine Antwort vom Server. Es ist nicht sicher, ob dein Ergebnis angekommen ist. Prüf den Stand des Matches, bevor du erneut meldest.",
+    "notSent": "Nichts gesendet: Du bist in diesem Match nicht mehr eingetragen. Lade die Seite neu."
   },
   "hub": {
     "waitingForAdmin": "Warte auf Admin",

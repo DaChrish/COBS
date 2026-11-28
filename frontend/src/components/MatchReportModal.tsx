@@ -7,6 +7,14 @@ import { ApiError } from "../api/client";
 /** Most games one side can win in a match (best of three). */
 const MAX_WINS = 2;
 
+/** A failed report whose message is meant for the player as it is. */
+export class ReportError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ReportError";
+  }
+}
+
 interface Props {
   opened: boolean;
   onClose: () => void;
@@ -27,6 +35,14 @@ export function MatchReportModal({ opened, onClose, opponentName, onSubmit }: Pr
 
   const reset = () => { setMyWins(0); setOppWins(0); setConfirming(false); setError(null); };
 
+  // The page may close the dialog itself (e.g. the match shows up as
+  // reported); whatever was entered or shown then belongs to the old match.
+  const [wasOpened, setWasOpened] = useState(opened);
+  if (opened !== wasOpened) {
+    setWasOpened(opened);
+    if (opened) reset();
+  }
+
   const handleClose = () => {
     // A report in flight decides itself whether the dialog closes.
     if (busy.current) return;
@@ -43,7 +59,7 @@ export function MatchReportModal({ opened, onClose, opponentName, onSubmit }: Pr
       await onSubmit(myWins, oppWins);
     } catch (err) {
       setError(
-        err instanceof ApiError ? err.message
+        err instanceof ApiError || err instanceof ReportError ? err.message
           : err instanceof TypeError ? `${t("matchReport.failed")}: ${t("draft.noConnection")}`
           : err instanceof Error && err.message ? `${t("matchReport.failed")}: ${err.message}`
           : t("matchReport.failed")

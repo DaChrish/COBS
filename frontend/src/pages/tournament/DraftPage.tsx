@@ -11,13 +11,16 @@ import { apiFetch } from "../../api/client";
 import { notifyError } from "../../utils/notify";
 import { Timer } from "../../components/Timer";
 import { MatchCard } from "../../components/MatchCard";
-import { MatchReportModal } from "../../components/MatchReportModal";
+import { MatchReportModal, ReportError } from "../../components/MatchReportModal";
 import { PhotoViewer } from "../../components/PhotoViewer";
 import { LazyImage } from "../../components/LazyImage";
 import type { Draft, Match, PhotoItem, TournamentDetail } from "../../api/types";
 
 type PhotoMap = Record<PhotoType, PhotoItem[]>;
 const EMPTY_PHOTOS: PhotoMap = { POOL: [], DECK: [], RETURNED: [] };
+
+/** How long a match report may take before the player gets a way out. */
+const REPORT_TIMEOUT_MS = 15_000;
 
 export function DraftPage() {
   const { id, round } = useParams<{ id: string; round: string }>();
@@ -42,6 +45,20 @@ export function DraftPage() {
   });
 
   const [reportMatch, setReportMatch] = useState<Match | null>(null);
+
+  // The reloaded matches show the open match as reported (by me, or settled):
+  // nothing left to report, so the dialog closes like the report button goes.
+  useEffect(() => {
+    if (!reportMatch || !matches) return;
+    const current = matches.find((m) => m.id === reportMatch.id);
+    if (!current) return;
+    const myId = tournament?.players.find((p) => p.user_id === user?.id)?.id;
+    const iReported = current.player1_id === myId
+      ? current.p1_reported_p1_wins !== null
+      : current.player2_id === myId && current.p2_reported_p1_wins !== null;
+    if (current.reported || current.has_conflict || iReported) setReportMatch(null);
+  }, [reportMatch, matches, tournament, user?.id]);
+
   const [myPhotos, setMyPhotos] = useState<PhotoMap>(EMPTY_PHOTOS);
   const [photosLoaded, setPhotosLoaded] = useState(false);
   // Loading the own photos failed; stays until a load succeeds.
@@ -156,22 +173,42 @@ export function DraftPage() {
     }
   }
 
-  // Rejects if the report did not go through, so the dialog stays open and
-  // shows why. Resolves once the reloaded matches are there, so the dialog
-  // closes onto the reported match instead of its old report button.
-  const handleReport = async (myWins: number, oppWins: number) => {
-    if (!reportMatch || !myPlayer || !draft) return;
-    const isP1 = reportMatch.player1_id === myPlayer.id;
-    await apiFetch(`/tournaments/${id}/drafts/${draft.id}/matches/${reportMatch.id}/report`, {
-      method: "POST",
-      body: JSON.stringify({
-        player1_wins: isP1 ? myWins : oppWins,
-        player2_wins: isP1 ? oppWins : myWins,
-      }),
+  // Reloads the matches in the background; a failure is reported, not thrown.
+  const reloadMatches = () => {
+    void refetchMatches().then((reloadError) => {
+      if (reloadError) notifyError(t("matchReport.refreshFailed", { error: reloadError }));
     });
-    // The report itself went through; a failed reload is reported, not thrown.
-    const reloadError = await refetchMatches();
-    if (reloadError) notifyError(t("matchReport.refreshFailed", { error: reloadError }));
+  };
+
+  // Rejects if the report did not go through, so the dialog stays open and
+  // shows why; resolves (and the dialog closes) once the server confirmed it.
+  const handleReport = async (myWins: number, oppWins: number) => {
+    if (!reportMatch || !myPlayer || !draft) throw new ReportError(t("matchReport.notSent"));
+    const isP1 = reportMatch.player1_id === myPlayer.id;
+    // Without an answer the player would be stuck in the locked dialog.
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), REPORT_TIMEOUT_MS);
+    try {
+      await apiFetch(`/tournaments/${id}/drafts/${draft.id}/matches/${reportMatch.id}/report`, {
+        method: "POST",
+        body: JSON.stringify({
+          player1_wins: isP1 ? myWins : oppWins,
+          player2_wins: isP1 ? oppWins : myWins,
+        }),
+        signal: controller.signal,
+      });
+    } catch (err) {
+      if (controller.signal.aborted) {
+        // The report may have arrived anyway; the reload shows it (and then
+        // closes the dialog).
+        reloadMatches();
+        throw new ReportError(t("matchReport.timeout"));
+      }
+      throw err;
+    } finally {
+      clearTimeout(timeout);
+    }
+    reloadMatches();
   };
 
   return (

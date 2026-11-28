@@ -127,4 +127,41 @@ describe("MatchReportModal", () => {
     expect(onSubmit).toHaveBeenCalledWith(0, 2);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+  it("ignores closing while the report is being sent", async () => {
+    const send = deferred<void>();
+    const { user, onClose } = renderModal(vi.fn(() => send.promise));
+    await enterScore(user, 1, 0);
+    await user.click(screen.getByRole("button", { name: de.matchReport.next }));
+    await user.click(screen.getByRole("button", { name: de.matchReport.confirm }));
+
+    await user.keyboard("{Escape}");
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByText("1 - 0")).toBeInTheDocument();
+
+    await act(async () => send.resolve());
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not keep an old error when reopened for another match", async () => {
+    const onSubmit = vi.fn().mockRejectedValueOnce(new ApiError(400, "Match ist bereits gemeldet"));
+    const onClose = vi.fn();
+    const user = userEvent.setup();
+    const modal = (opened: boolean, opponentName: string) => (
+      <MatchReportModal opened={opened} onClose={onClose} opponentName={opponentName} onSubmit={onSubmit} />
+    );
+    const { rerender } = renderWithProviders(modal(true, "eva"));
+    await enterScore(user, 2, 1);
+    await user.click(screen.getByRole("button", { name: de.matchReport.next }));
+    await user.click(screen.getByRole("button", { name: de.matchReport.confirm }));
+    await screen.findByText("Match ist bereits gemeldet");
+
+    // The page closes the dialog itself (e.g. the match shows up as reported).
+    rerender(modal(false, "eva"));
+    rerender(modal(true, "tom"));
+
+    expect(await screen.findByText("vs. tom")).toBeInTheDocument();
+    expect(screen.queryByText("Match ist bereits gemeldet")).not.toBeInTheDocument();
+    expect(counterValue(de.matchReport.myWins)).toBe("0");
+    expect(counterValue(de.matchReport.opponentWins)).toBe("0");
+  });
 });

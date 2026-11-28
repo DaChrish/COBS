@@ -1,5 +1,5 @@
 import { MantineProvider } from "@mantine/core";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nextProvider } from "react-i18next";
@@ -28,12 +28,14 @@ vi.mock("../../hooks/useWebSocket", () => ({
   },
 }));
 
-const tournament = {
+const TOURNAMENT = {
   id: "t1", name: "T", status: "DRAFTING", join_code: "X", max_rounds: 3, is_test: true,
   seed: null, player_count: 1, cube_count: 1,
   players: [{ id: "tp1", user_id: "u1", username: "max", match_points: 0, game_wins: 0, game_losses: 0, dropped: false }],
   cubes: [],
 } as unknown as TournamentDetail;
+// Replaced to simulate a reloaded tournament.
+let tournament = TOURNAMENT;
 
 const DRAFTS: Draft[] = [{
   id: "d1", round_number: 1, status: "ACTIVE",
@@ -58,7 +60,8 @@ vi.mock("../../hooks/useApi", () => ({
       : path === "/tournaments/t1/drafts" ? drafts
       : path === "/tournaments/t1/drafts/d1/matches" ? matches
       : path ? [] : null;
-    refetch[String(path)] ??= vi.fn();
+    // Like useApi's refetch: resolves to null (no error).
+    refetch[String(path)] ??= vi.fn(async () => null);
     return { data, error: null, loading: false, refetch: refetch[String(path)] };
   },
 }));
@@ -112,6 +115,7 @@ function photo(name: string) {
 
 beforeEach(() => {
   drafts = DRAFTS;
+  tournament = TOURNAMENT;
   matches = [];
   for (const key of Object.keys(refetch)) delete refetch[key];
   sendEvent = () => {};
@@ -279,10 +283,10 @@ function openMatch(meAsPlayer: 1 | 2): Match {
 
 const REPORT_PATH = "/tournaments/t1/drafts/d1/matches/m1/report";
 
-/** Opens the report dialog, enters 2-1 for the own side and confirms. */
-async function reportTwoOne() {
+/** Opens the report dialog and enters 2-1 for the own side, up to the confirm step. */
+async function enterTwoOne() {
   const user = userEvent.setup();
-  renderPage();
+  const view = renderPage();
   await user.click(await screen.findByRole("button", { name: de.match.report }));
   const dialog = await screen.findByRole("dialog");
   const plusMine = within(dialog).getByRole("button", { name: `${de.matchReport.myWins} erhöhen` });
@@ -290,8 +294,22 @@ async function reportTwoOne() {
   await user.click(plusMine);
   await user.click(within(dialog).getByRole("button", { name: `${de.matchReport.opponentWins} erhöhen` }));
   await user.click(within(dialog).getByRole("button", { name: de.matchReport.next }));
-  await user.click(within(dialog).getByRole("button", { name: de.matchReport.confirm }));
+  return { ...view, user, dialog, confirm: within(dialog).getByRole("button", { name: de.matchReport.confirm }) };
+}
+
+/** Opens the report dialog, enters 2-1 for the own side and confirms. */
+async function reportTwoOne() {
+  const { user, dialog, confirm } = await enterTwoOne();
+  await user.click(confirm);
   return dialog;
+}
+
+/** A report request that never answers on its own, only to an abort. */
+function hangingReport(path: string, init?: RequestInit) {
+  if (path !== REPORT_PATH) return Promise.resolve(NO_PHOTOS as never);
+  return new Promise<never>((_, reject) => {
+    init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+  });
 }
 
 function reportBodies() {
@@ -328,5 +346,79 @@ describe("DraftPage match report", () => {
     expect(within(dialog).getByText("2 - 1")).toBeInTheDocument();
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(refetch["/tournaments/t1/drafts/d1/matches"]).not.toHaveBeenCalled();
+  });
+  it("closes as soon as the server confirms, without waiting for the reload", async () => {
+    matches = [openMatch(1)];
+    mockFetch.mockImplementation(async (path: string) => (path === REPORT_PATH ? {} : NO_PHOTOS) as never);
+    const reload = deferred<string | null>();
+    refetch["/tournaments/t1/drafts/d1/matches"] = vi.fn(() => reload.promise);
+
+    await reportTwoOne();
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(refetch["/tournaments/t1/drafts/d1/matches"]).toHaveBeenCalledTimes(1);
+
+    // A failed reload in the background is still reported.
+    await act(async () => reload.resolve("Gateway Timeout"));
+    expect(notifyError).toHaveBeenCalledWith(
+      i18n.t("matchReport.refreshFailed", { error: "Gateway Timeout" }),
+    );
+  });
+
+  it("the report times out after 15 seconds, stays open and says the result may not have arrived", async () => {
+    matches = [openMatch(1)];
+    mockFetch.mockImplementation(hangingReport);
+    const { dialog, confirm } = await enterTwoOne();
+
+    vi.useFakeTimers();
+    fireEvent.click(confirm);
+    await act(async () => vi.advanceTimersByTime(14_999));
+    expect(confirm).toHaveAttribute("data-loading", "true");
+    expect(within(dialog).queryByText(de.matchReport.timeout)).not.toBeInTheDocument();
+
+    await act(async () => vi.advanceTimersByTime(1));
+    expect(within(dialog).getByText(de.matchReport.timeout)).toBeInTheDocument();
+    expect(within(dialog).getByText("2 - 1")).toBeInTheDocument();
+    expect(confirm).toBeEnabled();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    // The page looks whether the result arrived after all.
+    expect(refetch["/tournaments/t1/drafts/d1/matches"]).toHaveBeenCalledTimes(1);
+    const reportCall = mockFetch.mock.calls.find(([path]) => path === REPORT_PATH)!;
+    expect(reportCall[1]?.signal?.aborted).toBe(true);
+  });
+
+  it("a report that did arrive despite the timeout closes the dialog once the matches are reloaded", async () => {
+    matches = [openMatch(1)];
+    mockFetch.mockImplementation(hangingReport);
+    const { confirm, rerender } = await enterTwoOne();
+
+    vi.useFakeTimers();
+    fireEvent.click(confirm);
+    await act(async () => vi.advanceTimersByTime(15_000));
+    expect(screen.getByText(de.matchReport.timeout)).toBeInTheDocument();
+    vi.useRealTimers();
+
+    // The reload shows the own report as received.
+    matches = [{ ...openMatch(1), p1_reported_p1_wins: 2, p1_reported_p2_wins: 1 }];
+    rerender(pageTree());
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: de.match.report })).not.toBeInTheDocument();
+    expect(screen.getByText(de.match.waitingForOpponent)).toBeInTheDocument();
+  });
+
+  it("does not close as if reported when there is nothing to send", async () => {
+    matches = [openMatch(1)];
+    mockFetch.mockImplementation(async (path: string) => (path === REPORT_PATH ? {} : NO_PHOTOS) as never);
+    const { user, dialog, confirm, rerender } = await enterTwoOne();
+
+    // The reloaded tournament no longer lists the own player.
+    tournament = { ...TOURNAMENT, players: [] };
+    rerender(pageTree());
+    await user.click(confirm);
+
+    expect(await within(dialog).findByText(de.matchReport.notSent)).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(reportBodies()).toEqual([]);
   });
 });

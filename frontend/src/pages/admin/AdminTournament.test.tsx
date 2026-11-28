@@ -292,4 +292,51 @@ describe("AdminTournament", () => {
       .map(([, init]) => JSON.parse(String(init?.body)));
     expect(bodies).toEqual([{ minutes: 600 }, { minutes: 600 }]);
   });
+  it("the resolve dialog shows the server message and stays open when the correction is rejected", async () => {
+    drafts = [draft("d1", 1)];
+    matches = { d1: [match("d1")] };
+    const user = await openDraftsTab();
+    await user.click(await screen.findByRole("button", { name: /Swiss 1/ }));
+    await user.click(screen.getByText("\u23F3"));
+    const dialog = await screen.findByRole("dialog", { name: de.adminTournament.editMatch });
+    const p1 = within(dialog).getByLabelText("Siege max");
+    await user.clear(p1);
+    await user.type(p1, "2");
+
+    const resolve = hold("POST /tournaments/t1/drafts/d1/matches/m1/resolve");
+    await user.click(within(dialog).getByRole("button", { name: de.adminTournament.setResult }));
+    await act(async () => resolve.reject(new Error("Match gehört nicht zu diesem Draft")));
+
+    expect(within(dialog).getByText("Match gehört nicht zu diesem Draft")).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: de.adminTournament.editMatch })).toBeInTheDocument();
+    expect(p1).toHaveValue("2");
+    expect(within(dialog).getByRole("button", { name: de.adminTournament.setResult })).toBeEnabled();
+
+    // Closed and opened again: the old message is gone.
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await user.click(screen.getByText("\u23F3"));
+    const reopened = await screen.findByRole("dialog", { name: de.adminTournament.editMatch });
+    expect(within(reopened).queryByText("Match gehört nicht zu diesem Draft")).not.toBeInTheDocument();
+  });
+
+  it("the timer buttons are disabled while the minutes field is empty", async () => {
+    drafts = [draft("d1", 1)];
+    matches = { d1: [match("d1")] };
+    const user = await openDraftsTab();
+    await waitFor(() => expect(screen.getAllByDisplayValue("50m")).toHaveLength(2));
+    const inputs = screen.getAllByDisplayValue("50m");
+    const buttons = screen.getAllByRole("button", { name: de.adminTournament.timer });
+
+    for (const [i, input] of inputs.entries()) {
+      await user.clear(input);
+      await user.tab();
+      expect(buttons[i]).toBeDisabled();
+      await user.click(buttons[i]);
+    }
+    expect(calls("POST /tournaments/t1/pods/d1-p1/timer")).toBe(0);
+
+    await user.type(inputs[0], "30");
+    expect(buttons[0]).toBeEnabled();
+  });
 });

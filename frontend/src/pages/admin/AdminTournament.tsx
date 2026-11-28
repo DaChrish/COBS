@@ -110,6 +110,14 @@ function isValidResult(p1Wins: number, p2Wins: number): boolean {
   return inRange(p1Wins) && inRange(p2Wins) && !(p1Wins === MAX_WINS && p2Wins === MAX_WINS);
 }
 
+/**
+ * A timer length the admin can set: a whole number of minutes, 1 to 600. An
+ * empty field must not send 0, which would clear the timer instead.
+ */
+function isTimerMinutes(value: number | string): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= MAX_TIMER_MINUTES;
+}
+
 /** A reload after a write: `useApi`'s refetch (error or null) or a draft reload. */
 type Reload = () => Promise<string | null | void> | void;
 
@@ -705,7 +713,8 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
   const [selectedPlayer, setSelectedPlayer] = useState<{ player: PlayerPhotoStatus; draftId: string } | null>(null);
   const [forceOverride, setForceOverride] = useState<{ type: string; draftId: string | null; podId?: string } | null>(null);
   const [fullscreenPhoto, setFullscreenPhoto] = useState<string | null>(null);
-  const [timerMinutes, setTimerMinutes] = useState<Record<string, number>>({});
+  // NumberInput reports an empty (or unfinished) field as a string.
+  const [timerMinutes, setTimerMinutes] = useState<Record<string, number | string>>({});
   const [settingTimer, setSettingTimer] = useState<string | null>(null);
 
   const [confirmCancelTimer, setConfirmCancelTimer] = useState<Pod | null>(null);
@@ -774,6 +783,8 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
     match: Match; draftId: string; p1Wins: number; p2Wins: number; readonly: boolean;
   } | null>(null);
   const [resolving, setResolving] = useState(false);
+  // Shown in the dialog: the page's own error area is hidden behind it.
+  const [resolveError, setResolveError] = useState<string | null>(null);
 
   // Photo status and matches per draft; live events reload only the affected draft.
   const { photoStatus, matchesByDraft, reloadDraft, reloadAllDrafts, handleEvent } =
@@ -878,7 +889,7 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
   const resolveMatch = async () => {
     if (!resolveState) return;
     setResolving(true);
-    setError(null);
+    setResolveError(null);
     try {
       await apiFetch(
         `/tournaments/${tournamentId}/drafts/${resolveState.draftId}/matches/${resolveState.match.id}/resolve`,
@@ -887,7 +898,7 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
       await awaitRefresh(refetch(), reloadDraft(resolveState.draftId));
       setResolveState(null);
     } catch (e) {
-      setError(translateError(e instanceof Error ? e.message : "Error"));
+      setResolveError(translateError(e instanceof Error ? e.message : "Error"));
     } finally {
       setResolving(false);
     }
@@ -1189,6 +1200,7 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
                                         // Pre-fill: use final result > P1's report > P2's report > zeros
                                         const p1w = m.reported ? m.player1_wins : m.p1_reported_p1_wins ?? m.p2_reported_p1_wins ?? 0;
                                         const p2w = m.reported ? m.player2_wins : m.p1_reported_p2_wins ?? m.p2_reported_p2_wins ?? 0;
+                                        setResolveError(null);
                                         setResolveState({
                                           match: m, draftId: draft.id,
                                           p1Wins: p1w, p2Wins: p2w,
@@ -1282,12 +1294,13 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
                               <Group gap={4}>
                                 <NumberInput w={60} size="xs" variant="filled"
                                   value={timerMinutes[pod.id] ?? 50}
-                                  onChange={(v) => setTimerMinutes((prev) => ({ ...prev, [pod.id]: Number(v) }))}
+                                  onChange={(v) => setTimerMinutes((prev) => ({ ...prev, [pod.id]: v }))}
                                   min={1} max={MAX_TIMER_MINUTES} suffix="m" />
                                 <Button size="compact-xs" variant="light" color="orange"
                                   loading={settingTimer === pod.id}
+                                  disabled={!isTimerMinutes(timerMinutes[pod.id] ?? 50)}
                                   leftSection={<IconClock size={12} />}
-                                  onClick={() => setTimerForPod(pod, timerMinutes[pod.id] ?? 50)}>
+                                  onClick={() => setTimerForPod(pod, Number(timerMinutes[pod.id] ?? 50))}>
                                   {t("adminTournament.timer")}
                                 </Button>
                               </Group>
@@ -1336,12 +1349,13 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
                     <Group gap={4}>
                       <NumberInput w={70} size="xs" variant="filled"
                         value={timerMinutes["_bulk"] ?? 50}
-                        onChange={(v) => setTimerMinutes((prev) => ({ ...prev, _bulk: Number(v) }))}
+                        onChange={(v) => setTimerMinutes((prev) => ({ ...prev, _bulk: v }))}
                         min={1} max={MAX_TIMER_MINUTES} suffix="m" />
                       <Button size="xs" variant="light" color="orange"
                         loading={settingTimer === "all"}
+                        disabled={!isTimerMinutes(timerMinutes["_bulk"] ?? 50)}
                         leftSection={<IconClock size={14} />}
-                        onClick={() => setTimerForAllPods(draft.pods, timerMinutes["_bulk"] ?? 50)}>
+                        onClick={() => setTimerForAllPods(draft.pods, Number(timerMinutes["_bulk"] ?? 50))}>
                         {t("adminTournament.timer")}
                       </Button>
                     </Group>
@@ -1460,7 +1474,7 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
         )}
       </Modal>
       <PhotoViewer src={fullscreenPhoto} onClose={() => setFullscreenPhoto(null)} />
-      <Modal opened={resolveState !== null} onClose={() => setResolveState(null)}
+      <Modal opened={resolveState !== null} onClose={() => { setResolveState(null); setResolveError(null); }}
         title={resolveState?.match.has_conflict ? t("adminTournament.resolveConflict") : t("adminTournament.editMatch")}>
         {resolveState && (
           <Stack>
@@ -1481,6 +1495,9 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
             <NumberInput label={t("adminTournament.winsFor", { player: resolveState.match.player2_username ?? "Player 2" })}
               value={resolveState.p2Wins} onChange={(v) => setResolveState((s) => s ? { ...s, p2Wins: Number(v) } : s)}
               min={0} max={MAX_WINS} disabled={resolveState.readonly} />
+            {resolveError && (
+              <Alert color="red" variant="light">{resolveError}</Alert>
+            )}
             {!resolveState.readonly && (
               <Button onClick={resolveMatch} loading={resolving} color={resolveState.match.has_conflict ? "red" : "blue"}
                 disabled={!isValidResult(resolveState.p1Wins, resolveState.p2Wins)}>

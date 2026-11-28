@@ -98,7 +98,9 @@
     "increase": "Increase {{label}}",
     "decrease": "Decrease {{label}}",
     "failed": "Could not report the result",
-    "refreshFailed": "Result reported, but the view could not be updated: {{error}}"
+    "refreshFailed": "Result reported, but the view could not be updated: {{error}}",
+    "timeout": "No answer from the server. It is not certain whether your result arrived. Check the match before reporting again.",
+    "notSent": "Nothing was sent: you are no longer listed in this match. Reload the page."
   },
   "hub": {
     "waitingForAdmin": "Waiting for Admin",

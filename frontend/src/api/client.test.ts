@@ -40,6 +40,13 @@ describe("apiFetch", () => {
     await expect(apiFetch("/x")).rejects.toThrow("Nope");
   });
 
+  it("passes the caller's abort signal on to fetch", async () => {
+    const fetchMock = stubFetch(jsonResponse({}, 200));
+    const controller = new AbortController();
+    await apiFetch("/x", { method: "POST", signal: controller.signal });
+    expect(fetchMock.mock.calls[0][1].signal).toBe(controller.signal);
+  });
+
   it("ApiError carries status and detail", async () => {
     stubFetch(jsonResponse({ detail: "Name zu lang" }, 422));
     const err = await apiFetch("/x").catch((e: unknown) => e);
