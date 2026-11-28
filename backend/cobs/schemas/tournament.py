@@ -1,20 +1,33 @@
 import uuid
+from typing import Annotated
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 
 from cobs.models.tournament import TournamentStatus
+from cobs.schemas.common import TournamentName
+
+MaxRounds = Annotated[int, Field(ge=1, le=10)]
 
 
 class TournamentCreate(BaseModel):
-    name: str
-    max_rounds: int = 3
+    name: TournamentName
+    max_rounds: MaxRounds = 3
     cube_ids: list[uuid.UUID] = []
 
 
 class TournamentUpdate(BaseModel):
-    name: str | None = None
+    name: TournamentName | None = None
     status: TournamentStatus | None = None
-    max_rounds: int | None = None
+    max_rounds: MaxRounds | None = None
+
+    @field_validator("name", "max_rounds")
+    @classmethod
+    def _not_null(cls, value):
+        # Omitting a field leaves it unchanged; an explicit null would write NULL
+        # into a required column, so reject it. (Defaults are not validated.)
+        if value is None:
+            raise ValueError("darf nicht leer sein")
+        return value
 
 
 class TournamentResponse(BaseModel):

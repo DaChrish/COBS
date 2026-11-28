@@ -387,3 +387,367 @@ class TestMatchScoreBounds:
         assert r.status_code == 200
         assert r.json()["p1_reported_p1_wins"] == p1
         assert r.json()["p1_reported_p2_wins"] == p2
+
+
+async def _admin(client: AsyncClient) -> dict:
+    admin = await client.post(
+        "/auth/admin/setup", json={"username": "admin", "password": PW}
+    )
+    return _h(admin)
+
+
+async def _tournament(client: AsyncClient, ah: dict) -> dict:
+    r = await client.post("/tournaments", json={"name": "T"}, headers=ah)
+    assert r.status_code == 201
+    return r.json()
+
+
+async def _cube(client: AsyncClient, ah: dict, name: str = "C") -> dict:
+    r = await client.post("/cubes", json={"name": name}, headers=ah)
+    assert r.status_code == 201
+    return r.json()
+
+
+async def _test_tournament_with_draft(client: AsyncClient) -> tuple[dict, str, dict]:
+    """Test tournament (VOTING, 4 players, 2 cubes) with one draft. Returns (admin headers, tid, draft)."""
+    ah = await _admin(client)
+    t = await client.post(
+        "/test/tournament",
+        json={"num_players": 4, "num_cubes": 2, "seed": 42},
+        headers=ah,
+    )
+    tid = t.json()["tournament_id"]
+    draft = await client.post(f"/tournaments/{tid}/drafts", headers=ah)
+    assert draft.status_code == 201
+    return ah, tid, draft.json()
+
+
+BAD_TOURNAMENT_NAMES = ["", "   ", "x" * 201]
+GOOD_TOURNAMENT_NAMES = [("T", "T"), ("  T  ", "T"), ("x" * 200, "x" * 200)]
+BAD_CUBE_NAMES = ["", "   ", "x" * 101]
+GOOD_CUBE_NAMES = [("C", "C"), ("  C  ", "C"), ("x" * 100, "x" * 100)]
+
+
+class TestBounds:
+    # --- Tournament name ---
+
+    @pytest.mark.parametrize("name", BAD_TOURNAMENT_NAMES)
+    async def test_create_tournament_rejects_bad_name(self, client: AsyncClient, name):
+        ah = await _admin(client)
+        r = await client.post("/tournaments", json={"name": name}, headers=ah)
+        assert r.status_code == 422
+        assert r.json()["detail"].startswith("name: ")
+
+    @pytest.mark.parametrize("name,stored", GOOD_TOURNAMENT_NAMES)
+    async def test_create_tournament_accepts_name(self, client: AsyncClient, name, stored):
+        ah = await _admin(client)
+        r = await client.post("/tournaments", json={"name": name}, headers=ah)
+        assert r.status_code == 201
+        assert r.json()["name"] == stored
+
+    @pytest.mark.parametrize("name", BAD_TOURNAMENT_NAMES)
+    async def test_update_tournament_rejects_bad_name(self, client: AsyncClient, name):
+        ah = await _admin(client)
+        t = await _tournament(client, ah)
+        r = await client.patch(f"/tournaments/{t['id']}", json={"name": name}, headers=ah)
+        assert r.status_code == 422
+        assert r.json()["detail"].startswith("name: ")
+        stored = await client.get(f"/tournaments/{t['id']}", headers=ah)
+        assert stored.json()["name"] == "T"
+
+    @pytest.mark.parametrize("name,stored", GOOD_TOURNAMENT_NAMES)
+    async def test_update_tournament_accepts_name(self, client: AsyncClient, name, stored):
+        ah = await _admin(client)
+        t = await _tournament(client, ah)
+        r = await client.patch(f"/tournaments/{t['id']}", json={"name": name}, headers=ah)
+        assert r.status_code == 200
+        assert r.json()["name"] == stored
+
+    # --- Tournament max_rounds ---
+
+    @pytest.mark.parametrize("rounds", [-1, 0, 11])
+    async def test_create_tournament_rejects_max_rounds(self, client: AsyncClient, rounds):
+        ah = await _admin(client)
+        r = await client.post(
+            "/tournaments", json={"name": "T", "max_rounds": rounds}, headers=ah
+        )
+        assert r.status_code == 422
+        assert r.json()["detail"].startswith("max_rounds: ")
+
+    @pytest.mark.parametrize("rounds", [1, 10])
+    async def test_create_tournament_accepts_max_rounds(self, client: AsyncClient, rounds):
+        ah = await _admin(client)
+        r = await client.post(
+            "/tournaments", json={"name": "T", "max_rounds": rounds}, headers=ah
+        )
+        assert r.status_code == 201
+        assert r.json()["max_rounds"] == rounds
+
+    @pytest.mark.parametrize("rounds", [-1, 0, 11])
+    async def test_update_tournament_rejects_max_rounds(self, client: AsyncClient, rounds):
+        ah = await _admin(client)
+        t = await _tournament(client, ah)
+        r = await client.patch(
+            f"/tournaments/{t['id']}", json={"max_rounds": rounds}, headers=ah
+        )
+        assert r.status_code == 422
+        assert r.json()["detail"].startswith("max_rounds: ")
+
+    @pytest.mark.parametrize("rounds", [1, 10])
+    async def test_update_tournament_accepts_max_rounds(self, client: AsyncClient, rounds):
+        ah = await _admin(client)
+        t = await _tournament(client, ah)
+        r = await client.patch(
+            f"/tournaments/{t['id']}", json={"max_rounds": rounds}, headers=ah
+        )
+        assert r.status_code == 200
+        assert r.json()["max_rounds"] == rounds
+
+    @pytest.mark.parametrize("field", ["name", "max_rounds"])
+    async def test_update_tournament_rejects_explicit_null(self, client: AsyncClient, field):
+        ah = await _admin(client)
+        t = await _tournament(client, ah)
+        r = await client.patch(f"/tournaments/{t['id']}", json={field: None}, headers=ah)
+        assert r.status_code == 422
+        assert r.json()["detail"].startswith(f"{field}: ")
+        stored = await client.get(f"/tournaments/{t['id']}", headers=ah)
+        assert stored.json()["name"] == "T"
+        assert stored.json()["max_rounds"] == 3
+
+    async def test_update_tournament_without_name_keeps_name(self, client: AsyncClient):
+        ah = await _admin(client)
+        t = await _tournament(client, ah)
+        r = await client.patch(
+            f"/tournaments/{t['id']}", json={"status": "DRAFTING"}, headers=ah
+        )
+        assert r.status_code == 200
+        assert r.json()["name"] == "T"
+        assert r.json()["max_rounds"] == 3
+
+    async def test_max_rounds_cannot_drop_below_existing_drafts(self, client: AsyncClient):
+        ah, tid, _ = await _test_tournament_with_draft(client)
+        second = await client.post(
+            f"/tournaments/{tid}/drafts", json={"skip_photo_check": True}, headers=ah
+        )
+        assert second.status_code == 201
+        r = await client.patch(f"/tournaments/{tid}", json={"max_rounds": 1}, headers=ah)
+        assert r.status_code == 400
+        assert r.json()["detail"] == (
+            "max_rounds darf nicht kleiner sein als die Zahl bereits erzeugter Drafts"
+        )
+        stored = await client.get(f"/tournaments/{tid}", headers=ah)
+        assert stored.json()["max_rounds"] == 3
+
+    async def test_max_rounds_may_equal_existing_drafts(self, client: AsyncClient):
+        ah, tid, _ = await _test_tournament_with_draft(client)
+        await client.post(
+            f"/tournaments/{tid}/drafts", json={"skip_photo_check": True}, headers=ah
+        )
+        r = await client.patch(f"/tournaments/{tid}", json={"max_rounds": 2}, headers=ah)
+        assert r.status_code == 200
+        assert r.json()["max_rounds"] == 2
+
+    # --- Cube name ---
+
+    @pytest.mark.parametrize("name", BAD_CUBE_NAMES)
+    async def test_create_cube_rejects_bad_name(self, client: AsyncClient, name):
+        ah = await _admin(client)
+        r = await client.post("/cubes", json={"name": name}, headers=ah)
+        assert r.status_code == 422
+        assert r.json()["detail"].startswith("name: ")
+
+    @pytest.mark.parametrize("name,stored", GOOD_CUBE_NAMES)
+    async def test_create_cube_accepts_name(self, client: AsyncClient, name, stored):
+        ah = await _admin(client)
+        r = await client.post("/cubes", json={"name": name}, headers=ah)
+        assert r.status_code == 201
+        assert r.json()["name"] == stored
+
+    @pytest.mark.parametrize("name", BAD_CUBE_NAMES)
+    async def test_update_cube_rejects_bad_name(self, client: AsyncClient, name):
+        ah = await _admin(client)
+        cube = await _cube(client, ah)
+        r = await client.patch(f"/cubes/{cube['id']}", json={"name": name}, headers=ah)
+        assert r.status_code == 422
+        assert r.json()["detail"].startswith("name: ")
+
+    @pytest.mark.parametrize("name,stored", GOOD_CUBE_NAMES)
+    async def test_update_cube_accepts_name(self, client: AsyncClient, name, stored):
+        ah = await _admin(client)
+        cube = await _cube(client, ah, "Old")
+        r = await client.patch(f"/cubes/{cube['id']}", json={"name": name}, headers=ah)
+        assert r.status_code == 200
+        assert r.json()["name"] == stored
+
+    # --- Cube max_players ---
+
+    @pytest.mark.parametrize("players", [-1, 0])
+    async def test_create_cube_rejects_max_players(self, client: AsyncClient, players):
+        ah = await _admin(client)
+        r = await client.post(
+            "/cubes", json={"name": "C", "max_players": players}, headers=ah
+        )
+        assert r.status_code == 422
+        assert r.json()["detail"].startswith("max_players: ")
+
+    @pytest.mark.parametrize("players", [1, 8, None])
+    async def test_create_cube_accepts_max_players(self, client: AsyncClient, players):
+        ah = await _admin(client)
+        r = await client.post(
+            "/cubes", json={"name": "C", "max_players": players}, headers=ah
+        )
+        assert r.status_code == 201
+        assert r.json()["max_players"] == players
+
+    @pytest.mark.parametrize("players", [-1, 0])
+    async def test_update_cube_rejects_max_players(self, client: AsyncClient, players):
+        ah = await _admin(client)
+        cube = await _cube(client, ah)
+        r = await client.patch(
+            f"/cubes/{cube['id']}", json={"max_players": players}, headers=ah
+        )
+        assert r.status_code == 422
+        assert r.json()["detail"].startswith("max_players: ")
+
+    @pytest.mark.parametrize("players", [1, 8])
+    async def test_update_cube_accepts_max_players(self, client: AsyncClient, players):
+        ah = await _admin(client)
+        cube = await _cube(client, ah)
+        r = await client.patch(
+            f"/cubes/{cube['id']}", json={"max_players": players}, headers=ah
+        )
+        assert r.status_code == 200
+        assert r.json()["max_players"] == players
+
+    # --- Timer ---
+
+    @pytest.mark.parametrize("minutes", [-1, 601])
+    async def test_timer_rejects_minutes(self, client: AsyncClient, minutes):
+        ah, tid, draft = await _test_tournament_with_draft(client)
+        pod_id = draft["pods"][0]["id"]
+        r = await client.post(
+            f"/tournaments/{tid}/pods/{pod_id}/timer", json={"minutes": minutes}, headers=ah
+        )
+        assert r.status_code == 422
+        assert r.json()["detail"].startswith("minutes: ")
+
+    @pytest.mark.parametrize("minutes", [1, 600])
+    async def test_timer_accepts_minutes(self, client: AsyncClient, minutes):
+        ah, tid, draft = await _test_tournament_with_draft(client)
+        pod_id = draft["pods"][0]["id"]
+        r = await client.post(
+            f"/tournaments/{tid}/pods/{pod_id}/timer", json={"minutes": minutes}, headers=ah
+        )
+        assert r.status_code == 200
+        assert r.json()["timer_ends_at"] is not None
+
+    @pytest.mark.parametrize("minutes", [0, None])
+    async def test_timer_zero_or_none_clears(self, client: AsyncClient, minutes):
+        ah, tid, draft = await _test_tournament_with_draft(client)
+        pod_id = draft["pods"][0]["id"]
+        url = f"/tournaments/{tid}/pods/{pod_id}/timer"
+        await client.post(url, json={"minutes": 50}, headers=ah)
+        r = await client.post(url, json={"minutes": minutes}, headers=ah)
+        assert r.status_code == 200
+        assert r.json()["timer_ends_at"] is None
+
+    # --- Draft avoid_penalty_formula ---
+
+    async def test_draft_rejects_unknown_formula(self, client: AsyncClient):
+        ah = await _admin(client)
+        t = await client.post(
+            "/test/tournament",
+            json={"num_players": 4, "num_cubes": 2, "seed": 42},
+            headers=ah,
+        )
+        tid = t.json()["tournament_id"]
+        r = await client.post(
+            f"/tournaments/{tid}/drafts",
+            json={"avoid_penalty_formula": "bogus"},
+            headers=ah,
+        )
+        assert r.status_code == 422
+        assert r.json()["detail"].startswith("avoid_penalty_formula: ")
+        drafts = await client.get(f"/tournaments/{tid}/drafts", headers=ah)
+        assert drafts.json() == []
+
+    @pytest.mark.parametrize(
+        "formula", ["linear", "arccot", "arccot_norm", "cosine", "none"]
+    )
+    async def test_draft_accepts_known_formula(self, client: AsyncClient, formula):
+        ah = await _admin(client)
+        t = await client.post(
+            "/test/tournament",
+            json={"num_players": 4, "num_cubes": 2, "seed": 42},
+            headers=ah,
+        )
+        tid = t.json()["tournament_id"]
+        r = await client.post(
+            f"/tournaments/{tid}/drafts",
+            json={"avoid_penalty_formula": formula},
+            headers=ah,
+        )
+        assert r.status_code == 201
+
+    # --- Votes ---
+
+    async def _vote_setup(self, client: AsyncClient) -> tuple[str, dict, list[str], str]:
+        """Returns (tid, player headers, own tournament_cube ids, foreign tournament_cube id)."""
+        ah = await _admin(client)
+        t = await client.post(
+            "/test/tournament",
+            json={"num_players": 4, "num_cubes": 2, "seed": 42},
+            headers=ah,
+        )
+        tid = t.json()["tournament_id"]
+        detail = await client.get(f"/tournaments/{tid}", headers=ah)
+        own = [c["id"] for c in detail.json()["cubes"]]
+        username = detail.json()["players"][0]["username"]
+        login = await client.post(
+            "/auth/login", json={"username": username, "password": "test"}
+        )
+
+        other_cube = await _cube(client, ah, "Other")
+        other = await client.post(
+            "/tournaments",
+            json={"name": "Other", "cube_ids": [other_cube["id"]]},
+            headers=ah,
+        )
+        other_detail = await client.get(f"/tournaments/{other.json()['id']}", headers=ah)
+        foreign = other_detail.json()["cubes"][0]["id"]
+        return tid, _h(login), own, foreign
+
+    @staticmethod
+    def _votes(resp) -> dict:
+        return {v["tournament_cube_id"]: v["vote"] for v in resp.json()}
+
+    async def test_vote_for_foreign_cube_rejected_and_nothing_saved(self, client: AsyncClient):
+        tid, ph, own, foreign = await self._vote_setup(client)
+        before = self._votes(await client.get(f"/tournaments/{tid}/votes", headers=ph))
+        new_vote = "AVOID" if before.get(own[0]) != "AVOID" else "DESIRED"
+        r = await client.put(
+            f"/tournaments/{tid}/votes",
+            json={"votes": [
+                {"tournament_cube_id": own[0], "vote": new_vote},
+                {"tournament_cube_id": foreign, "vote": "DESIRED"},
+            ]},
+            headers=ph,
+        )
+        assert r.status_code == 400
+        assert r.json()["detail"] == "Cube gehört nicht zu diesem Turnier"
+        after = self._votes(await client.get(f"/tournaments/{tid}/votes", headers=ph))
+        assert after == before
+
+    async def test_vote_for_own_cubes_saved(self, client: AsyncClient):
+        tid, ph, own, _ = await self._vote_setup(client)
+        r = await client.put(
+            f"/tournaments/{tid}/votes",
+            json={"votes": [
+                {"tournament_cube_id": own[0], "vote": "AVOID"},
+                {"tournament_cube_id": own[1], "vote": "DESIRED"},
+            ]},
+            headers=ph,
+        )
+        assert r.status_code == 200
+        after = self._votes(await client.get(f"/tournaments/{tid}/votes", headers=ph))
+        assert after == {own[0]: "AVOID", own[1]: "DESIRED"}

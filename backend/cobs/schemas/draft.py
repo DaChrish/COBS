@@ -1,5 +1,6 @@
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel
 
@@ -15,7 +16,7 @@ class DraftCreate(BaseModel):
     lower_standing_bonus: float = 0.3
     repeat_avoid_multiplier: float = 2.0
     avoid_penalty_scaling: float = 1.0
-    avoid_penalty_formula: str = "arccot_norm"
+    avoid_penalty_formula: Literal["linear", "arccot", "arccot_norm", "cosine", "none"] = "arccot_norm"
     skip_photo_check: bool = False
 
 

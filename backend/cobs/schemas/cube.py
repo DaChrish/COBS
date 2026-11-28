@@ -1,26 +1,31 @@
 import uuid
+from typing import Annotated
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+
+from cobs.schemas.common import CubeName
+
+MaxPlayers = Annotated[int, Field(ge=1)]
 
 
 class CubeCreate(BaseModel):
     cubecobra_id: str | None = None
-    name: str | None = None
+    name: CubeName | None = None
     description: str = ""
     notes: str = ""
     image_url: str | None = None
     artist: str | None = None
-    max_players: int | None = None
+    max_players: MaxPlayers | None = None
 
 
 class CubeUpdate(BaseModel):
     cubecobra_id: str | None = None
-    name: str | None = None
+    name: CubeName | None = None
     description: str | None = None
     notes: str | None = None
     image_url: str | None = None
     artist: str | None = None
-    max_players: int | None = None
+    max_players: MaxPlayers | None = None
 
 
 class CubeResponse(BaseModel):

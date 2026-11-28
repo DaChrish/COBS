@@ -120,6 +120,14 @@ async def update_votes(
 
     tp = await _get_tournament_player(tournament_id, user, db)
 
+    # Check every vote before writing any, so a bad entry saves nothing.
+    tc_result = await db.execute(
+        select(TournamentCube.id).where(TournamentCube.tournament_id == tournament_id)
+    )
+    own_cube_ids = set(tc_result.scalars().all())
+    if any(v.tournament_cube_id not in own_cube_ids for v in body.votes):
+        raise HTTPException(status_code=400, detail="Cube gehört nicht zu diesem Turnier")
+
     for vote_update in body.votes:
         result = await db.execute(
             select(CubeVote).where(

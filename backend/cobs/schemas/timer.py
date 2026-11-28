@@ -1,5 +1,7 @@
-from pydantic import BaseModel
+from typing import Annotated
+
+from pydantic import BaseModel, Field
 
 
 class TimerSetRequest(BaseModel):
-    minutes: int | None  # None or 0 to clear
+    minutes: Annotated[int, Field(ge=0, le=600)] | None  # None or 0 to clear

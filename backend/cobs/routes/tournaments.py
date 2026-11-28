@@ -13,6 +13,7 @@ from cobs.auth.dependencies import get_current_user, require_admin
 from cobs.auth.jwt import create_access_token, hash_password, verify_password
 from cobs.database import get_db
 from cobs.models.cube import Cube, TournamentCube
+from cobs.models.draft import Draft
 from cobs.models.tournament import Tournament, TournamentPlayer, TournamentStatus
 from cobs.models.user import User
 from cobs.models.vote import CubeVote, VoteType
@@ -209,6 +210,16 @@ async def update_tournament(
     tournament = result.scalar_one_or_none()
     if not tournament:
         raise HTTPException(status_code=404, detail="Tournament not found")
+
+    if body.max_rounds is not None:
+        draft_count = await db.scalar(
+            select(func.count()).where(Draft.tournament_id == tournament.id)
+        )
+        if body.max_rounds < (draft_count or 0):
+            raise HTTPException(
+                status_code=400,
+                detail="max_rounds darf nicht kleiner sein als die Zahl bereits erzeugter Drafts",
+            )
 
     for field, value in body.model_dump(exclude_unset=True).items():
         setattr(tournament, field, value)
