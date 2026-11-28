@@ -45,4 +45,5 @@ class MatchReportRequest(GameScore):
 
 
 class MatchResolveRequest(GameScore):
-    pass
+    # Admin override: correct a result even though later rounds or drafts exist.
+    force: bool = False

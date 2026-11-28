@@ -10,6 +10,7 @@ from sqlalchemy.orm import selectinload
 from cobs.auth.dependencies import get_current_user, require_admin
 from cobs.database import get_db
 from cobs.logic.pdf import generate_pairings_pdf
+from cobs.logic.points import reaggregate_player_points
 from cobs.logic.swiss import generate_swiss_pairings
 from cobs.logic.ws_manager import manager
 from cobs.models.cube import TournamentCube
@@ -540,7 +541,9 @@ async def resolve_match(
     """Admin resolves a match conflict or manually sets/edits result."""
     match = await _get_match(match_id, db)
 
-    if not await _is_match_editable(match, db):
+    if match.is_bye:
+        raise HTTPException(status_code=400, detail="Ein Bye hat kein Ergebnis")
+    if not body.force and not await _is_match_editable(match, db):
         raise HTTPException(status_code=400, detail="Match can no longer be edited — next round or draft already started")
 
     was_reported = match.reported
@@ -551,9 +554,9 @@ async def resolve_match(
     match.has_conflict = False
 
     # Re-aggregate all points for both players across all their pod matches
-    await _reaggregate_player_points(match.player1_id, db)
+    await reaggregate_player_points(match.player1_id, db)
     if match.player2_id:
-        await _reaggregate_player_points(match.player2_id, db)
+        await reaggregate_player_points(match.player2_id, db)
 
     pod_result = await db.execute(select(Pod).where(Pod.id == match.pod_id))
     pod = pod_result.scalar_one()
@@ -590,51 +593,6 @@ async def _update_player_points(match: Match, db: AsyncSession):
         else:
             tp1.match_points += 1
             tp2.match_points += 1
-
-
-async def _reaggregate_player_points(player_id: uuid.UUID, db: AsyncSession):
-    """Re-aggregate all match/game points for a player from their match records."""
-    tp_result = await db.execute(
-        select(TournamentPlayer).where(TournamentPlayer.id == player_id)
-    )
-    tp = tp_result.scalar_one()
-
-    # Find all reported matches involving this player
-    matches_result = await db.execute(
-        select(Match).where(
-            Match.reported.is_(True),
-            (Match.player1_id == player_id) | (Match.player2_id == player_id),
-        )
-    )
-    matches = matches_result.scalars().all()
-
-    match_points = 0
-    game_wins = 0
-    game_losses = 0
-
-    for m in matches:
-        is_p1 = m.player1_id == player_id
-        if m.is_bye:
-            match_points += 3
-            game_wins += 2
-        elif is_p1:
-            game_wins += m.player1_wins
-            game_losses += m.player2_wins
-            if m.player1_wins > m.player2_wins:
-                match_points += 3
-            elif m.player1_wins == m.player2_wins:
-                match_points += 1
-        else:
-            game_wins += m.player2_wins
-            game_losses += m.player1_wins
-            if m.player2_wins > m.player1_wins:
-                match_points += 3
-            elif m.player1_wins == m.player2_wins:
-                match_points += 1
-
-    tp.match_points = match_points
-    tp.game_wins = game_wins
-    tp.game_losses = game_losses
 
 
 async def _is_match_editable(match: Match, db: AsyncSession) -> bool:
