@@ -51,9 +51,10 @@ import { useApi } from "../../hooks/useApi";
 import { apiFetch } from "../../api/client";
 import { useAuth } from "../../hooks/useAuth";
 import { useWebSocket } from "../../hooks/useWebSocket";
+import { useDraftDetails } from "../../hooks/useDraftDetails";
 import { PhotoViewer } from "../../components/PhotoViewer";
 import { LazyImage } from "../../components/LazyImage";
-import type { TournamentDetail, Draft, Match, Pod, DraftPhotoStatus, PlayerPhotoStatus, StandingsEntry, Cube, CubeVoteSummary } from "../../api/types";
+import type { TournamentDetail, Draft, Match, Pod, PlayerPhotoStatus, StandingsEntry, Cube, CubeVoteSummary } from "../../api/types";
 
 async function downloadFile(path: string, filename: string) {
   const token = localStorage.getItem("token");
@@ -676,7 +677,6 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
   const [pairingFor, setPairingFor] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [simulating, setSimulating] = useState<string | null>(null);
-  const [photoStatus, setPhotoStatus] = useState<Record<string, DraftPhotoStatus>>({});
   const [selectedPlayer, setSelectedPlayer] = useState<{ player: PlayerPhotoStatus; draftId: string } | null>(null);
   const [forceOverride, setForceOverride] = useState<{ type: string; draftId: string | null; podId?: string } | null>(null);
   const [fullscreenPhoto, setFullscreenPhoto] = useState<string | null>(null);
@@ -745,47 +745,15 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
       setSettingTimer(null);
     }
   };
-  const [matchesByDraft, setMatchesByDraft] = useState<Record<string, Match[]>>({});
   const [resolveState, setResolveState] = useState<{
     match: Match; draftId: string; p1Wins: number; p2Wins: number; readonly: boolean;
   } | null>(null);
   const [resolving, setResolving] = useState(false);
 
-  useEffect(() => {
-    if (!drafts) return;
-    drafts.forEach(async (draft) => {
-      try {
-        const status = await apiFetch<DraftPhotoStatus>(
-          `/tournaments/${tournamentId}/drafts/${draft.id}/photos/status`
-        );
-        setPhotoStatus((prev) => ({ ...prev, [draft.id]: status }));
-      } catch {
-        // ignore
-      }
-    });
-  }, [drafts, tournamentId]);
-
-  useEffect(() => {
-    if (!drafts) return;
-    drafts.forEach(async (draft) => {
-      try {
-        const matches = await apiFetch<Match[]>(
-          `/tournaments/${tournamentId}/drafts/${draft.id}/matches`
-        );
-        setMatchesByDraft((prev) => ({ ...prev, [draft.id]: matches }));
-      } catch { /* ignore */ }
-    });
-  }, [drafts, tournamentId]);
-
-  // Live updates via WebSocket
-  const reloadAll = () => {
-    refetch(); // reloads drafts → triggers photo + match reload via useEffect
-  };
-  useWebSocket(tournamentId, (event) => {
-    if (["pairings_ready", "match_reported", "timer_update", "draft_created", "status_changed"].includes(event.event)) {
-      reloadAll();
-    }
-  });
+  // Photo status and matches per draft; live events reload only the affected draft.
+  const { photoStatus, matchesByDraft, reloadDraft, reloadAllDrafts, handleEvent } =
+    useDraftDetails(tournamentId, drafts, refetch);
+  useWebSocket(tournamentId, handleEvent);
 
   const simulateResults = async (withConflicts: boolean) => {
     setSimulating(withConflicts ? "conflicts" : "results");
@@ -796,6 +764,7 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
         body: JSON.stringify({ with_conflicts: withConflicts }),
       });
       refetch();
+      reloadAllDrafts();
     } catch (e) {
       setError(translateError(e instanceof Error ? e.message : "Error"));
     } finally {
@@ -812,6 +781,7 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
         body: JSON.stringify({ incomplete }),
       });
       refetch();
+      reloadAllDrafts();
     } catch (e) {
       setError(translateError(e instanceof Error ? e.message : "Error"));
     } finally {
@@ -853,6 +823,7 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
         }
       );
       refetch();
+      reloadDraft(draftId);
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Error";
       if (msg.toLowerCase().includes("photo") && !skipPhotoCheck) {
@@ -877,6 +848,7 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
       );
       setResolveState(null);
       refetch();
+      reloadDraft(resolveState.draftId);
     } catch (e) {
       setError(translateError(e instanceof Error ? e.message : "Error"));
     } finally {

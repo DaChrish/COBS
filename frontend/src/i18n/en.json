@@ -195,6 +195,7 @@
     "drop": "Drop",
     "generateDraft": "Generate Draft",
     "noDrafts": "No drafts yet.",
+    "draftDetailsLoadFailed": "Could not update matches and photo status",
     "ready": "ready",
     "resolve": "Resolve",
     "reported": "reported",
