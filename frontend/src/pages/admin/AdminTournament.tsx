@@ -52,6 +52,7 @@ import { apiFetch } from "../../api/client";
 import { useAuth } from "../../hooks/useAuth";
 import { useWebSocket } from "../../hooks/useWebSocket";
 import { PhotoViewer } from "../../components/PhotoViewer";
+import { LazyImage } from "../../components/LazyImage";
 import type { TournamentDetail, Draft, Match, Pod, DraftPhotoStatus, PlayerPhotoStatus, StandingsEntry, Cube, CubeVoteSummary } from "../../api/types";
 
 async function downloadFile(path: string, filename: string) {
@@ -1389,7 +1390,7 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
                       <Stack gap={4} style={{ width: "100%" }}>
                         {items.map((item, idx) => (
                           <div key={item.id} style={{ position: "relative", width: "100%" }}>
-                            <MantineImage
+                            <LazyImage
                               src={`/api${item.url}`}
                               radius="md"
                               fit="contain"

@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { useApi } from "../hooks/useApi";
 import { MarkdownNotes } from "../components/MarkdownNotes";
 import { PhotoViewer } from "../components/PhotoViewer";
+import { LazyImage } from "../components/LazyImage";
 import type { CubePhotoGallery } from "../api/types";
 
 // Public, unauthenticated page reachable via the unguessable tournament/cube
@@ -68,7 +69,7 @@ export function CubeGalleryPage() {
             <SimpleGrid cols={{ base: 3, sm: 4, md: 6 }} spacing="xs">
               {p.photos.map((ph) => (
                 <Stack key={ph.url} gap={2} align="center">
-                  <Image
+                  <LazyImage
                     src={`/api${ph.url}`}
                     h={90}
                     radius="sm"

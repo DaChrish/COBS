@@ -13,6 +13,7 @@ import { Timer } from "../../components/Timer";
 import { MatchCard } from "../../components/MatchCard";
 import { MatchReportModal } from "../../components/MatchReportModal";
 import { PhotoViewer } from "../../components/PhotoViewer";
+import { LazyImage } from "../../components/LazyImage";
 import type { Draft, Match, PhotoItem, TournamentDetail } from "../../api/types";
 
 type PhotoMap = Record<PhotoType, PhotoItem[]>;
@@ -335,7 +336,7 @@ export function DraftPage() {
                 <SimpleGrid cols={{ base: 2, sm: 3 }} spacing="xs" mt="xs">
                   {items.map((item) => (
                     <div key={item.id} style={{ position: "relative" }}>
-                      <Image
+                      <LazyImage
                         src={`/api${item.url}`}
                         radius="md"
                         fit="cover"

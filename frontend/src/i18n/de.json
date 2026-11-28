@@ -18,7 +18,8 @@
     "download": "Download",
     "noImage": "No Image",
     "load": "Laden",
-    "name": "Name"
+    "name": "Name",
+    "imageFailed": "Bild konnte nicht geladen werden"
   },
   "auth": {
     "connectionFailed": "Verbindung zum Server fehlgeschlagen. Du bist weiter angemeldet.",

@@ -18,7 +18,8 @@
     "download": "Download",
     "noImage": "No Image",
     "load": "Load",
-    "name": "Name"
+    "name": "Name",
+    "imageFailed": "Image could not be loaded"
   },
   "auth": {
     "connectionFailed": "Could not reach the server. You are still logged in.",
