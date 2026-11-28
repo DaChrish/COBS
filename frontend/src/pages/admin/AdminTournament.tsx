@@ -59,6 +59,8 @@ import i18n from "../../i18n";
 import { PhotoViewer } from "../../components/PhotoViewer";
 import { LazyImage } from "../../components/LazyImage";
 import { DropConfirmModal } from "../../components/rescue/DropConfirmModal";
+import { PodTimerControls } from "../../components/rescue/PodTimerControls";
+import { hasTimer } from "../../utils/timer";
 import type { TournamentDetail, Draft, Match, Pod, PlayerPhotoStatus, StandingsEntry, Cube, CubeVoteSummary } from "../../api/types";
 
 // Button that downloads `path` to `filename` and shows a spinner while the
@@ -114,22 +116,6 @@ async function awaitRefresh(...reloads: (Promise<string | null | void> | void)[]
   const results = await Promise.all(reloads);
   const failed = results.find((r): r is string => typeof r === "string");
   if (failed) notifyError(i18n.t("adminTournament.refreshFailed", { error: failed }));
-}
-
-function Countdown({ endsAt }: { endsAt: string }) {
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    const interval = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(interval);
-  }, []);
-  const diff = Math.floor((new Date(endsAt).getTime() - now) / 1000);
-  const isNegative = diff < 0;
-  const absDiff = Math.abs(diff);
-  const min = Math.floor(absDiff / 60);
-  const sec = absDiff % 60;
-  const display = `${isNegative ? "-" : ""}${min}:${sec.toString().padStart(2, "0")}`;
-  const color = diff <= 0 ? "red" : diff <= 300 ? "orange" : "green";
-  return <Text size="xs" fw={600} c={color}>{display}</Text>;
 }
 
 const STATUS_COLORS: Record<string, string> = {
@@ -1112,16 +1098,10 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
                         })}
                     </Group>
                     {/* Timer */}
-                    {draft.status === "ACTIVE" && pod.timer_ends_at && (
-                      <Group gap="xs" mt="xs" align="center">
-                        <IconClock size={14} style={{ opacity: 0.5 }} />
-                        <Countdown endsAt={pod.timer_ends_at} />
-                        <Button size="compact-xs" variant="subtle" color="red"
-                          loading={settingTimer === pod.id}
-                          onClick={() => setConfirmCancelTimer(pod)}>
-                          {t("common.cancel")}
-                        </Button>
-                      </Group>
+                    {draft.status === "ACTIVE" && hasTimer(pod) && (
+                      <PodTimerControls tournamentId={tournamentId} pod={pod}
+                        onChanged={() => awaitRefresh(refetch())}
+                        onCancel={() => setConfirmCancelTimer(pod)} />
                     )}
                     {/* Swiss Rounds */}
                     {(() => {
@@ -1245,7 +1225,7 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
                                 {t("adminTournament.nextRound")}
                               </Button>
                             )}
-                            {hasPodMatches && !podAllReported && !pod.timer_ends_at && (
+                            {hasPodMatches && !podAllReported && !hasTimer(pod) && (
                               <Group gap={4}>
                                 <NumberInput w={60} size="xs" variant="filled"
                                   value={timerMinutes[pod.id] ?? 50}

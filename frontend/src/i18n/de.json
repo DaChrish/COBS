@@ -329,6 +329,12 @@
     "selfDone": "Du bist ausgetreten.",
     "failed": "Austragen fehlgeschlagen"
   },
+  "timer": {
+    "paused": "Pausiert",
+    "pause": "Pause",
+    "resume": "Weiter",
+    "actionFailed": "Timer konnte nicht geändert werden"
+  },
   "translateError": {
     "missingPoolDeck": "POOL/DECK Fotos fehlen bei {{count}} Spieler(n). Bitte Fotos hochladen lassen.",
     "missingReturned": "RETURNED Fotos fehlen bei {{count}} Spieler(n) der vorherigen Runde.",
@@ -370,7 +376,10 @@
       "cubeNameExistsNamed": "Es gibt schon einen Cube namens „{{name}}“.",
       "cubeNameExists": "Es gibt schon einen Cube mit diesem Namen.",
       "cubecobraFetchFailed": "CubeCobra konnte nicht abgerufen werden: {{reason}}",
-      "cubeAlreadyInTournament": "Dieser Cube ist schon im Turnier."
+      "cubeAlreadyInTournament": "Dieser Cube ist schon im Turnier.",
+      "noTimer": "Für diesen Pod ist kein Timer gesetzt.",
+      "timerAlreadyPaused": "Der Timer ist schon pausiert.",
+      "timerNotPaused": "Der Timer ist nicht pausiert."
     },
     "validation": {
       "minLength_one": "mindestens {{count}} Zeichen",
@@ -381,7 +390,8 @@
       "maxValue": "höchstens {{value}}",
       "required": "fehlt",
       "lengthRange": "{{min}} bis {{max}} Zeichen",
-      "notEmpty": "darf nicht leer sein"
+      "notEmpty": "darf nicht leer sein",
+      "notZero": "darf nicht 0 sein"
     },
     "fields": {
       "password": "Passwort",

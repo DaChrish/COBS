@@ -50,6 +50,9 @@ const SERVER_MESSAGES: Rule[] = [
   { pattern: /^Cube name already exists$/, key: "errors.server.cubeNameExists" },
   { pattern: /^CubeCobra fetch failed: (.*)$/s, key: "errors.server.cubecobraFetchFailed", values: (m) => ({ reason: m[1] }) },
   { pattern: /^Cube already in tournament$/, key: "errors.server.cubeAlreadyInTournament" },
+  { pattern: /^Kein Timer gesetzt$/, key: "errors.server.noTimer" },
+  { pattern: /^Timer ist schon pausiert$/, key: "errors.server.timerAlreadyPaused" },
+  { pattern: /^Timer ist nicht pausiert$/, key: "errors.server.timerNotPaused" },
   // Formerly translateError on the admin page; matched anywhere, any case.
   { pattern: /missing pool\/deck photo/i, key: "translateError.missingPoolDeck", values: playerCount },
   { pattern: /missing returned photo/i, key: "translateError.missingReturned", values: playerCount },
@@ -74,6 +77,7 @@ const VALIDATION_MESSAGES: Rule[] = [
   { pattern: /^(\d+) bis (\d+) Zeichen$/, key: "errors.validation.lengthRange",
     values: (m) => ({ min: m[1], max: m[2] }) },
   { pattern: /^darf nicht leer sein$/, key: "errors.validation.notEmpty" },
+  { pattern: /^darf nicht 0 sein$/, key: "errors.validation.notZero" },
 ];
 
 /** Field names in validation messages → the label the form shows. */

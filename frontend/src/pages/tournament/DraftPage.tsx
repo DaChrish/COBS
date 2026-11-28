@@ -11,6 +11,7 @@ import { ApiError, apiFetch } from "../../api/client";
 import { describeFailure } from "../../utils/errors";
 import { notifyError } from "../../utils/notify";
 import { Timer } from "../../components/Timer";
+import { hasTimer } from "../../utils/timer";
 import { MatchCard } from "../../components/MatchCard";
 import { MatchReportModal, ReportError } from "../../components/MatchReportModal";
 import { PhotoViewer } from "../../components/PhotoViewer";
@@ -254,7 +255,7 @@ export function DraftPage() {
         </Alert>
       )}
 
-      {myPod?.timer_ends_at && <Timer endsAt={myPod.timer_ends_at} />}
+      {myPod && hasTimer(myPod) && <Timer endsAt={myPod.timer_ends_at} pausedRemaining={myPod.timer_paused_remaining} />}
 
       {myPod && (() => {
         const tc = tournament.cubes.find((c) => c.cube_name === myPod.cube_name);

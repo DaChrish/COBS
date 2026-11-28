@@ -40,7 +40,7 @@ let tournament = TOURNAMENT;
 const DRAFTS: Draft[] = [{
   id: "d1", round_number: 1, status: "ACTIVE",
   pods: [{
-    id: "p1", pod_number: 1, pod_size: 8, cube_name: "Cube", cube_id: "c1", timer_ends_at: null,
+    id: "p1", pod_number: 1, pod_size: 8, cube_name: "Cube", cube_id: "c1", timer_ends_at: null, timer_paused_remaining: null,
     players: [{ tournament_player_id: "tp1", username: "max", seat_number: 1, vote: null, match_points: 0 }],
   }],
 }];
@@ -122,6 +122,17 @@ beforeEach(() => {
   mockFetch.mockReset();
   mockUpload.mockReset();
   vi.mocked(notifyError).mockReset();
+});
+
+describe("DraftPage timer", () => {
+  it("shows a paused timer of the own pod", async () => {
+    mockFetch.mockResolvedValue(NO_PHOTOS);
+    drafts = [{ ...DRAFTS[0], pods: [{ ...DRAFTS[0].pods[0], timer_paused_remaining: 300 }] }];
+    renderPage();
+
+    expect(await screen.findByText("5:00")).toBeInTheDocument();
+    expect(screen.getByText(de.timer.paused)).toBeInTheDocument();
+  });
 });
 
 describe("DraftPage photos", () => {

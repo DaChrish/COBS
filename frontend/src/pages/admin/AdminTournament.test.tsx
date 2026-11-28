@@ -55,7 +55,7 @@ function draft(id: string, round: number): Draft {
   return {
     id, round_number: round, status: "ACTIVE",
     pods: [{
-      id: `${id}-p1`, pod_number: 1, pod_size: 2, cube_name: "Vintage", cube_id: "c1", timer_ends_at: null,
+      id: `${id}-p1`, pod_number: 1, pod_size: 2, cube_name: "Vintage", cube_id: "c1", timer_ends_at: null, timer_paused_remaining: null,
       players: [
         { tournament_player_id: "tp1", username: "max", seat_number: 1, vote: null, match_points: 0 },
         { tournament_player_id: "tp2", username: "eva", seat_number: 2, vote: null, match_points: 0 },
@@ -347,6 +347,27 @@ describe("AdminTournament", () => {
     await user.click(screen.getByText("\u23F3"));
     const reopened = await screen.findByRole("dialog", { name: de.adminTournament.editMatch });
     expect(within(reopened).queryByText("Match gehört nicht zu diesem Draft")).not.toBeInTheDocument();
+  });
+
+  it("keeps a paused timer: its controls stay and no new pod timer is offered", async () => {
+    const d1 = draft("d1", 1);
+    d1.pods[0] = { ...d1.pods[0], timer_ends_at: null, timer_paused_remaining: -125 };
+    drafts = [d1];
+    matches = { d1: [match("d1")] };
+    const user = await openDraftsTab();
+
+    expect(await screen.findByText("-2:05")).toBeInTheDocument();
+    expect(screen.getByText(de.timer.paused)).toBeInTheDocument();
+    // Only the input for all pods is left; the pod's own is hidden.
+    expect(screen.getAllByDisplayValue("50m")).toHaveLength(1);
+
+    const draftsLoads = calls("GET /tournaments/t1/drafts");
+    await user.click(screen.getByRole("button", { name: de.timer.resume }));
+    await waitFor(() => expect(calls("GET /tournaments/t1/drafts")).toBe(draftsLoads + 1));
+    expect(calls("POST /tournaments/t1/pods/d1-p1/timer/resume")).toBe(1);
+
+    await user.click(screen.getByRole("button", { name: de.common.cancel }));
+    expect(await screen.findByRole("dialog", { name: de.adminTournament.cancelTimer })).toBeInTheDocument();
   });
 
   it("the timer buttons are disabled while the minutes field is empty", async () => {

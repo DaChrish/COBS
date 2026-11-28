@@ -55,6 +55,19 @@ describe("describeError", () => {
       .toBe("Username: mindestens 1 Zeichen; Name: höchstens 200 Zeichen");
   });
 
+  it("translates the non-zero adjust rule", async () => {
+    const err = new ApiError(422, "minutes: darf nicht 0 sein");
+    expect(describeError(err, t)).toBe("Minuten: darf nicht 0 sein");
+    await i18n.changeLanguage("en");
+    expect(describeError(err, t)).toBe("Minutes: must not be 0");
+  });
+
+  it("translates the timer messages", () => {
+    expect(describeError(new ApiError(400, "Kein Timer gesetzt"), t)).toBe(de.errors.server.noTimer);
+    expect(describeError(new ApiError(400, "Timer ist schon pausiert"), t)).toBe(de.errors.server.timerAlreadyPaused);
+    expect(describeError(new ApiError(400, "Timer ist nicht pausiert"), t)).toBe(de.errors.server.timerNotPaused);
+  });
+
   it("keeps an unknown server message as it is", () => {
     expect(describeError(new ApiError(400, "Something new; and odd: here"), t))
       .toBe("Something new; and odd: here");

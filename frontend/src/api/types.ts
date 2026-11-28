@@ -100,6 +100,8 @@ export interface Pod {
   cube_name: string;
   cube_id: string;
   timer_ends_at: string | null;
+  /** Seconds left while the timer is paused (negative once it ran out), else null. */
+  timer_paused_remaining: number | null;
   players: PodPlayer[];
 }
 

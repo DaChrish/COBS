@@ -329,6 +329,12 @@
     "selfDone": "You have dropped out.",
     "failed": "Drop failed"
   },
+  "timer": {
+    "paused": "Paused",
+    "pause": "Pause",
+    "resume": "Resume",
+    "actionFailed": "Could not change the timer"
+  },
   "translateError": {
     "missingPoolDeck": "POOL/DECK photos missing for {{count}} player(s). Please have them upload photos.",
     "missingReturned": "RETURNED photos missing for {{count}} player(s) from the previous round.",
@@ -370,7 +376,10 @@
       "cubeNameExistsNamed": "A cube named “{{name}}” already exists.",
       "cubeNameExists": "A cube with this name already exists.",
       "cubecobraFetchFailed": "Could not fetch from CubeCobra: {{reason}}",
-      "cubeAlreadyInTournament": "This cube is already in the tournament."
+      "cubeAlreadyInTournament": "This cube is already in the tournament.",
+      "noTimer": "No timer is set for this pod.",
+      "timerAlreadyPaused": "The timer is already paused.",
+      "timerNotPaused": "The timer is not paused."
     },
     "validation": {
       "minLength_one": "at least {{count}} character",
@@ -381,7 +390,8 @@
       "maxValue": "at most {{value}}",
       "required": "required",
       "lengthRange": "{{min}} to {{max}} characters",
-      "notEmpty": "must not be empty"
+      "notEmpty": "must not be empty",
+      "notZero": "must not be 0"
     },
     "fields": {
       "password": "Password",

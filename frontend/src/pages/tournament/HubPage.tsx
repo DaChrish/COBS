@@ -9,6 +9,7 @@ import { useWebSocket } from "../../hooks/useWebSocket";
 import { apiFetch } from "../../api/client";
 import { describeFailure } from "../../utils/errors";
 import { Timer } from "../../components/Timer";
+import { hasTimer } from "../../utils/timer";
 import { DropConfirmModal } from "../../components/rescue/DropConfirmModal";
 import type { TournamentDetail, Draft } from "../../api/types";
 
@@ -117,7 +118,7 @@ export function HubPage() {
                         Pod {pod.pod_number} · Seat {pod.players.find(p => p.tournament_player_id === myPlayer?.id)?.seat_number} · {t("dashboard.playerCount", { count: pod.pod_size })}
                       </Text>
                     )}
-                    {pod?.timer_ends_at && <Timer endsAt={pod.timer_ends_at} />}
+                    {pod && hasTimer(pod) && <Timer endsAt={pod.timer_ends_at} pausedRemaining={pod.timer_paused_remaining} />}
                     <Button fullWidth mt="xs" leftSection={<IconCards size={16} />}>
                       {t("hub.goToDraft")}
                     </Button>

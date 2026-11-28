@@ -1,37 +1,39 @@
 import { useState, useEffect } from "react";
 import { Text, Paper } from "@mantine/core";
-import { IconClock } from "@tabler/icons-react";
+import { IconClock, IconPlayerPause } from "@tabler/icons-react";
+import { useTranslation } from "react-i18next";
+import { formatClock, remainingSeconds } from "../utils/timer";
 
-export function Timer({ endsAt }: { endsAt: string | null }) {
-  const [remaining, setRemaining] = useState<number | null>(null);
+export function Timer({ endsAt, pausedRemaining = null }: { endsAt: string | null; pausedRemaining?: number | null }) {
+  const { t } = useTranslation();
+  const [now, setNow] = useState(() => Date.now());
+  const paused = pausedRemaining !== null;
 
   useEffect(() => {
-    if (!endsAt) { setRemaining(null); return; }
-    const update = () => {
-      const diff = new Date(endsAt).getTime() - Date.now();
-      setRemaining(Math.floor(diff / 1000));
-    };
-    update();
-    const interval = setInterval(update, 1000);
+    // A paused timer stands still; only a running one needs the clock.
+    if (paused || !endsAt) return;
+    setNow(Date.now());
+    const interval = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(interval);
-  }, [endsAt]);
+  }, [endsAt, paused]);
 
+  const remaining = remainingSeconds(endsAt, pausedRemaining, now);
   if (remaining === null) return null;
 
   const isWarning = remaining <= 300 && remaining > 0;
   const isExpired = remaining <= 0;
-  const color = isExpired ? "red" : isWarning ? "orange" : "blue";
-  const absSeconds = Math.abs(remaining);
-  const minutes = Math.floor(absSeconds / 60);
-  const seconds = absSeconds % 60;
-  const sign = remaining < 0 ? "-" : "";
+  const color = paused ? "gray" : isExpired ? "red" : isWarning ? "orange" : "blue";
+  const Icon = paused ? IconPlayerPause : IconClock;
 
   return (
     <Paper p="sm" radius="md" bg={`var(--mantine-color-${color}-light)`} mb="md">
       <Text ta="center" fw={700} size="xl" c={color}>
-        <IconClock size={20} style={{ verticalAlign: "middle", marginRight: 8 }} />
-        {sign}{minutes}:{seconds.toString().padStart(2, "0")}
+        <Icon size={20} style={{ verticalAlign: "middle", marginRight: 8 }} />
+        {formatClock(remaining)}
       </Text>
+      {paused && (
+        <Text ta="center" size="sm" fw={600} c={color}>{t("timer.paused")}</Text>
+      )}
     </Paper>
   );
 }
