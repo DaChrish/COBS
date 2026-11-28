@@ -246,6 +246,7 @@ async def generate_pairings(
     # Clear pod timers for new round
     for pod in pods:
         pod.timer_ends_at = None
+        pod.timer_paused_remaining = None
 
     await db.commit()
     await manager.broadcast(str(tournament_id), "pairings_ready", {"draft_id": str(draft_id)})
@@ -395,6 +396,7 @@ async def generate_pod_pairings(
 
     # Clear only THIS pod's timer
     pod.timer_ends_at = None
+    pod.timer_paused_remaining = None
 
     await db.commit()
     await manager.broadcast(str(tournament_id), "pairings_ready", {"draft_id": str(draft_id), "pod_id": str(pod_id)})

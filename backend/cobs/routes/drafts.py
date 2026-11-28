@@ -404,6 +404,7 @@ def _draft_to_response(draft: Draft) -> DraftResponse:
             cube_name=pod.tournament_cube.cube.name,
             cube_id=pod.tournament_cube.cube_id,
             timer_ends_at=pod.timer_ends_at,
+            timer_paused_remaining=pod.timer_paused_remaining,
             players=players,
         ))
     return DraftResponse(

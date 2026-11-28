@@ -102,6 +102,7 @@ async def reset_round(
     # re-aggregation below only sees what is left in the database.
     db.expire_all()
     pod.timer_ends_at = None
+    pod.timer_paused_remaining = None
     await reaggregate_players(player_ids, db)
     await db.commit()
 

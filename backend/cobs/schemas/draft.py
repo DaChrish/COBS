@@ -37,6 +37,7 @@ class PodResponse(BaseModel):
     cube_name: str
     cube_id: uuid.UUID
     timer_ends_at: datetime | None
+    timer_paused_remaining: int | None = None
     players: list[PodPlayerResponse]
 
     model_config = {"from_attributes": True}

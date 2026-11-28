@@ -51,6 +51,9 @@ class Pod(TimestampMixin, Base):
     timer_ends_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # Seconds left while the timer is paused (negative once it has run out);
+    # timer_ends_at is None while this is set.
+    timer_paused_remaining: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     draft: Mapped["Draft"] = relationship(back_populates="pods")
     tournament_cube: Mapped["TournamentCube"] = relationship()
