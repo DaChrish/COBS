@@ -1,6 +1,7 @@
 import uuid
+from typing import Self
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, model_validator
 
 
 class MatchResponse(BaseModel):
@@ -25,11 +26,22 @@ class MatchResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
-class MatchReportRequest(BaseModel):
-    player1_wins: int
-    player2_wins: int
+class GameScore(BaseModel):
+    """Best-of-three result: 0-2 games per side; a 1-1 draw is allowed, 2-2 is not."""
+
+    player1_wins: int = Field(ge=0, le=2)
+    player2_wins: int = Field(ge=0, le=2)
+
+    @model_validator(mode="after")
+    def _not_two_two(self) -> Self:
+        if self.player1_wins == 2 and self.player2_wins == 2:
+            raise ValueError("Ergebnis 2-2 ist nicht möglich")
+        return self
 
 
-class MatchResolveRequest(BaseModel):
-    player1_wins: int
-    player2_wins: int
+class MatchReportRequest(GameScore):
+    pass
+
+
+class MatchResolveRequest(GameScore):
+    pass

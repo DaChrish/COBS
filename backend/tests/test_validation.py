@@ -1,9 +1,12 @@
+import uuid
+
 import pytest
 from httpx import AsyncClient
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from cobs.auth.jwt import hash_password
+from cobs.models.tournament import TournamentPlayer
 from cobs.models.user import User
 from tests.conftest import PW
 
@@ -280,3 +283,107 @@ class TestChangePassword:
         assert r.status_code == 200
         assert await _login(client, NEW_PW) == 200
         assert await _login(client, PW) == 401
+
+
+async def _match_setup(client: AsyncClient) -> tuple[dict, str, str, dict, dict]:
+    """Test tournament, one draft, round-1 pairings in the first pod.
+
+    Returns (admin headers, tournament id, draft id, a non-bye match, player1 headers).
+    """
+    admin = await client.post(
+        "/auth/admin/setup", json={"username": "admin", "password": PW}
+    )
+    ah = _h(admin)
+    t = await client.post(
+        "/test/tournament",
+        json={"num_players": 4, "num_cubes": 2, "seed": 42},
+        headers=ah,
+    )
+    tid = t.json()["tournament_id"]
+    draft = await client.post(f"/tournaments/{tid}/drafts", headers=ah)
+    did = draft.json()["id"]
+    drafts = await client.get(f"/tournaments/{tid}/drafts", headers=ah)
+    pod_id = drafts.json()[0]["pods"][0]["id"]
+    pairings = await client.post(
+        f"/tournaments/{tid}/drafts/{did}/pods/{pod_id}/pairings",
+        json={"skip_photo_check": True},
+        headers=ah,
+    )
+    match = next(m for m in pairings.json() if not m["is_bye"])
+    login = await client.post(
+        "/auth/login",
+        json={"username": match["player1_username"], "password": "test"},
+    )
+    return ah, tid, did, match, _h(login)
+
+
+async def _player_stats(db: AsyncSession, match: dict) -> list[tuple]:
+    rows = await db.execute(
+        select(
+            TournamentPlayer.id,
+            TournamentPlayer.match_points,
+            TournamentPlayer.game_wins,
+            TournamentPlayer.game_losses,
+        )
+        .where(
+            TournamentPlayer.id.in_(
+                [uuid.UUID(match["player1_id"]), uuid.UUID(match["player2_id"])]
+            )
+        )
+        .order_by(TournamentPlayer.id)
+    )
+    return [tuple(r) for r in rows.all()]
+
+
+class TestMatchScoreBounds:
+    @pytest.mark.parametrize("p1,p2", [(-1, 0), (3, 0), (0, 50), (2, 2)])
+    async def test_report_rejects_impossible_score(
+        self, client: AsyncClient, db_session: AsyncSession, p1, p2
+    ):
+        _, tid, did, match, ph = await _match_setup(client)
+        before = await _player_stats(db_session, match)
+        r = await client.post(
+            f"/tournaments/{tid}/drafts/{did}/matches/{match['id']}/report",
+            json={"player1_wins": p1, "player2_wins": p2},
+            headers=ph,
+        )
+        assert r.status_code == 422
+        assert isinstance(r.json()["detail"], str)
+        assert await _player_stats(db_session, match) == before
+        listed = await client.get(f"/tournaments/{tid}/drafts/{did}/matches")
+        stored = next(m for m in listed.json() if m["id"] == match["id"])
+        assert stored["p1_reported_p1_wins"] is None
+        assert stored["p1_reported_p2_wins"] is None
+
+    @pytest.mark.parametrize("p1,p2", [(-1, 0), (3, 0), (2, 2)])
+    async def test_resolve_rejects_impossible_score(self, client: AsyncClient, p1, p2):
+        ah, tid, did, match, _ = await _match_setup(client)
+        r = await client.post(
+            f"/tournaments/{tid}/drafts/{did}/matches/{match['id']}/resolve",
+            json={"player1_wins": p1, "player2_wins": p2},
+            headers=ah,
+        )
+        assert r.status_code == 422
+        assert isinstance(r.json()["detail"], str)
+
+    async def test_two_two_message(self, client: AsyncClient):
+        _, tid, did, match, ph = await _match_setup(client)
+        r = await client.post(
+            f"/tournaments/{tid}/drafts/{did}/matches/{match['id']}/report",
+            json={"player1_wins": 2, "player2_wins": 2},
+            headers=ph,
+        )
+        assert r.status_code == 422
+        assert r.json()["detail"] == "Ergebnis 2-2 ist nicht möglich"
+
+    @pytest.mark.parametrize("p1,p2", [(0, 0), (1, 1), (2, 1), (0, 2)])
+    async def test_report_accepts_valid_score(self, client: AsyncClient, p1, p2):
+        _, tid, did, match, ph = await _match_setup(client)
+        r = await client.post(
+            f"/tournaments/{tid}/drafts/{did}/matches/{match['id']}/report",
+            json={"player1_wins": p1, "player2_wins": p2},
+            headers=ph,
+        )
+        assert r.status_code == 200
+        assert r.json()["p1_reported_p1_wins"] == p1
+        assert r.json()["p1_reported_p2_wins"] == p2
