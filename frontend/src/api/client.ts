@@ -15,6 +15,8 @@ export class ApiError extends Error {
 
 /** Page navigations, wrapped so tests can observe them (jsdom cannot). */
 export const navigation = {
+  /** Set once a rejected token triggered a navigation; the page is leaving. */
+  leaving: false,
   assign: (url: string) => window.location.assign(url),
   reload: () => window.location.reload(),
 };
@@ -25,6 +27,7 @@ export const navigation = {
  * out (like useAuth's logout) and go to the login page.
  */
 function handleExpiredSession() {
+  navigation.leaving = true;
   const adminToken = localStorage.getItem("admin_token");
   if (adminToken) {
     localStorage.setItem("token", adminToken);
@@ -50,10 +53,19 @@ async function request<T>(
 
   if (!res.ok) {
     if (res.status === 401 && token && !AUTH_INPUT_PATHS.includes(path)) {
-      handleExpiredSession();
-      // The page is navigating away. Never settle, so no caller reacts to
-      // the 401 (e.g. by removing the token just restored above).
-      return new Promise<T>(() => {});
+      if (navigation.leaving) {
+        // An earlier 401 already started the navigation (and may have restored
+        // the admin token). Never settle, so no caller reacts to this one.
+        return new Promise<T>(() => {});
+      }
+      if (localStorage.getItem("token") === token) {
+        handleExpiredSession();
+        // The page is navigating away. Never settle, so no caller reacts to
+        // the 401 (e.g. by removing the token just restored above).
+        return new Promise<T>(() => {});
+      }
+      // The token was replaced meanwhile (new login): the current session is
+      // not affected and nothing navigates, so fall through and throw.
     }
     const body = await res.json().catch(() => ({}));
     throw new ApiError(res.status, body.detail || `HTTP ${res.status}`);

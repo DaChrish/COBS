@@ -3,7 +3,19 @@ import { ApiError, apiFetch, apiUpload, navigation } from "./client";
 
 afterEach(() => {
   vi.restoreAllMocks();
+  navigation.leaving = false;
 });
+
+/** A fetch stub answering every call with a fresh 401 response. */
+function stub401() {
+  vi.stubGlobal("fetch", vi.fn().mockImplementation(async () =>
+    jsonResponse({ detail: "Invalid token" }, 401)));
+}
+
+/** Let pending promise callbacks run. */
+function flush() {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
 
 function jsonResponse(body: unknown, status: number) {
   return new Response(JSON.stringify(body), { status });
@@ -64,6 +76,52 @@ describe("apiFetch", () => {
     expect(localStorage.getItem("token")).toBe("admin-token");
     expect(localStorage.getItem("admin_token")).toBeNull();
     expect(nav.assign).not.toHaveBeenCalled();
+  });
+
+  it("parallel 401s while impersonating keep the restored admin token", async () => {
+    const nav = spyNavigation();
+    localStorage.setItem("token", "player-token");
+    localStorage.setItem("admin_token", "admin-token");
+    stub401();
+    void apiFetch("/auth/me");
+    void apiFetch("/tournaments");
+    await vi.waitFor(() => expect(nav.reload).toHaveBeenCalled());
+    await flush();
+    expect(localStorage.getItem("token")).toBe("admin-token");
+    expect(localStorage.getItem("admin_token")).toBeNull();
+    expect(nav.reload).toHaveBeenCalledTimes(1);
+    expect(nav.assign).not.toHaveBeenCalled();
+  });
+
+  it("parallel 401s without impersonation navigate to /login once", async () => {
+    const nav = spyNavigation();
+    localStorage.setItem("token", "expired");
+    stub401();
+    void apiFetch("/auth/me");
+    void apiFetch("/tournaments");
+    await vi.waitFor(() => expect(nav.assign).toHaveBeenCalled());
+    await flush();
+    expect(nav.assign).toHaveBeenCalledTimes(1);
+    expect(nav.assign).toHaveBeenCalledWith("/login");
+    expect(localStorage.getItem("token")).toBeNull();
+  });
+
+  it("a late 401 for a replaced token throws and leaves the new session alone", async () => {
+    const nav = spyNavigation();
+    localStorage.setItem("token", "old-token");
+    let answer!: (res: Response) => void;
+    vi.stubGlobal("fetch", vi.fn().mockReturnValue(
+      new Promise<Response>((resolve) => { answer = resolve; })));
+    const pending = apiFetch("/tournaments").catch((e: unknown) => e);
+    // The user logs in again while the old request is still under way.
+    localStorage.setItem("token", "new-token");
+    answer(jsonResponse({ detail: "Invalid token" }, 401));
+    const err = await pending;
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as ApiError).status).toBe(401);
+    expect(localStorage.getItem("token")).toBe("new-token");
+    expect(nav.assign).not.toHaveBeenCalled();
+    expect(nav.reload).not.toHaveBeenCalled();
   });
 
   it("401 on /auth/login leaves the session alone", async () => {

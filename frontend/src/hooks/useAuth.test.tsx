@@ -6,6 +6,7 @@ import { AuthProvider, useAuth } from "./useAuth";
 
 afterEach(() => {
   vi.restoreAllMocks();
+  navigation.leaving = false;
 });
 
 function wrapper({ children }: { children: ReactNode }) {
@@ -90,5 +91,24 @@ describe("useAuth", () => {
     expect(localStorage.getItem("admin_token")).toBeNull();
     expect(removeItem.mock.calls).toEqual([["admin_token"]]);
     expect(nav.assign).not.toHaveBeenCalled();
+  });
+
+  it("keeps a newer login when a stale /auth/me is rejected", async () => {
+    const nav = spyNavigation();
+    localStorage.setItem("token", "old-token");
+    let answer!: (res: Response) => void;
+    vi.stubGlobal("fetch", vi.fn().mockReturnValue(
+      new Promise<Response>((resolve) => { answer = resolve; })));
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    // Logged in again elsewhere (e.g. another tab) before the answer arrives.
+    localStorage.setItem("token", "new-token");
+    await act(async () => {
+      answer(jsonResponse({ detail: "Invalid token" }, 401));
+    });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(localStorage.getItem("token")).toBe("new-token");
+    expect(nav.assign).not.toHaveBeenCalled();
+    expect(nav.reload).not.toHaveBeenCalled();
   });
 });

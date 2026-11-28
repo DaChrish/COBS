@@ -68,11 +68,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const me = await apiFetch<AuthUser>("/auth/me");
       setUser(me);
     } catch (e) {
-      // A rejected token with a token sent never gets here: apiFetch navigates
-      // and does not settle (so a restored admin token is not removed here).
+      // A rejected current token never gets here: apiFetch navigates and does
+      // not settle. A 401 that does arrive is for a token replaced meanwhile;
+      // only drop it if it is still the stored one, never a newer login.
       if (isRejectedToken(e)) {
-        localStorage.removeItem("token");
-        setTokenState(null);
+        if (localStorage.getItem("token") === token) {
+          localStorage.removeItem("token");
+          setTokenState(null);
+        }
       } else {
         // Network error or 5xx: keep the session, let the user retry.
         setConnectionError(true);
