@@ -19,7 +19,7 @@ export function LoginPage() {
     setError("");
     setLoading(true);
     try {
-      await login(username.trim(), password);
+      await login(username, password);
       navigate("/");
     } catch (err) {
       setError(err instanceof Error ? err.message : t("login.loginFailed"));

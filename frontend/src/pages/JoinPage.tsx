@@ -41,7 +41,7 @@ export function JoinPage() {
     try {
       const res = await apiFetch<{ access_token: string }>("/tournaments/join", {
         method: "POST",
-        body: JSON.stringify({ join_code: joinCode, username: username.trim(), password }),
+        body: JSON.stringify({ join_code: joinCode, username, password }),
       });
       await setToken(res.access_token);
       navigate("/");

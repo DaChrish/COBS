@@ -45,7 +45,7 @@ describe("JoinPage", () => {
     expect(name.parentElement).toHaveTextContent(`Angemeldet als ${htmlName}`);
   });
 
-  it("sends the trimmed username when joining", async () => {
+  it("sends the username exactly as typed", async () => {
     mockFetch.mockResolvedValueOnce({ access_token: "tok" });
     renderWithProviders(<JoinPage />);
 
@@ -53,7 +53,7 @@ describe("JoinPage", () => {
 
     await waitFor(() => expect(mockFetch).toHaveBeenCalledWith("/tournaments/join", expect.anything()));
     const body = JSON.parse(mockFetch.mock.calls[0][1]!.body as string);
-    expect(body).toEqual({ join_code: "ABCD1234", username: "Max", password: "geheim" });
+    expect(body).toEqual({ join_code: "ABCD1234", username: " Max ", password: "geheim" });
     expect(setToken).toHaveBeenCalledWith("tok");
   });
 

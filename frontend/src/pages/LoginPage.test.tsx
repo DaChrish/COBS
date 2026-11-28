@@ -23,7 +23,7 @@ function renderPage() {
 }
 
 describe("LoginPage", () => {
-  it("sends the trimmed username", async () => {
+  it("sends the username exactly as typed", async () => {
     mockFetch.mockReset();
     mockFetch
       .mockResolvedValueOnce({ access_token: "tok" })
@@ -36,7 +36,7 @@ describe("LoginPage", () => {
 
     await waitFor(() => expect(mockFetch).toHaveBeenCalledWith("/auth/login", expect.anything()));
     const body = JSON.parse(mockFetch.mock.calls[0][1]!.body as string);
-    expect(body).toEqual({ username: "Max", password: "geheim" });
+    expect(body).toEqual({ username: " Max ", password: "geheim" });
   });
 
   it("limits the username to 50 characters", () => {
