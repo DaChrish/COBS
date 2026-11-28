@@ -124,3 +124,102 @@ async def test_max_3_swiss_rounds(client: AsyncClient):
         json={"skip_photo_check": True}, headers=ah,
     )
     assert resp.status_code == 400
+
+
+def _collect_broadcasts(monkeypatch) -> list[tuple[str, str, dict | None]]:
+    """Replace the live-event broadcast used by the match routes with a collector."""
+    from cobs.routes import matches as matches_routes
+
+    events: list[tuple[str, str, dict | None]] = []
+
+    async def fake_broadcast(tournament_id: str, event: str, data: dict | None = None):
+        events.append((tournament_id, event, data))
+
+    monkeypatch.setattr(matches_routes.manager, "broadcast", fake_broadcast)
+    return events
+
+
+async def _first_real_match(client: AsyncClient, tid, did, ah, pod_id):
+    pairings = await client.post(
+        f"/tournaments/{tid}/drafts/{did}/pods/{pod_id}/pairings",
+        json={"skip_photo_check": True}, headers=ah,
+    )
+    assert pairings.status_code == 201
+    return [m for m in pairings.json() if not m["is_bye"]][0]
+
+
+def _token_for(username: str, pts: list[str]) -> dict:
+    return {"Authorization": f"Bearer {pts[int(username.removeprefix('p'))]}"}
+
+
+async def test_report_broadcasts_match_reported_with_draft_id(client: AsyncClient, monkeypatch):
+    tid, did, ah, pts, pod_id = await _full_setup(client, 4)
+    match = await _first_real_match(client, tid, did, ah, pod_id)
+    mid = match["id"]
+    events = _collect_broadcasts(monkeypatch)
+
+    # First player reports: match not final yet, event is still sent
+    resp = await client.post(
+        f"/tournaments/{tid}/drafts/{did}/matches/{mid}/report",
+        json={"player1_wins": 2, "player2_wins": 1},
+        headers=_token_for(match["player1_username"], pts),
+    )
+    assert resp.status_code == 200
+    assert resp.json()["reported"] is False
+    assert events == [(tid, "match_reported", {"match_id": mid, "draft_id": did})]
+
+    # Second player confirms: match final, exactly one more event
+    events.clear()
+    resp = await client.post(
+        f"/tournaments/{tid}/drafts/{did}/matches/{mid}/report",
+        json={"player1_wins": 2, "player2_wins": 1},
+        headers=_token_for(match["player2_username"], pts),
+    )
+    assert resp.status_code == 200
+    assert resp.json()["reported"] is True
+    assert events == [(tid, "match_reported", {"match_id": mid, "draft_id": did})]
+
+
+async def test_resolve_broadcasts_match_reported_with_draft_id(client: AsyncClient, monkeypatch):
+    tid, did, ah, _, pod_id = await _full_setup(client, 4)
+    match = await _first_real_match(client, tid, did, ah, pod_id)
+    mid = match["id"]
+    events = _collect_broadcasts(monkeypatch)
+
+    resp = await client.post(
+        f"/tournaments/{tid}/drafts/{did}/matches/{mid}/resolve",
+        json={"player1_wins": 2, "player2_wins": 0},
+        headers=ah,
+    )
+    assert resp.status_code == 200
+    assert events == [(tid, "match_reported", {"match_id": mid, "draft_id": did})]
+
+
+async def test_rejected_resolve_broadcasts_nothing(client: AsyncClient, monkeypatch):
+    tid, did, ah, _, pod_id = await _full_setup(client, 4)
+    match = await _first_real_match(client, tid, did, ah, pod_id)
+
+    # Finish round 1 and start round 2, so round-1 matches are no longer editable
+    matches_resp = await client.get(f"/tournaments/{tid}/drafts/{did}/matches")
+    for m in matches_resp.json():
+        if not m["reported"]:
+            r = await client.post(
+                f"/tournaments/{tid}/drafts/{did}/matches/{m['id']}/resolve",
+                json={"player1_wins": 2, "player2_wins": 0},
+                headers=ah,
+            )
+            assert r.status_code == 200
+    r2 = await client.post(
+        f"/tournaments/{tid}/drafts/{did}/pods/{pod_id}/pairings",
+        json={"skip_photo_check": True}, headers=ah,
+    )
+    assert r2.status_code == 201
+
+    events = _collect_broadcasts(monkeypatch)
+    resp = await client.post(
+        f"/tournaments/{tid}/drafts/{did}/matches/{match['id']}/resolve",
+        json={"player1_wins": 0, "player2_wins": 2},
+        headers=ah,
+    )
+    assert resp.status_code == 400
+    assert events == []

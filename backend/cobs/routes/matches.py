@@ -470,7 +470,9 @@ async def report_match(
             match.has_conflict = True
 
     await db.commit()
-    await manager.broadcast(str(tournament_id), "match_reported", {"match_id": str(match_id)})
+    await manager.broadcast(
+        str(tournament_id), "match_reported", {"match_id": str(match_id), "draft_id": str(pod.draft_id)}
+    )
     await db.refresh(match)
     return await _match_to_response(match, db)
 
@@ -502,7 +504,13 @@ async def resolve_match(
     if match.player2_id:
         await _reaggregate_player_points(match.player2_id, db)
 
+    pod_result = await db.execute(select(Pod).where(Pod.id == match.pod_id))
+    pod = pod_result.scalar_one()
+
     await db.commit()
+    await manager.broadcast(
+        str(tournament_id), "match_reported", {"match_id": str(match_id), "draft_id": str(pod.draft_id)}
+    )
     await db.refresh(match)
     return await _match_to_response(match, db)
 
