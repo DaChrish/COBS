@@ -5,7 +5,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from cobs.config import settings
-from cobs.routes import auth, batch_analysis, cubes, drafts, export, health, matches, photos, simulate, simulate_draft, standings, test_data, timer, tournaments, votes, websocket
+from cobs.routes import auth, batch_analysis, cubes, drafts, export, health, matches, photos, rescue, simulate, simulate_draft, standings, test_data, timer, tournaments, votes, websocket
 
 
 _LOCATION_PREFIXES = {"body", "query", "path", "header", "cookie"}
@@ -40,6 +40,7 @@ def create_app() -> FastAPI:
     app.include_router(votes.router)
     app.include_router(drafts.router)
     app.include_router(matches.router)
+    app.include_router(rescue.router)
     app.include_router(standings.router)
     app.include_router(photos.router)
     app.include_router(timer.router)

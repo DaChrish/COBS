@@ -115,6 +115,7 @@ class TestLockedResultCorrection:
         ids_round2_before = sorted(
             m["id"] for m in await _matches(client, tid, did) if m["swiss_round"] == 2
         )
+        assert ids_round2_before
         players = await _players(client, tid, ah)
         assert (players[p1]["match_points"], players[p2]["match_points"]) == (3, 0)
 
@@ -207,3 +208,207 @@ class TestLockedResultCorrection:
         open_ = match()
         bye = match(is_bye=True, reported=True, player2_id=None, player1_wins=2)
         assert count_reported([reported, partial, open_, bye]) == 2
+
+
+async def _reset_round(
+    client: AsyncClient, tid: str, did: str, ah: dict, pod_id: str, force: bool
+):
+    return await client.post(
+        f"/tournaments/{tid}/drafts/{did}/pods/{pod_id}/reset-round",
+        json={"force": force},
+        headers=ah,
+    )
+
+
+async def _pod_matches(client: AsyncClient, tid: str, did: str, pod_id: str) -> list[dict]:
+    return [m for m in await _matches(client, tid, did) if m["pod_id"] == pod_id]
+
+
+class TestResetRound:
+    async def test_reset_unreported_round_deletes_it(self, client):
+        tid, did, ah, pods = await _setup(client)
+        pod1 = pods[0]["id"]
+        assert pods[0]["pod_size"] == 8
+        await _pair(client, tid, did, ah, pod1)
+
+        r = await _reset_round(client, tid, did, ah, pod1, force=False)
+        assert r.status_code == 200
+        assert r.json() == {"pod_id": pod1, "swiss_round": 1, "deleted_matches": 4}
+        assert await _pod_matches(client, tid, did, pod1) == []
+
+    async def test_reported_round_needs_force(self, client):
+        tid, did, ah, pods = await _setup(client)
+        pod1 = pods[0]["id"]
+        await _pair(client, tid, did, ah, pod1)
+        await _simulate(client, tid, ah)
+
+        r = await _reset_round(client, tid, did, ah, pod1, force=False)
+        assert r.status_code == 409
+        assert r.json()["detail"] == (
+            "Runde 1 hat schon 4 gemeldete Ergebnisse. Zurücksetzen bitte bestätigen."
+        )
+        assert len(await _pod_matches(client, tid, did, pod1)) == 4
+
+    async def test_forced_reset_restores_points(self, client):
+        tid, did, ah, pods = await _setup(client)
+        pod1 = pods[0]["id"]
+        await _pair(client, tid, did, ah, pod1)
+        await _simulate(client, tid, ah)
+        points_after_round1 = {
+            pid: p["match_points"] for pid, p in (await _players(client, tid, ah)).items()
+        }
+        await _pair(client, tid, did, ah, pod1)
+        await _simulate(client, tid, ah)
+        assert {
+            pid: p["match_points"] for pid, p in (await _players(client, tid, ah)).items()
+        } != points_after_round1
+
+        r = await _reset_round(client, tid, did, ah, pod1, force=True)
+        assert r.status_code == 200
+        assert r.json()["swiss_round"] == 2
+        assert r.json()["deleted_matches"] == 4
+        assert {
+            pid: p["match_points"] for pid, p in (await _players(client, tid, ah)).items()
+        } == points_after_round1
+        assert await _standings(client, tid) == points_after_round1
+        assert {m["swiss_round"] for m in await _pod_matches(client, tid, did, pod1)} == {1}
+
+        # Pairing the round again works
+        r = await client.post(
+            f"/tournaments/{tid}/drafts/{did}/pods/{pod1}/pairings",
+            json={"skip_photo_check": True},
+            headers=ah,
+        )
+        assert r.status_code == 201
+
+    async def test_reset_removes_bye_points(self, client):
+        tid, did, ah, pods = await _setup(client, num_players=5)
+        assert len(pods) == 1
+        pod1 = pods[0]["id"]
+        round1 = await _pair(client, tid, did, ah, pod1)
+        bye_player = next(m for m in round1 if m["is_bye"])["player1_id"]
+        players = await _players(client, tid, ah)
+        assert (players[bye_player]["match_points"], players[bye_player]["game_wins"]) == (3, 2)
+
+        r = await _reset_round(client, tid, did, ah, pod1, force=False)
+        assert r.status_code == 200
+        assert r.json()["deleted_matches"] == 3
+        players = await _players(client, tid, ah)
+        assert players[bye_player]["match_points"] == 0
+        assert players[bye_player]["game_wins"] == 0
+        assert (await _standings(client, tid))[bye_player] == 0
+
+    async def test_other_pod_untouched(self, client):
+        tid, did, ah, pods = await _setup(client)
+        pod1, pod2 = pods[0]["id"], pods[1]["id"]
+        await _pair(client, tid, did, ah, pod1)
+        await _pair(client, tid, did, ah, pod2)
+        pod2_before = await _pod_matches(client, tid, did, pod2)
+        assert len(pod2_before) == 4
+
+        r = await _reset_round(client, tid, did, ah, pod1, force=False)
+        assert r.status_code == 200
+        assert await _pod_matches(client, tid, did, pod2) == pod2_before
+
+    async def test_reset_clears_pod_timer(self, client):
+        tid, did, ah, pods = await _setup(client)
+        pod1 = pods[0]["id"]
+        await _pair(client, tid, did, ah, pod1)
+        r = await client.post(
+            f"/tournaments/{tid}/pods/{pod1}/timer", json={"minutes": 30}, headers=ah
+        )
+        assert r.json()["timer_ends_at"] is not None
+
+        r = await _reset_round(client, tid, did, ah, pod1, force=False)
+        assert r.status_code == 200
+        draft = await client.get(f"/tournaments/{tid}/drafts/{did}", headers=ah)
+        pod = next(p for p in draft.json()["pods"] if p["id"] == pod1)
+        assert pod["timer_ends_at"] is None
+
+    async def test_later_draft_blocks(self, client):
+        tid, did, ah, pods = await _setup(client)
+        for _ in range(3):
+            for pod in pods:
+                await _pair(client, tid, did, ah, pod["id"])
+            await _simulate(client, tid, ah)
+        draft2 = await client.post(
+            f"/tournaments/{tid}/drafts", json={"skip_photo_check": True}, headers=ah
+        )
+        assert draft2.status_code == 201, draft2.text
+
+        r = await _reset_round(client, tid, did, ah, pods[0]["id"], force=True)
+        assert r.status_code == 409
+        assert r.json()["detail"] == "Es gibt schon einen späteren Draft"
+        assert len(await _pod_matches(client, tid, did, pods[0]["id"])) == 12
+
+    async def test_pod_without_matches(self, client):
+        tid, did, ah, pods = await _setup(client)
+        r = await _reset_round(client, tid, did, ah, pods[0]["id"], force=False)
+        assert r.status_code == 400
+        assert r.json()["detail"] == "Pod hat noch keine Runde"
+
+    async def test_finished_tournament_blocks(self, client):
+        tid, did, ah, pods = await _setup(client)
+        pod1 = pods[0]["id"]
+        await _pair(client, tid, did, ah, pod1)
+        r = await client.patch(f"/tournaments/{tid}", json={"status": "FINISHED"}, headers=ah)
+        assert r.status_code == 200, r.text
+
+        r = await _reset_round(client, tid, did, ah, pod1, force=True)
+        assert r.status_code == 400
+        assert r.json()["detail"] == "Turnier ist beendet"
+        assert len(await _pod_matches(client, tid, did, pod1)) == 4
+
+    async def test_foreign_tournament_is_404(self, client):
+        tid, did, ah, pods = await _setup(client)
+        pod1 = pods[0]["id"]
+        await _pair(client, tid, did, ah, pod1)
+        other = await client.post(
+            "/test/tournament",
+            json={"num_players": 8, "num_cubes": 1, "seed": 8},
+            headers=ah,
+        )
+        assert other.status_code == 201
+        other_tid = other.json()["tournament_id"]
+
+        r = await _reset_round(client, other_tid, did, ah, pod1, force=True)
+        assert r.status_code == 404
+        assert r.json()["detail"] == "Pod not found"
+        assert len(await _pod_matches(client, tid, did, pod1)) == 4
+
+    async def test_pod_of_other_draft_is_404(self, client):
+        tid, did, ah, pods = await _setup(client)
+        pod1 = pods[0]["id"]
+        await _pair(client, tid, did, ah, pod1)
+
+        r = await _reset_round(client, tid, str(uuid.uuid4()), ah, pod1, force=True)
+        assert r.status_code == 404
+        assert r.json()["detail"] == "Pod not found"
+        assert len(await _pod_matches(client, tid, did, pod1)) == 4
+
+    async def test_requires_admin(self, client):
+        tid, did, ah, pods = await _setup(client)
+        pod1 = pods[0]["id"]
+        await _pair(client, tid, did, ah, pod1)
+        login = await client.post(
+            "/auth/login", json={"username": "Spieler 1", "password": "test"}
+        )
+        assert login.status_code == 200
+        ph = {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+        r = await _reset_round(client, tid, did, ph, pod1, force=True)
+        assert r.status_code == 403
+        assert len(await _pod_matches(client, tid, did, pod1)) == 4
+
+    async def test_broadcasts_round_reset(self, client, monkeypatch):
+        tid, did, ah, pods = await _setup(client)
+        pod1 = pods[0]["id"]
+        await _pair(client, tid, did, ah, pod1)
+        events = _collect_broadcasts(monkeypatch)
+
+        r = await _reset_round(client, tid, did, ah, pod1, force=False)
+        assert r.status_code == 200
+        assert ("round_reset", {"draft_id": did, "pod_id": pod1, "swiss_round": 1}) in [
+            (e, d) for _, e, d in events
+        ]
+        assert (tid, "round_reset") in [(t, e) for t, e, _ in events]
