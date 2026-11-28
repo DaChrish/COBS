@@ -1,10 +1,11 @@
 import io
+import os
 
 import pytest
 from httpx import AsyncClient
 from PIL import Image
 
-from cobs.config import settings
+from cobs.config import Settings, settings
 from tests.conftest import PW
 
 pytestmark = pytest.mark.asyncio
@@ -164,50 +165,67 @@ def _jpeg() -> bytes:
     return buf.getvalue()
 
 
-class TestReportReturnedPhotoEnforcement:
-    async def test_report_round3_with_two_returned_photos(
-        self, client: AsyncClient, tmp_path, monkeypatch
-    ):
-        monkeypatch.setattr(settings, "upload_dir", str(tmp_path))
-        ah, tid, draft_id = await _setup_draft(client)
-        drafts = await client.get(f"/tournaments/{tid}/drafts", headers=ah)
-        pod_id = drafts.json()[0]["pods"][0]["id"]
-        base = f"/tournaments/{tid}/drafts/{draft_id}"
+async def _login(client: AsyncClient, username: str) -> dict:
+    r = await client.post("/auth/login", json={"username": username, "password": "test"})
+    return {"Authorization": f"Bearer {r.json()['access_token']}"}
 
-        async def login(username: str) -> dict:
-            r = await client.post(
-                "/auth/login", json={"username": username, "password": "test"}
-            )
-            return {"Authorization": f"Bearer {r.json()['access_token']}"}
 
-        # Swiss rounds 1 and 2: both players report 2-0 through the real endpoint.
-        for rnd in (1, 2):
-            pairings = await client.post(
-                f"{base}/pods/{pod_id}/pairings",
-                json={"skip_photo_check": True}, headers=ah,
-            )
-            assert pairings.status_code == 201
-            for m in pairings.json():
-                if m["is_bye"] or m["swiss_round"] != rnd:
-                    continue
-                for username in (m["player1_username"], m["player2_username"]):
-                    r = await client.post(
-                        f"{base}/matches/{m['id']}/report",
-                        json={"player1_wins": 2, "player2_wins": 0},
-                        headers=await login(username),
-                    )
-                    assert r.status_code == 200
+async def _reach_swiss_round_3(client: AsyncClient) -> tuple[str, dict, dict]:
+    """Play rounds 1 and 2 of the first pod via player reports, then pair round 3.
 
+    Returns (draft base path, a non-bye round-3 match, its player1 headers).
+    """
+    ah, tid, draft_id = await _setup_draft(client)
+    drafts = await client.get(f"/tournaments/{tid}/drafts", headers=ah)
+    pod_id = drafts.json()[0]["pods"][0]["id"]
+    base = f"/tournaments/{tid}/drafts/{draft_id}"
+
+    # Swiss rounds 1 and 2: both players report 2-0 through the real endpoint.
+    for rnd in (1, 2):
         pairings = await client.post(
             f"{base}/pods/{pod_id}/pairings",
             json={"skip_photo_check": True}, headers=ah,
         )
         assert pairings.status_code == 201
-        match = next(
-            m for m in pairings.json() if not m["is_bye"] and m["swiss_round"] == 3
-        )
-        ph = await login(match["player1_username"])
+        for m in pairings.json():
+            if m["is_bye"] or m["swiss_round"] != rnd:
+                continue
+            for username in (m["player1_username"], m["player2_username"]):
+                r = await client.post(
+                    f"{base}/matches/{m['id']}/report",
+                    json={"player1_wins": 2, "player2_wins": 0},
+                    headers=await _login(client, username),
+                )
+                assert r.status_code == 200
 
+    pairings = await client.post(
+        f"{base}/pods/{pod_id}/pairings",
+        json={"skip_photo_check": True}, headers=ah,
+    )
+    assert pairings.status_code == 201
+    match = next(
+        m for m in pairings.json() if not m["is_bye"] and m["swiss_round"] == 3
+    )
+    return base, match, await _login(client, match["player1_username"])
+
+
+class TestReportReturnedPhotoEnforcement:
+    async def test_report_round3_without_returned_photo(self, client: AsyncClient):
+        base, match, ph = await _reach_swiss_round_3(client)
+        resp = await client.post(
+            f"{base}/matches/{match['id']}/report",
+            json={"player1_wins": 2, "player2_wins": 0},
+            headers=ph,
+        )
+        assert resp.status_code == 400
+        assert resp.json()["detail"] == (
+            "Bitte lade zuerst dein RETURNED Foto hoch bevor du das Ergebnis meldest."
+        )
+
+    async def test_report_round3_with_two_returned_photos(
+        self, client: AsyncClient, tmp_path
+    ):
+        base, match, ph = await _reach_swiss_round_3(client)
         for _ in range(2):
             up = await client.post(
                 f"{base}/photos/RETURNED",
@@ -223,3 +241,24 @@ class TestReportReturnedPhotoEnforcement:
             headers=ph,
         )
         assert resp.status_code == 200
+
+
+REAL_UPLOAD_DIR = os.path.abspath(Settings.model_fields["upload_dir"].default)
+
+
+async def test_suite_never_writes_to_real_upload_dir(client: AsyncClient, tmp_path):
+    real_before = set(os.listdir(REAL_UPLOAD_DIR)) if os.path.isdir(REAL_UPLOAD_DIR) else set()
+    assert os.path.abspath(settings.upload_dir) != REAL_UPLOAD_DIR
+    assert os.path.abspath(settings.upload_dir) == os.path.abspath(tmp_path)
+
+    ah, tid, _ = await _setup_draft(client)
+    r = await client.post(
+        f"/test/tournaments/{tid}/simulate-photos",
+        json={"incomplete": False}, headers=ah,
+    )
+    assert r.status_code == 200
+
+    written = os.listdir(tmp_path)
+    assert written
+    real_after = set(os.listdir(REAL_UPLOAD_DIR)) if os.path.isdir(REAL_UPLOAD_DIR) else set()
+    assert real_after == real_before

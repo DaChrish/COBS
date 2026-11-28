@@ -5,7 +5,6 @@ import pytest
 from httpx import AsyncClient
 from PIL import Image
 
-from cobs.config import settings
 from tests.conftest import PW
 
 pytestmark = pytest.mark.asyncio
@@ -54,9 +53,6 @@ def _create_test_image() -> bytes:
 
 
 async def test_upload_photo(client: AsyncClient, tmp_path):
-    # Override upload dir to temp
-    settings.upload_dir = str(tmp_path)
-
     tid, did, ah, tokens = await _setup_draft(client)
     img_data = _create_test_image()
 
@@ -73,7 +69,6 @@ async def test_upload_photo(client: AsyncClient, tmp_path):
 
 async def test_upload_appends_multiple_photos(client: AsyncClient, tmp_path):
     """Uploading the same photo_type twice now stores both (no replacement)."""
-    settings.upload_dir = str(tmp_path)
 
     tid, did, ah, tokens = await _setup_draft(client)
     img_data = _create_test_image()
@@ -111,8 +106,6 @@ async def test_upload_appends_multiple_photos(client: AsyncClient, tmp_path):
 
 
 async def test_delete_photo_removes_record_and_file(client: AsyncClient, tmp_path):
-    settings.upload_dir = str(tmp_path)
-
     tid, did, ah, tokens = await _setup_draft(client)
     img_data = _create_test_image()
     headers = {"Authorization": f"Bearer {tokens[0]}"}
@@ -143,8 +136,6 @@ async def test_delete_photo_removes_record_and_file(client: AsyncClient, tmp_pat
 
 
 async def test_cannot_delete_other_players_photo(client: AsyncClient, tmp_path):
-    settings.upload_dir = str(tmp_path)
-
     tid, did, ah, tokens = await _setup_draft(client)
     img_data = _create_test_image()
 
@@ -164,8 +155,6 @@ async def test_cannot_delete_other_players_photo(client: AsyncClient, tmp_path):
 
 
 async def test_photo_status_returns_lists(client: AsyncClient, tmp_path):
-    settings.upload_dir = str(tmp_path)
-
     tid, did, ah, tokens = await _setup_draft(client)
     img_data = _create_test_image()
     headers = {"Authorization": f"Bearer {tokens[0]}"}
@@ -197,8 +186,6 @@ async def test_photo_status_returns_lists(client: AsyncClient, tmp_path):
 
 
 async def test_serve_upload(client: AsyncClient, tmp_path):
-    settings.upload_dir = str(tmp_path)
-
     tid, did, ah, tokens = await _setup_draft(client)
     img_data = _create_test_image()
 
@@ -222,7 +209,6 @@ def _image_bytes(fmt: str) -> bytes:
 
 @pytest.mark.parametrize("fmt", ["JPEG", "PNG", "WEBP", "MPO"])
 async def test_upload_accepts_allowed_formats(client: AsyncClient, tmp_path, fmt):
-    settings.upload_dir = str(tmp_path)
     tid, did, ah, tokens = await _setup_draft(client)
 
     resp = await client.post(
@@ -236,7 +222,6 @@ async def test_upload_accepts_allowed_formats(client: AsyncClient, tmp_path, fmt
 @pytest.mark.parametrize("fmt", ["TIFF", "BMP", "GIF"])
 async def test_upload_rejects_other_formats(client: AsyncClient, tmp_path, fmt):
     """Only the allow-listed decoders may see uploaded bytes."""
-    settings.upload_dir = str(tmp_path)
     tid, did, ah, tokens = await _setup_draft(client)
 
     resp = await client.post(

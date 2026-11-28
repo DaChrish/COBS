@@ -6,6 +6,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from cobs.app import create_app
+from cobs.config import settings
 from cobs.database import get_db
 from cobs.models import Base
 
@@ -32,6 +33,13 @@ async def setup_db():
     yield
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.drop_all)
+
+
+@pytest.fixture(autouse=True)
+def upload_dir(tmp_path, monkeypatch):
+    """Keep every test out of the real backend/uploads/ (it holds real tournament photos)."""
+    monkeypatch.setattr(settings, "upload_dir", str(tmp_path))
+    return tmp_path
 
 
 @pytest.fixture
