@@ -48,36 +48,17 @@ import {
 } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "../../hooks/useApi";
-import { ApiError, apiFetch } from "../../api/client";
+import { apiFetch } from "../../api/client";
 import { useAuth } from "../../hooks/useAuth";
 import { useWebSocket } from "../../hooks/useWebSocket";
 import { useDraftDetails } from "../../hooks/useDraftDetails";
 import { notifyError } from "../../utils/notify";
 import { describeError, describeFailure } from "../../utils/errors";
+import { downloadFile } from "../../utils/download";
 import i18n from "../../i18n";
 import { PhotoViewer } from "../../components/PhotoViewer";
 import { LazyImage } from "../../components/LazyImage";
 import type { TournamentDetail, Draft, Match, Pod, PlayerPhotoStatus, StandingsEntry, Cube, CubeVoteSummary } from "../../api/types";
-
-async function downloadFile(path: string, filename: string) {
-  const token = localStorage.getItem("token");
-  const res = await fetch(`/api${path}`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-  });
-  if (!res.ok) throw new ApiError(res.status, null);
-  const blob = await res.blob();
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  // Append to the DOM and defer revoke — some browsers (Safari/Firefox) won't
-  // start the download for a detached anchor or if the blob URL is revoked
-  // synchronously right after click().
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10000);
-}
 
 // Button that downloads `path` to `filename` and shows a spinner while the
 // server generates the file (the full tournament export can take a while, so

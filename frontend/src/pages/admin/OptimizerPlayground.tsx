@@ -38,12 +38,14 @@ import { useTranslation } from "react-i18next";
 import { useApi } from "../../hooks/useApi";
 import { apiFetch } from "../../api/client";
 import { describeFailure } from "../../utils/errors";
+import { notifyError } from "../../utils/notify";
+import { downloadFile } from "../../utils/download";
 import type { Tournament, Simulation, CubeVoteSummary, BatchAnalysis, SimulateMultiRoundResponse } from "../../api/types";
 
 export function OptimizerPlayground() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { data: tournaments } = useApi<Tournament[]>("/tournaments");
+  const { data: tournaments, error: tournamentsError } = useApi<Tournament[]>("/tournaments");
 
   const [selectedTournament, setSelectedTournament] = useState<string | null>(null);
   const [simulations, setSimulations] = useState<Simulation[]>([]);
@@ -114,12 +116,17 @@ export function OptimizerPlayground() {
     if (!selectedTournament) { setVoteSummary([]); return; }
     apiFetch<CubeVoteSummary[]>(`/tournaments/${selectedTournament}/votes/summary`)
       .then(setVoteSummary)
-      .catch(() => setVoteSummary([]));
+      .catch((e) => {
+        setVoteSummary([]);
+        notifyError(describeFailure(e, t("optimizerPlayground.voteSummaryLoadFailed"), t));
+      });
   }, [selectedTournament]);
 
   // Load batch analyses on mount
   useEffect(() => {
-    apiFetch<BatchAnalysis[]>("/batch-analysis").then(setBatchAnalyses).catch(() => {});
+    apiFetch<BatchAnalysis[]>("/batch-analysis")
+      .then(setBatchAnalyses)
+      .catch((e) => notifyError(describeFailure(e, t("optimizerPlayground.batchAnalysesLoadFailed"), t)));
   }, []);
 
   // Per-player all votes (only D/A) for tooltips
@@ -320,19 +327,8 @@ export function OptimizerPlayground() {
   };
 
   const downloadCsv = (id: string) => {
-    const token = localStorage.getItem("token");
-    fetch(`/api/batch-analysis/${id}/csv`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    })
-      .then((r) => r.blob())
-      .then((blob) => {
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `batch-${id}.csv`;
-        a.click();
-        URL.revokeObjectURL(url);
-      });
+    downloadFile(`/batch-analysis/${id}/csv`, `batch-${id}.csv`).catch((e) =>
+      notifyError(describeFailure(e, t("optimizerPlayground.csvDownloadFailed"), t)));
   };
 
   const addProfile = () =>
@@ -403,6 +399,11 @@ export function OptimizerPlayground() {
                 {t("optimizerPlayground.createTestTournament")}
               </Button>
             </Group>
+            {tournamentsError && (
+              <Alert color="red" mt="sm">
+                {t("optimizerPlayground.tournamentsLoadFailed")}: {tournamentsError}
+              </Alert>
+            )}
           </Paper>
 
           {/* Parameter Controls */}

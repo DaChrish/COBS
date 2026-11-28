@@ -47,7 +47,8 @@ function handleExpiredSession() {
 async function request<T>(
   path: string,
   options: RequestInit,
-  headers: Record<string, string>
+  headers: Record<string, string>,
+  read: (res: Response) => Promise<T> = (res) => res.json()
 ): Promise<T> {
   const token = localStorage.getItem("token");
   if (token) {
@@ -83,7 +84,7 @@ async function request<T>(
   }
 
   if (res.status === 204) return undefined as T;
-  return res.json();
+  return read(res);
 }
 
 export async function apiFetch<T>(
@@ -94,6 +95,11 @@ export async function apiFetch<T>(
     "Content-Type": "application/json",
     ...(options.headers as Record<string, string>),
   });
+}
+
+/** GET a file (CSV, PDF, ZIP) as a Blob, with the same session and error handling. */
+export async function apiFetchBlob(path: string): Promise<Blob> {
+  return request<Blob>(path, {}, {}, (res) => res.blob());
 }
 
 /** POST a multipart form; the browser sets Content-Type with the boundary. */

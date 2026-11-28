@@ -312,6 +312,10 @@
     "savedAnalyses": "Saved Analyses",
     "noAnalyses": "No batch analyses yet.",
     "batchAnalysisFailed": "Batch analysis failed",
+    "tournamentsLoadFailed": "Could not load tournaments",
+    "voteSummaryLoadFailed": "Could not load votes",
+    "batchAnalysesLoadFailed": "Could not load saved analyses",
+    "csvDownloadFailed": "CSV download failed",
     "individualSimulations": "Individual Simulations"
   },
   "translateError": {

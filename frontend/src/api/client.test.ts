@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, apiFetch, apiUpload, navigation } from "./client";
+import { ApiError, apiFetch, apiFetchBlob, apiUpload, navigation } from "./client";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -257,5 +257,36 @@ describe("apiUpload", () => {
     expect(err).toBeInstanceOf(ApiError);
     expect((err as ApiError).status).toBe(413);
     expect((err as ApiError).message).toBe("Datei zu groß");
+  });
+});
+
+describe("apiFetchBlob", () => {
+  it("returns the file with the token sent", async () => {
+    localStorage.setItem("token", "abc");
+    const fetchMock = stubFetch(new Response("a,b\n1,2", { status: 200 }));
+
+    const blob = await apiFetchBlob("/batch-analysis/b1/csv");
+
+    expect(await blob.text()).toBe("a,b\n1,2");
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("/api/batch-analysis/b1/csv");
+    expect(new Headers(init.headers).get("Authorization")).toBe("Bearer abc");
+  });
+
+  it("applies the same 401 rule", async () => {
+    const nav = spyNavigation();
+    localStorage.setItem("token", "expired");
+    stubFetch(jsonResponse({ detail: "Not authenticated" }, 401));
+    void apiFetchBlob("/batch-analysis/b1/csv");
+    await vi.waitFor(() => expect(nav.assign).toHaveBeenCalledWith("/login"));
+    expect(localStorage.getItem("token")).toBeNull();
+  });
+
+  it("throws ApiError with the server's detail", async () => {
+    stubFetch(jsonResponse({ detail: "Batch analysis not found" }, 404));
+    const err = await apiFetchBlob("/x").catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as ApiError).status).toBe(404);
+    expect((err as ApiError).detail).toBe("Batch analysis not found");
   });
 });
