@@ -244,4 +244,18 @@ describe("DraftPage live events", () => {
     await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(2));
     expect(mockFetch).toHaveBeenLastCalledWith("/tournaments/t1/drafts/d1/photos/mine");
   });
+
+  it("refetches the tournament when the status changes or after a reconnect", async () => {
+    mockFetch.mockResolvedValue(NO_PHOTOS);
+    renderPage();
+    await screen.findAllByText(de.common.missing);
+
+    act(() => sendEvent({ event: "match_reported", data: {} }));
+    expect(refetch["/tournaments/t1"]).not.toHaveBeenCalled();
+
+    act(() => sendEvent({ event: "status_changed", data: {} }));
+    expect(refetch["/tournaments/t1"]).toHaveBeenCalledTimes(1);
+    act(() => sendEvent({ event: "reconnected", data: {} }));
+    expect(refetch["/tournaments/t1"]).toHaveBeenCalledTimes(2);
+  });
 });

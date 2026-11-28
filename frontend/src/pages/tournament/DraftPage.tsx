@@ -24,7 +24,7 @@ export function DraftPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { t } = useTranslation();
-  const { data: tournament } = useApi<TournamentDetail>(`/tournaments/${id}`);
+  const { data: tournament, refetch: refetchTournament } = useApi<TournamentDetail>(`/tournaments/${id}`);
   const { data: drafts, refetch: refetchDrafts } = useApi<Draft[]>(`/tournaments/${id}/drafts`);
   const draft = drafts?.find((d) => d.round_number === Number(round));
   const { data: matches, refetch: refetchMatches } = useApi<Match[]>(
@@ -35,6 +35,9 @@ export function DraftPage() {
     if (["pairings_ready", "match_reported", "timer_update", "draft_created", "status_changed", "reconnected"].includes(event.event)) {
       refetchMatches();
       refetchDrafts();
+    }
+    if (["status_changed", "reconnected"].includes(event.event)) {
+      refetchTournament();
     }
   });
 

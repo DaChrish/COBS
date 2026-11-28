@@ -233,6 +233,84 @@ describe("useWebSocket", () => {
     expect(openSockets()).toBe(1);
   });
 
+  it("replaces a connection that still looks open after the tab was hidden for a long time", () => {
+    const { onEvent } = setup();
+    const old = last();
+    old.open();
+
+    setVisibility("hidden");
+    // A phone in standby: the clock moves on, timers do not fire.
+    vi.setSystemTime(Date.now() + 15000);
+    setVisibility("visible");
+
+    expect(old.closed).toBe(true);
+    expect(sockets()).toHaveLength(2);
+    expect(openSockets()).toBe(1);
+    expect(reconnects(onEvent)).toBe(0);
+    last().open();
+    expect(reconnects(onEvent)).toBe(1);
+  });
+
+  it("keeps the connection after a short time in the background", () => {
+    const { onEvent } = setup();
+    last().open();
+
+    setVisibility("hidden");
+    vi.setSystemTime(Date.now() + 14999);
+    setVisibility("visible");
+
+    expect(sockets()).toHaveLength(1);
+    expect(last().closed).toBe(false);
+    expect(reconnects(onEvent)).toBe(0);
+  });
+
+  it("ignores late events from the connection it replaced after a long time in the background", () => {
+    const { onEvent } = setup();
+    const old = last();
+    old.open();
+    setVisibility("hidden");
+    vi.setSystemTime(Date.now() + 60000);
+    setVisibility("visible");
+    last().open();
+    onEvent.mockClear();
+
+    old.receive(JSON.stringify({ event: "match_reported", data: {} }));
+    old.drop();
+    advance(60000);
+
+    expect(sockets()).toHaveLength(2);
+    expect(openSockets()).toBe(1);
+    expect(onEvent).not.toHaveBeenCalled();
+  });
+
+  it("still never holds two connections at once", () => {
+    setup();
+    last().open();
+    setVisibility("hidden");
+    vi.setSystemTime(Date.now() + 60000);
+    setVisibility("visible");
+    expect(sockets()).toHaveLength(2);
+    expect(openSockets()).toBe(1);
+
+    // Online and visible again while the replacement is still connecting.
+    act(() => {
+      window.dispatchEvent(new Event("online"));
+    });
+    setVisibility("visible");
+    expect(sockets()).toHaveLength(2);
+
+    // The replacement fails; online arrives while the retry timer waits.
+    last().drop();
+    act(() => {
+      window.dispatchEvent(new Event("online"));
+    });
+    expect(sockets()).toHaveLength(3);
+    advance(60000);
+    expect(openSockets()).toBeLessThanOrEqual(1);
+    // Every connection but the newest is closed.
+    expect(sockets().slice(0, -1).every((s) => s.closed)).toBe(true);
+  });
+
   it("gives up an attempt that hangs and tries again", () => {
     setup();
     const hanging = last();
