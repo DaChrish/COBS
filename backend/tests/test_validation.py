@@ -192,3 +192,91 @@ class TestPaddedLegacyNames:
         r = await client.post("/auth/login", json={"username": "Max", "password": "other-pw"})
         assert r.status_code == 200
         assert r.json()["user_id"] == ids["Max"]
+
+    async def test_padded_legacy_name_logs_in_with_trimmed_name(
+        self, client: AsyncClient, db_session: AsyncSession
+    ):
+        await _add_legacy_user(db_session, "Max ", "pw")
+        r = await client.post("/auth/login", json={"username": "Max", "password": "pw"})
+        assert r.status_code == 200
+
+    async def test_padded_legacy_name_trimmed_login_wrong_password(
+        self, client: AsyncClient, db_session: AsyncSession
+    ):
+        await _add_legacy_user(db_session, "Max ", "pw")
+        r = await client.post("/auth/login", json={"username": "Max", "password": "wrong"})
+        assert r.status_code == 401
+
+
+NEW_PW = "new-pw-12345"
+
+
+async def _login(client: AsyncClient, password: str) -> int:
+    r = await client.post("/auth/login", json={"username": "Max", "password": password})
+    return r.status_code
+
+
+class TestChangePassword:
+    async def test_requires_current_password(self, client: AsyncClient):
+        reg = await client.post("/auth/register", json={"username": "Max", "password": PW})
+        r = await client.post(
+            "/auth/change-password", json={"new_password": NEW_PW}, headers=_h(reg)
+        )
+        assert r.status_code == 400
+        assert r.json()["detail"] == "Aktuelles Passwort ist falsch"
+        assert await _login(client, PW) == 200
+
+    async def test_wrong_current_password_rejected(self, client: AsyncClient):
+        reg = await client.post("/auth/register", json={"username": "Max", "password": PW})
+        r = await client.post(
+            "/auth/change-password",
+            json={"current_password": "wrong-pw-123", "new_password": NEW_PW},
+            headers=_h(reg),
+        )
+        assert r.status_code == 400
+        assert r.json()["detail"] == "Aktuelles Passwort ist falsch"
+        assert await _login(client, PW) == 200
+        assert await _login(client, NEW_PW) == 401
+
+    async def test_changes_password(self, client: AsyncClient):
+        reg = await client.post("/auth/register", json={"username": "Max", "password": PW})
+        r = await client.post(
+            "/auth/change-password",
+            json={"current_password": PW, "new_password": NEW_PW},
+            headers=_h(reg),
+        )
+        assert r.status_code == 200
+        assert r.json() == {"ok": True}
+        assert await _login(client, NEW_PW) == 200
+        assert await _login(client, PW) == 401
+
+    async def test_new_password_too_short(self, client: AsyncClient):
+        reg = await client.post("/auth/register", json={"username": "Max", "password": PW})
+        r = await client.post(
+            "/auth/change-password",
+            json={"current_password": PW, "new_password": "1234567"},
+            headers=_h(reg),
+        )
+        assert r.status_code == 422
+        assert "new_password" in r.json()["detail"]
+        assert await _login(client, PW) == 200
+
+    async def test_admin_impersonating_needs_no_current_password(
+        self, client: AsyncClient
+    ):
+        admin = await client.post(
+            "/auth/admin/setup", json={"username": "admin", "password": PW}
+        )
+        reg = await client.post("/auth/register", json={"username": "Max", "password": PW})
+        imp = await client.post(
+            "/auth/impersonate",
+            json={"user_id": reg.json()["user_id"]},
+            headers=_h(admin),
+        )
+        assert imp.status_code == 200
+        r = await client.post(
+            "/auth/change-password", json={"new_password": NEW_PW}, headers=_h(imp)
+        )
+        assert r.status_code == 200
+        assert await _login(client, NEW_PW) == 200
+        assert await _login(client, PW) == 401

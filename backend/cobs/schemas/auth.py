@@ -30,5 +30,10 @@ class UserResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class ChangePasswordRequest(BaseModel):
+    current_password: str | None = None
+    new_password: NewPassword
+
+
 class ImpersonateRequest(BaseModel):
     user_id: uuid.UUID

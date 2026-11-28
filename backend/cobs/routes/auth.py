@@ -9,6 +9,7 @@ from cobs.auth.jwt import create_access_token, hash_password, verify_password
 from cobs.database import get_db
 from cobs.models.user import User
 from cobs.schemas.auth import (
+    ChangePasswordRequest,
     ImpersonateRequest,
     LoginRequest,
     RegisterRequest,
@@ -136,11 +137,17 @@ async def impersonate(
 
 @router.post("/change-password")
 async def change_password(
-    body: LoginRequest,
+    body: ChangePasswordRequest,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Change password. `username` field is ignored, `password` is the new password."""
-    user.password_hash = hash_password(body.password)
+    """Change the password. The current password is required, except when an
+    admin is impersonating the user."""
+    if not hasattr(user, "_real_admin_id"):
+        if body.current_password is None or not verify_password(
+            body.current_password, user.password_hash
+        ):
+            raise HTTPException(status_code=400, detail="Aktuelles Passwort ist falsch")
+    user.password_hash = hash_password(body.new_password)
     await db.commit()
     return {"ok": True}
