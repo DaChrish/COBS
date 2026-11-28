@@ -6,6 +6,7 @@ from httpx import AsyncClient
 from PIL import Image
 
 from cobs.config import settings
+from tests.conftest import PW
 
 pytestmark = pytest.mark.asyncio
 
@@ -13,7 +14,7 @@ pytestmark = pytest.mark.asyncio
 async def _setup_draft(client: AsyncClient):
     """Create admin, cube, tournament, players, and a draft."""
     admin = await client.post(
-        "/auth/admin/setup", json={"username": "admin", "password": "pw"}
+        "/auth/admin/setup", json={"username": "admin", "password": PW}
     )
     ah = {"Authorization": f"Bearer {admin.json()['access_token']}"}
 
@@ -33,7 +34,7 @@ async def _setup_draft(client: AsyncClient):
     for i in range(4):
         j = await client.post(
             "/tournaments/join",
-            json={"join_code": code, "username": f"photoplayer{i}", "password": "pw"},
+            json={"join_code": code, "username": f"photoplayer{i}", "password": PW},
         )
         tokens.append(j.json()["access_token"])
 

@@ -1,11 +1,13 @@
 import pytest
 from httpx import AsyncClient
 
+from tests.conftest import PW
+
 pytestmark = pytest.mark.asyncio
 
 
 async def _setup_draft(client: AsyncClient):
-    admin = await client.post("/auth/admin/setup", json={"username": "admin", "password": "pw"})
+    admin = await client.post("/auth/admin/setup", json={"username": "admin", "password": PW})
     ah = {"Authorization": f"Bearer {admin.json()['access_token']}"}
     resp = await client.post("/test/tournament", json={"num_players": 13, "num_cubes": 4, "seed": 42}, headers=ah)
     tid = resp.json()["tournament_id"]

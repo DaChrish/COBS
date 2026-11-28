@@ -1,6 +1,8 @@
 import pytest
 from httpx import AsyncClient
 
+from tests.conftest import PW
+
 pytestmark = pytest.mark.asyncio
 
 
@@ -8,7 +10,7 @@ async def _setup_tournament_with_matches(client: AsyncClient):
     """Create a test tournament with a draft and pairings ready to simulate."""
     # 1. Create admin
     admin = await client.post(
-        "/auth/admin/setup", json={"username": "admin", "password": "pw"}
+        "/auth/admin/setup", json={"username": "admin", "password": PW}
     )
     ah = {"Authorization": f"Bearer {admin.json()['access_token']}"}
 
@@ -68,7 +70,7 @@ async def test_simulate_results_with_conflicts(client: AsyncClient):
 async def test_simulate_results_rejects_non_test_tournament(client: AsyncClient):
     # Create admin
     admin = await client.post(
-        "/auth/admin/setup", json={"username": "admin", "password": "pw"}
+        "/auth/admin/setup", json={"username": "admin", "password": PW}
     )
     ah = {"Authorization": f"Bearer {admin.json()['access_token']}"}
 
@@ -127,7 +129,7 @@ class TestSimulatePhotos:
     async def test_simulate_photos_rejects_non_test(self, client: AsyncClient):
         # Create admin
         admin = await client.post(
-            "/auth/admin/setup", json={"username": "admin", "password": "pw"}
+            "/auth/admin/setup", json={"username": "admin", "password": PW}
         )
         ah = {"Authorization": f"Bearer {admin.json()['access_token']}"}
 

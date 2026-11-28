@@ -1,12 +1,14 @@
 import pytest
 from httpx import AsyncClient
 
+from tests.conftest import PW
+
 pytestmark = pytest.mark.asyncio
 
 
 async def _setup_admin(client: AsyncClient) -> str:
     resp = await client.post(
-        "/auth/admin/setup", json={"username": "admin", "password": "pw"}
+        "/auth/admin/setup", json={"username": "admin", "password": PW}
     )
     return resp.json()["access_token"]
 
@@ -63,7 +65,7 @@ async def test_join_tournament(client: AsyncClient):
 
     join_resp = await client.post(
         "/tournaments/join",
-        json={"join_code": join_code, "username": "newplayer", "password": "pw"},
+        json={"join_code": join_code, "username": "newplayer", "password": PW},
     )
     assert join_resp.status_code == 200
     assert join_resp.json()["access_token"]
@@ -86,7 +88,7 @@ async def test_join_creates_neutral_votes(client: AsyncClient):
 
     await client.post(
         "/tournaments/join",
-        json={"join_code": join_code, "username": "voter", "password": "pw"},
+        json={"join_code": join_code, "username": "voter", "password": PW},
     )
 
     detail = await client.get(f"/tournaments/{t_resp.json()['id']}")
@@ -96,7 +98,7 @@ async def test_join_creates_neutral_votes(client: AsyncClient):
 async def test_join_invalid_code(client: AsyncClient):
     resp = await client.post(
         "/tournaments/join",
-        json={"join_code": "BADCODE1", "username": "x", "password": "pw"},
+        json={"join_code": "BADCODE1", "username": "x", "password": PW},
     )
     assert resp.status_code == 404
 
@@ -112,11 +114,11 @@ async def test_join_idempotent(client: AsyncClient):
 
     await client.post(
         "/tournaments/join",
-        json={"join_code": code, "username": "same", "password": "pw"},
+        json={"join_code": code, "username": "same", "password": PW},
     )
     resp = await client.post(
         "/tournaments/join",
-        json={"join_code": code, "username": "same", "password": "pw"},
+        json={"join_code": code, "username": "same", "password": PW},
     )
     assert resp.status_code == 200
 
@@ -150,7 +152,7 @@ async def test_drop_player(client: AsyncClient):
 
     join_resp = await client.post(
         "/tournaments/join",
-        json={"join_code": code, "username": "dropper", "password": "pw"},
+        json={"join_code": code, "username": "dropper", "password": PW},
     )
     player_token = join_resp.json()["access_token"]
 

@@ -1,12 +1,14 @@
 import pytest
 from httpx import AsyncClient
 
+from tests.conftest import PW
+
 pytestmark = pytest.mark.asyncio
 
 
 async def _admin(client: AsyncClient):
     admin = await client.post(
-        "/auth/admin/setup", json={"username": "admin", "password": "pw"}
+        "/auth/admin/setup", json={"username": "admin", "password": PW}
     )
     return {"Authorization": f"Bearer {admin.json()['access_token']}"}
 

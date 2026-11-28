@@ -1,13 +1,15 @@
 import pytest
 from httpx import AsyncClient
 
+from tests.conftest import PW
+
 pytestmark = pytest.mark.asyncio
 
 
 async def _full_setup(client: AsyncClient, num_players: int = 8):
     """Create tournament with players and generate a draft."""
     admin = await client.post(
-        "/auth/admin/setup", json={"username": "admin", "password": "pw"}
+        "/auth/admin/setup", json={"username": "admin", "password": PW}
     )
     at = admin.json()["access_token"]
     ah = {"Authorization": f"Bearer {at}"}
@@ -29,7 +31,7 @@ async def _full_setup(client: AsyncClient, num_players: int = 8):
     for i in range(num_players):
         j = await client.post(
             "/tournaments/join",
-            json={"join_code": code, "username": f"p{i}", "password": "pw"},
+            json={"join_code": code, "username": f"p{i}", "password": PW},
         )
         player_tokens.append(j.json()["access_token"])
 

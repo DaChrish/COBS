@@ -1,11 +1,13 @@
 import pytest
 from httpx import AsyncClient
 
+from tests.conftest import PW
+
 pytestmark = pytest.mark.asyncio
 
 
 async def _setup(client: AsyncClient):
-    admin = await client.post("/auth/admin/setup", json={"username": "admin", "password": "pw"})
+    admin = await client.post("/auth/admin/setup", json={"username": "admin", "password": PW})
     ah = {"Authorization": f"Bearer {admin.json()['access_token']}"}
     resp = await client.post("/test/tournament", json={"num_players": 8, "num_cubes": 2, "seed": 42}, headers=ah)
     tid = resp.json()["tournament_id"]
@@ -95,7 +97,7 @@ class TestSimulateDraftMulti:
     async def test_round1_matches_single_sim_for_same_seed(self, client: AsyncClient):
         # The multi-sim's round 1 must equal the single sim (same cubes available
         # + same seed + same params) — regression for the random cube pre-selection.
-        admin = await client.post("/auth/admin/setup", json={"username": "admin", "password": "pw"})
+        admin = await client.post("/auth/admin/setup", json={"username": "admin", "password": PW})
         ah = {"Authorization": f"Bearer {admin.json()['access_token']}"}
         resp = await client.post("/test/tournament", json={"num_players": 16, "num_cubes": 6, "seed": 5}, headers=ah)
         tid = resp.json()["tournament_id"]
@@ -112,7 +114,7 @@ class TestSimulateDraftMulti:
     async def test_default_seed_uses_tournament_seed(self, client: AsyncClient):
         # With no seed in the request, both sims must fall back to the tournament
         # seed (reproduces the real draft) and therefore agree on round 1.
-        admin = await client.post("/auth/admin/setup", json={"username": "admin", "password": "pw"})
+        admin = await client.post("/auth/admin/setup", json={"username": "admin", "password": PW})
         ah = {"Authorization": f"Bearer {admin.json()['access_token']}"}
         resp = await client.post("/test/tournament", json={"num_players": 16, "num_cubes": 6, "seed": 5}, headers=ah)
         tid = resp.json()["tournament_id"]
@@ -133,7 +135,7 @@ class TestSimulateDraftMulti:
     async def test_36_players_fills_pods(self, client: AsyncClient):
         # Regression: 36 players (≡ 4 mod 16) previously produced pod sizes
         # summing to 28 → INFEASIBLE → empty pods. Must now fill all 36 seats.
-        admin = await client.post("/auth/admin/setup", json={"username": "admin", "password": "pw"})
+        admin = await client.post("/auth/admin/setup", json={"username": "admin", "password": PW})
         ah = {"Authorization": f"Bearer {admin.json()['access_token']}"}
         resp = await client.post("/test/tournament", json={"num_players": 36, "num_cubes": 8, "seed": 7}, headers=ah)
         tid = resp.json()["tournament_id"]

@@ -1,6 +1,8 @@
 import pytest
 from httpx import AsyncClient
 
+from tests.conftest import PW
+
 pytestmark = pytest.mark.asyncio
 
 
@@ -15,24 +17,24 @@ async def test_register(client: AsyncClient):
 
 
 async def test_register_duplicate(client: AsyncClient):
-    await client.post("/auth/register", json={"username": "bob", "password": "pw"})
+    await client.post("/auth/register", json={"username": "bob", "password": PW})
     resp = await client.post(
-        "/auth/register", json={"username": "bob", "password": "pw"}
+        "/auth/register", json={"username": "bob", "password": PW}
     )
     assert resp.status_code == 409
 
 
 async def test_login(client: AsyncClient):
-    await client.post("/auth/register", json={"username": "carol", "password": "pw"})
+    await client.post("/auth/register", json={"username": "carol", "password": PW})
     resp = await client.post(
-        "/auth/login", json={"username": "carol", "password": "pw"}
+        "/auth/login", json={"username": "carol", "password": PW}
     )
     assert resp.status_code == 200
     assert resp.json()["access_token"]
 
 
 async def test_login_wrong_password(client: AsyncClient):
-    await client.post("/auth/register", json={"username": "dave", "password": "pw"})
+    await client.post("/auth/register", json={"username": "dave", "password": PW})
     resp = await client.post(
         "/auth/login", json={"username": "dave", "password": "wrong"}
     )
@@ -41,7 +43,7 @@ async def test_login_wrong_password(client: AsyncClient):
 
 async def test_me(client: AsyncClient):
     reg = await client.post(
-        "/auth/register", json={"username": "eve", "password": "pw"}
+        "/auth/register", json={"username": "eve", "password": PW}
     )
     token = reg.json()["access_token"]
     resp = await client.get("/auth/me", headers={"Authorization": f"Bearer {token}"})
@@ -64,10 +66,10 @@ async def test_admin_setup(client: AsyncClient):
 
 async def test_admin_setup_only_once(client: AsyncClient):
     await client.post(
-        "/auth/admin/setup", json={"username": "admin1", "password": "pw"}
+        "/auth/admin/setup", json={"username": "admin1", "password": PW}
     )
     resp = await client.post(
-        "/auth/admin/setup", json={"username": "admin2", "password": "pw"}
+        "/auth/admin/setup", json={"username": "admin2", "password": PW}
     )
     assert resp.status_code == 409
 
@@ -75,13 +77,13 @@ async def test_admin_setup_only_once(client: AsyncClient):
 async def test_impersonate(client: AsyncClient):
     # Create admin
     admin_resp = await client.post(
-        "/auth/admin/setup", json={"username": "admin", "password": "pw"}
+        "/auth/admin/setup", json={"username": "admin", "password": PW}
     )
     admin_token = admin_resp.json()["access_token"]
 
     # Create player
     player_resp = await client.post(
-        "/auth/register", json={"username": "player1", "password": "pw"}
+        "/auth/register", json={"username": "player1", "password": PW}
     )
     player_id = player_resp.json()["user_id"]
 

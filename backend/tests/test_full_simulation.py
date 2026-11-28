@@ -1,13 +1,15 @@
 import pytest
 from httpx import AsyncClient
 
+from tests.conftest import PW
+
 pytestmark = pytest.mark.asyncio
 
 
 async def test_full_tournament_simulation(client: AsyncClient):
     """End-to-end: create → draft → pairings → simulate → conflicts → resolve → standings → drop → round 2."""
     # 1. Setup admin
-    admin = await client.post("/auth/admin/setup", json={"username": "admin", "password": "pw"})
+    admin = await client.post("/auth/admin/setup", json={"username": "admin", "password": PW})
     ah = {"Authorization": f"Bearer {admin.json()['access_token']}"}
 
     # 2. Create test tournament: 13 players, 4 cubes, seed 42

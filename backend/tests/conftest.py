@@ -11,6 +11,9 @@ from cobs.models import Base
 
 TEST_DATABASE_URL = "sqlite+aiosqlite:///:memory:"
 
+# Default password for test accounts; satisfies the 8-character minimum.
+PW = "pw-12345"
+
 engine = create_async_engine(TEST_DATABASE_URL, echo=False)
 TestSession = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 

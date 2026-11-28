@@ -1,13 +1,15 @@
 import pytest
 from httpx import AsyncClient
 
+from tests.conftest import PW
+
 pytestmark = pytest.mark.asyncio
 
 
 async def _setup_tournament_with_players(client: AsyncClient, num_players: int = 8):
     """Create admin, cube, tournament in VOTING, join players, return context."""
     admin = await client.post(
-        "/auth/admin/setup", json={"username": "admin", "password": "pw"}
+        "/auth/admin/setup", json={"username": "admin", "password": PW}
     )
     admin_token = admin.json()["access_token"]
     ah = {"Authorization": f"Bearer {admin_token}"}
@@ -32,7 +34,7 @@ async def _setup_tournament_with_players(client: AsyncClient, num_players: int =
     for i in range(num_players):
         j = await client.post(
             "/tournaments/join",
-            json={"join_code": code, "username": f"player{i}", "password": "pw"},
+            json={"join_code": code, "username": f"player{i}", "password": PW},
         )
         player_tokens.append(j.json()["access_token"])
 
@@ -75,7 +77,7 @@ async def test_list_drafts(client: AsyncClient):
 
 async def test_cannot_exceed_max_rounds(client: AsyncClient):
     admin = await client.post(
-        "/auth/admin/setup", json={"username": "admin", "password": "pw"}
+        "/auth/admin/setup", json={"username": "admin", "password": PW}
     )
     ah = {"Authorization": f"Bearer {admin.json()['access_token']}"}
 
@@ -93,7 +95,7 @@ async def test_cannot_exceed_max_rounds(client: AsyncClient):
     for i in range(2):
         await client.post(
             "/tournaments/join",
-            json={"join_code": code, "username": f"p{i}", "password": "pw"},
+            json={"join_code": code, "username": f"p{i}", "password": PW},
         )
 
     # First draft OK

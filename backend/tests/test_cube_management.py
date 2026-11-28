@@ -1,11 +1,13 @@
 import pytest
 from httpx import AsyncClient
 
+from tests.conftest import PW
+
 pytestmark = pytest.mark.asyncio
 
 
 async def _setup(client: AsyncClient):
-    admin = await client.post("/auth/admin/setup", json={"username": "admin", "password": "pw"})
+    admin = await client.post("/auth/admin/setup", json={"username": "admin", "password": PW})
     ah = {"Authorization": f"Bearer {admin.json()['access_token']}"}
     c1 = await client.post("/cubes", json={"name": "Cube A", "max_players": 8}, headers=ah)
     c2 = await client.post("/cubes", json={"name": "Cube B"}, headers=ah)
@@ -45,14 +47,14 @@ class TestTournamentCubes:
 
 class TestCubeMaxPlayers:
     async def test_create_with_max_players(self, client: AsyncClient):
-        admin = await client.post("/auth/admin/setup", json={"username": "admin", "password": "pw"})
+        admin = await client.post("/auth/admin/setup", json={"username": "admin", "password": PW})
         ah = {"Authorization": f"Bearer {admin.json()['access_token']}"}
         resp = await client.post("/cubes", json={"name": "Small Cube", "max_players": 4}, headers=ah)
         assert resp.status_code == 201
         assert resp.json()["max_players"] == 4
 
     async def test_update_max_players(self, client: AsyncClient):
-        admin = await client.post("/auth/admin/setup", json={"username": "admin", "password": "pw"})
+        admin = await client.post("/auth/admin/setup", json={"username": "admin", "password": PW})
         ah = {"Authorization": f"Bearer {admin.json()['access_token']}"}
         c = await client.post("/cubes", json={"name": "Flex Cube"}, headers=ah)
         resp = await client.patch(f"/cubes/{c.json()['id']}", json={"max_players": 6}, headers=ah)

@@ -1,12 +1,14 @@
 import pytest
 from httpx import AsyncClient
 
+from tests.conftest import PW
+
 pytestmark = pytest.mark.asyncio
 
 
 async def test_create_test_tournament(client: AsyncClient):
     admin = await client.post(
-        "/auth/admin/setup", json={"username": "admin", "password": "pw"}
+        "/auth/admin/setup", json={"username": "admin", "password": PW}
     )
     ah = {"Authorization": f"Bearer {admin.json()['access_token']}"}
 
@@ -28,7 +30,7 @@ async def test_create_test_tournament(client: AsyncClient):
 
 async def test_seed_reproducibility(client: AsyncClient):
     admin = await client.post(
-        "/auth/admin/setup", json={"username": "admin", "password": "pw"}
+        "/auth/admin/setup", json={"username": "admin", "password": PW}
     )
     ah = {"Authorization": f"Bearer {admin.json()['access_token']}"}
 

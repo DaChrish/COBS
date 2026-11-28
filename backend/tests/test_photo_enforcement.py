@@ -1,13 +1,15 @@
 import pytest
 from httpx import AsyncClient
 
+from tests.conftest import PW
+
 pytestmark = pytest.mark.asyncio
 
 
 async def _setup_draft(client: AsyncClient):
     """Create test tournament with draft. Returns (headers, tournament_id, draft_id)."""
     admin = await client.post(
-        "/auth/admin/setup", json={"username": "admin", "password": "pw"}
+        "/auth/admin/setup", json={"username": "admin", "password": PW}
     )
     ah = {"Authorization": f"Bearer {admin.json()['access_token']}"}
     resp = await client.post(
@@ -139,7 +141,7 @@ class TestDraftPhotoEnforcement:
 
     async def test_first_draft_not_blocked(self, client: AsyncClient):
         admin = await client.post(
-            "/auth/admin/setup", json={"username": "admin", "password": "pw"}
+            "/auth/admin/setup", json={"username": "admin", "password": PW}
         )
         ah = {"Authorization": f"Bearer {admin.json()['access_token']}"}
         resp = await client.post(

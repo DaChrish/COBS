@@ -1,13 +1,15 @@
 import pytest
 from httpx import AsyncClient
 
+from tests.conftest import PW
+
 pytestmark = pytest.mark.asyncio
 
 
 async def _setup_pod(client: AsyncClient):
     """Create tournament with draft, return admin headers + pod_id."""
     admin = await client.post(
-        "/auth/admin/setup", json={"username": "admin", "password": "pw"}
+        "/auth/admin/setup", json={"username": "admin", "password": PW}
     )
     ah = {"Authorization": f"Bearer {admin.json()['access_token']}"}
 
@@ -26,7 +28,7 @@ async def _setup_pod(client: AsyncClient):
     for i in range(4):
         await client.post(
             "/tournaments/join",
-            json={"join_code": code, "username": f"timerp{i}", "password": "pw"},
+            json={"join_code": code, "username": f"timerp{i}", "password": PW},
         )
 
     draft = await client.post(f"/tournaments/{tid}/drafts", headers=ah)
