@@ -8,12 +8,15 @@ from cobs.auth.dependencies import require_admin
 from cobs.database import get_db
 from cobs.logic.points import count_reported, reaggregate_players
 from cobs.logic.ws_manager import manager
+from cobs.models.cube import TournamentCube
 from cobs.models.draft import Draft, DraftStatus, Pod, PodPlayer
 from cobs.models.match import Match
 from cobs.models.photo import DraftPhoto
 from cobs.models.tournament import Tournament, TournamentStatus
 from cobs.models.user import User
-from cobs.schemas.rescue import ConfirmRequest
+from cobs.routes.drafts import _draft_load_options, _draft_to_response
+from cobs.schemas.draft import DraftResponse
+from cobs.schemas.rescue import ConfirmRequest, PodCubeChange
 
 router = APIRouter(
     prefix="/tournaments/{tournament_id}/drafts/{draft_id}",
@@ -199,3 +202,55 @@ async def reset_draft(
     await manager.broadcast(str(tournament_id), "draft_reset", {"draft_id": draft_id_str})
 
     return {"draft_id": draft_id_str, "round_number": round_number}
+
+
+@router.patch("/pods/{pod_id}", response_model=DraftResponse)
+async def swap_pod_cube(
+    tournament_id: uuid.UUID,
+    draft_id: uuid.UUID,
+    pod_id: uuid.UUID,
+    body: PodCubeChange,
+    admin: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """Give a pod another cube of the tournament; swap with the pod that had it."""
+    tournament, draft, pod = await _load_pod(tournament_id, draft_id, pod_id, db)
+
+    new_tc = (
+        await db.execute(
+            select(TournamentCube).where(
+                TournamentCube.tournament_id == tournament_id,
+                TournamentCube.cube_id == body.cube_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if new_tc is None:
+        raise HTTPException(status_code=400, detail="Cube gehört nicht zu diesem Turnier")
+
+    if new_tc.id != pod.tournament_cube_id:
+        other = (
+            await db.execute(
+                select(Pod).where(
+                    Pod.draft_id == draft_id,
+                    Pod.id != pod_id,
+                    Pod.tournament_cube_id == new_tc.id,
+                )
+            )
+        ).scalars().all()
+        for other_pod in other:
+            other_pod.tournament_cube_id = pod.tournament_cube_id
+        pod.tournament_cube_id = new_tc.id
+        await db.commit()
+
+        await manager.broadcast(
+            str(tournament_id),
+            "pod_changed",
+            {"draft_id": str(draft_id), "pod_id": str(pod_id)},
+        )
+
+    # Fresh load: the commit expired the pods and their cube relationships
+    db.expire_all()
+    result = await db.execute(
+        select(Draft).where(Draft.id == draft_id).options(*_draft_load_options())
+    )
+    return _draft_to_response(result.scalar_one())

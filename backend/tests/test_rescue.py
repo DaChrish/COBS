@@ -559,6 +559,10 @@ class TestResetDraft:
             await client.get(f"/tournaments/{tid}/drafts/{did}/photos/status", headers=ah)
         ).json()
 
+        r = await _reset_draft(client, tid, did, ah, force=False)
+        assert r.status_code == 409
+        assert r.json()["detail"].endswith(" Fotos und kann nicht zurückgesetzt werden")
+
         r = await _reset_draft(client, tid, did, ah, force=True)
         assert r.status_code == 409
         detail = r.json()["detail"]
@@ -624,3 +628,147 @@ class TestResetDraft:
         r = await _reset_draft(client, tid, did, ah, force=False)
         assert r.status_code == 200
         assert (tid, "draft_reset", {"draft_id": did}) in events
+
+
+async def _swap(client: AsyncClient, tid: str, did: str, ah: dict, pod_id: str, cube_id: str):
+    return await client.patch(
+        f"/tournaments/{tid}/drafts/{did}/pods/{pod_id}",
+        json={"cube_id": cube_id},
+        headers=ah,
+    )
+
+
+async def _setup_swap(client: AsyncClient):
+    """Two pods with cubes A and B, cubes C and D free.
+
+    Returns (tid, did, ah, pod1, pod2, free cube ids).
+    """
+    tid, did, ah, pods = await _setup(client, 16, num_cubes=4)
+    assert len(pods) == 2
+    pod1, pod2 = pods
+    t = await client.get(f"/tournaments/{tid}", headers=ah)
+    all_cubes = [c["cube_id"] for c in t.json()["cubes"]]
+    assert len(all_cubes) == 4
+    free = [c for c in all_cubes if c not in (pod1["cube_id"], pod2["cube_id"])]
+    assert len(free) == 2
+    return tid, did, ah, pod1, pod2, free
+
+
+class TestSwapCube:
+    async def test_swap_to_unused_cube(self, client):
+        tid, did, ah, pod1, pod2, free = await _setup_swap(client)
+
+        r = await _swap(client, tid, did, ah, pod1["id"], free[0])
+        assert r.status_code == 200
+        pods = {p["id"]: p for p in r.json()["pods"]}
+        assert pods[pod1["id"]]["cube_id"] == free[0]
+        assert pods[pod2["id"]]["cube_id"] == pod2["cube_id"]
+        assert r.json()["id"] == did
+
+        draft = await client.get(f"/tournaments/{tid}/drafts/{did}", headers=ah)
+        pods = {p["id"]: p for p in draft.json()["pods"]}
+        assert pods[pod1["id"]]["cube_id"] == free[0]
+        assert [p["tournament_player_id"] for p in pods[pod1["id"]]["players"]] == [
+            p["tournament_player_id"] for p in pod1["players"]
+        ]
+
+    async def test_swap_with_other_pod_exchanges(self, client):
+        tid, did, ah, pod1, pod2, free = await _setup_swap(client)
+
+        r = await _swap(client, tid, did, ah, pod1["id"], pod2["cube_id"])
+        assert r.status_code == 200
+        pods = {p["id"]: p for p in r.json()["pods"]}
+        assert (pods[pod1["id"]]["cube_id"], pods[pod2["id"]]["cube_id"]) == (
+            pod2["cube_id"],
+            pod1["cube_id"],
+        )
+
+    async def test_cube_of_other_tournament_rejected(self, client):
+        tid, did, ah, pod1, pod2, free = await _setup_swap(client)
+        cube = await client.post("/cubes", json={"name": "Fremder Cube"}, headers=ah)
+        assert cube.status_code == 201, cube.text
+
+        r = await _swap(client, tid, did, ah, pod1["id"], cube.json()["id"])
+        assert r.status_code == 400
+        assert r.json()["detail"] == "Cube gehört nicht zu diesem Turnier"
+        draft = await client.get(f"/tournaments/{tid}/drafts/{did}", headers=ah)
+        pods = {p["id"]: p for p in draft.json()["pods"]}
+        assert pods[pod1["id"]]["cube_id"] == pod1["cube_id"]
+
+    async def test_swap_keeps_results(self, client):
+        tid, did, ah, pod1, pod2, free = await _setup_swap(client)
+        await _pair(client, tid, did, ah, pod1["id"])
+        await _simulate(client, tid, ah)
+        matches_before = await _matches(client, tid, did)
+        points_before = {
+            pid: p["match_points"] for pid, p in (await _players(client, tid, ah)).items()
+        }
+        assert any(points_before.values())
+
+        r = await _swap(client, tid, did, ah, pod1["id"], free[0])
+        assert r.status_code == 200
+        assert await _matches(client, tid, did) == matches_before
+        assert {
+            pid: p["match_points"] for pid, p in (await _players(client, tid, ah)).items()
+        } == points_before
+        assert await _standings(client, tid) == points_before
+
+    async def test_same_cube_is_noop(self, client, monkeypatch):
+        tid, did, ah, pod1, pod2, free = await _setup_swap(client)
+        events = _collect_broadcasts(monkeypatch)
+
+        r = await _swap(client, tid, did, ah, pod1["id"], pod1["cube_id"])
+        assert r.status_code == 200
+        pods = {p["id"]: p for p in r.json()["pods"]}
+        assert pods[pod1["id"]]["cube_id"] == pod1["cube_id"]
+        assert pods[pod2["id"]]["cube_id"] == pod2["cube_id"]
+        assert events == []
+
+    async def test_next_draft_counts_new_cube_as_used(self, client):
+        tid, did, ah, pod1, pod2, free = await _setup_swap(client)
+        cube_a, cube_b = pod1["cube_id"], pod2["cube_id"]
+        cube_c, cube_d = free
+
+        r = await _swap(client, tid, did, ah, pod1["id"], cube_c)
+        assert r.status_code == 200
+        did2 = await _finish_draft_and_start_next(client, tid, did, ah, [pod1, pod2])
+
+        draft2 = (await client.get(f"/tournaments/{tid}/drafts/{did2}", headers=ah)).json()
+        assert {p["cube_id"] for p in draft2["pods"]} == {cube_a, cube_d}
+        assert cube_b not in {p["cube_id"] for p in draft2["pods"]}
+
+    async def test_foreign_tournament_is_404(self, client):
+        tid, did, ah, pod1, pod2, free = await _setup_swap(client)
+        other = await client.post(
+            "/test/tournament",
+            json={"num_players": 8, "num_cubes": 1, "seed": 8},
+            headers=ah,
+        )
+        assert other.status_code == 201
+        other_tid = other.json()["tournament_id"]
+
+        r = await _swap(client, other_tid, did, ah, pod1["id"], free[0])
+        assert r.status_code == 404
+        assert r.json()["detail"] == "Pod not found"
+        draft = await client.get(f"/tournaments/{tid}/drafts/{did}", headers=ah)
+        pods = {p["id"]: p for p in draft.json()["pods"]}
+        assert pods[pod1["id"]]["cube_id"] == pod1["cube_id"]
+
+    async def test_requires_admin(self, client):
+        tid, did, ah, pod1, pod2, free = await _setup_swap(client)
+        login = await client.post(
+            "/auth/login", json={"username": "Spieler 1", "password": "test"}
+        )
+        assert login.status_code == 200
+        ph = {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+        r = await _swap(client, tid, did, ph, pod1["id"], free[0])
+        assert r.status_code == 403
+
+    async def test_broadcasts_pod_changed(self, client, monkeypatch):
+        tid, did, ah, pod1, pod2, free = await _setup_swap(client)
+        events = _collect_broadcasts(monkeypatch)
+
+        r = await _swap(client, tid, did, ah, pod1["id"], pod2["cube_id"])
+        assert r.status_code == 200
+        assert events == [(tid, "pod_changed", {"draft_id": did, "pod_id": pod1["id"]})]
