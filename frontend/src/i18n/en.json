@@ -137,6 +137,7 @@
     "neutral": "Neutral",
     "desired": "Desired",
     "saveVotes": "Save Votes",
+    "saveFailed": "Votes could not be saved",
     "showNotes": "Show description",
     "hideNotes": "Hide description"
   },

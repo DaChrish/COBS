@@ -1,9 +1,9 @@
 import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { Alert, Badge, Collapse, Container, Title, Text, Button, Card, Group, Stack, Center, Loader, ActionIcon, Image, SegmentedControl, Paper, UnstyledButton } from "@mantine/core";
-import { IconThumbUp, IconThumbDown, IconMinus, IconArrowLeft, IconArrowRight, IconChevronDown, IconChevronUp } from "@tabler/icons-react";
+import { IconThumbUp, IconThumbDown, IconMinus, IconArrowLeft, IconArrowRight, IconChevronDown, IconChevronUp, IconAlertCircle } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
-import { apiFetch } from "../../api/client";
+import { ApiError, apiFetch } from "../../api/client";
 import { useApi } from "../../hooks/useApi";
 import { MarkdownNotes } from "../../components/MarkdownNotes";
 import type { Vote, TournamentDetail } from "../../api/types";
@@ -20,6 +20,8 @@ export function VotePage() {
   const [viewMode, setViewMode] = useState<"card" | "list">("card");
   const [cardIndex, setCardIndex] = useState(0);
   const [saving, setSaving] = useState(false);
+  /** Why the last save failed; stays until a save succeeds. */
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
@@ -56,7 +58,11 @@ export function VotePage() {
           votes: Object.entries(votes).map(([tournament_cube_id, vote]) => ({ tournament_cube_id, vote })),
         }),
       });
+      setSaveError(null);
       navigate(`/tournament/${id}`);
+    } catch (err) {
+      // The votes stay selected, so the player can simply save again.
+      setSaveError(describeSaveError(err, t("vote.saveFailed"), t("draft.noConnection")));
     } finally {
       setSaving(false);
     }
@@ -184,10 +190,22 @@ export function VotePage() {
         </Stack>
       )}
 
+      {!readonly && saveError && (
+        <Alert color="red" icon={<IconAlertCircle size={16} />} mt="lg">{saveError}</Alert>
+      )}
       {!readonly && <Button fullWidth mt="lg" loading={saving} onClick={save}>{t("vote.saveVotes")}</Button>}
       {readonly && <Button fullWidth mt="lg" variant="light" onClick={() => navigate(`/tournament/${id}`)}>{t("common.back")}</Button>}
     </Container>
   );
+}
+
+/** The server's text when it sent one, otherwise a fallback naming the failed save. */
+function describeSaveError(err: unknown, failed: string, noConnection: string): string {
+  if (err instanceof ApiError) {
+    return err.message && err.message !== `HTTP ${err.status}` ? err.message : `${failed} (HTTP ${err.status})`;
+  }
+  if (err instanceof TypeError) return `${failed}: ${noConnection}`;
+  return err instanceof Error && err.message ? `${failed}: ${err.message}` : failed;
 }
 
 function VoteButton({ icon, color, label, active, onClick }: {
