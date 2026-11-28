@@ -19,6 +19,21 @@ from cobs.schemas.auth import (
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
+async def find_user_by_login_name(db: AsyncSession, username: str) -> User | None:
+    """Look up a user by the name typed at login.
+
+    Tries the trimmed name first, then the name exactly as typed, so accounts
+    created before usernames were trimmed (e.g. "Max ") can still log in.
+    """
+    trimmed = username.strip()
+    result = await db.execute(select(User).where(User.username == trimmed))
+    user = result.scalar_one_or_none()
+    if user is None and trimmed != username:
+        result = await db.execute(select(User).where(User.username == username))
+        user = result.scalar_one_or_none()
+    return user
+
+
 @router.post("/register", response_model=TokenResponse, status_code=201)
 async def register(body: RegisterRequest, db: AsyncSession = Depends(get_db)):
     existing = await db.execute(select(User).where(User.username == body.username))
@@ -39,8 +54,7 @@ async def register(body: RegisterRequest, db: AsyncSession = Depends(get_db)):
 
 @router.post("/login", response_model=TokenResponse)
 async def login(body: LoginRequest, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(User).where(User.username == body.username))
-    user = result.scalar_one_or_none()
+    user = await find_user_by_login_name(db, body.username)
 
     if not user or not verify_password(body.password, user.password_hash):
         raise HTTPException(status_code=401, detail="Invalid credentials")

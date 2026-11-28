@@ -16,6 +16,7 @@ from cobs.models.cube import Cube, TournamentCube
 from cobs.models.tournament import Tournament, TournamentPlayer, TournamentStatus
 from cobs.models.user import User
 from cobs.models.vote import CubeVote, VoteType
+from cobs.routes.auth import find_user_by_login_name
 from cobs.schemas.auth import TokenResponse
 from cobs.schemas.tournament import (
     JoinTournamentRequest,
@@ -255,15 +256,20 @@ async def join_tournament(
         raise HTTPException(status_code=400, detail="Tournament is finished")
 
     # Find or create user
-    result = await db.execute(select(User).where(User.username == body.username))
-    user = result.scalar_one_or_none()
+    user = await find_user_by_login_name(db, body.username)
 
     if user:
         if not verify_password(body.password, user.password_hash):
             raise HTTPException(status_code=401, detail="Invalid password")
     else:
+        # New accounts follow the same rules as /auth/register.
+        username = body.username.strip()
+        if not 1 <= len(username) <= 50:
+            raise HTTPException(status_code=422, detail="username: 1 bis 50 Zeichen")
+        if len(body.password) < 8:
+            raise HTTPException(status_code=422, detail="password: mindestens 8 Zeichen")
         user = User(
-            username=body.username,
+            username=username,
             password_hash=hash_password(body.password),
         )
         db.add(user)

@@ -1,0 +1,9 @@
+from typing import Annotated
+
+from pydantic import StringConstraints
+
+# Usernames are trimmed before validation, so "  Max " is stored as "Max".
+Username = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)]
+
+# Applies only to newly chosen passwords; existing accounts may have shorter ones.
+NewPassword = Annotated[str, StringConstraints(min_length=8, max_length=200)]

@@ -8,7 +8,7 @@ pytestmark = pytest.mark.asyncio
 
 async def test_register(client: AsyncClient):
     resp = await client.post(
-        "/auth/register", json={"username": "alice", "password": "test123"}
+        "/auth/register", json={"username": "alice", "password": PW}
     )
     assert resp.status_code == 201
     data = resp.json()

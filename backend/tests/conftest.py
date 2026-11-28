@@ -34,6 +34,12 @@ async def setup_db():
         await conn.run_sync(Base.metadata.drop_all)
 
 
+@pytest.fixture
+async def db_session() -> AsyncGenerator[AsyncSession]:
+    async with TestSession() as session:
+        yield session
+
+
 async def override_get_db() -> AsyncGenerator[AsyncSession]:
     async with TestSession() as session:
         yield session

@@ -1,14 +1,38 @@
 import logging
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 
 from cobs.config import settings
 from cobs.routes import auth, batch_analysis, cubes, drafts, export, health, matches, photos, simulate, simulate_draft, standings, test_data, timer, tournaments, votes, websocket
 
 
+_LOCATION_PREFIXES = {"body", "query", "path", "header", "cookie"}
+
+
+def format_validation_errors(errors: list[dict]) -> str:
+    """Turn Pydantic's error list into one readable line, e.g. "password: ..."."""
+    parts = []
+    for err in errors:
+        msg = str(err.get("msg", "Invalid value")).removeprefix("Value error, ")
+        loc = [str(x) for x in err.get("loc", ())]
+        if loc and loc[0] in _LOCATION_PREFIXES:
+            loc = loc[1:]
+        parts.append(f"{'.'.join(loc)}: {msg}" if loc else msg)
+    return "; ".join(parts)
+
+
+async def _validation_error_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
+    return JSONResponse(
+        status_code=422, content={"detail": format_validation_errors(exc.errors())}
+    )
+
+
 def create_app() -> FastAPI:
     logging.basicConfig(level=getattr(logging, settings.log_level.upper(), logging.INFO))
     app = FastAPI(title="COBS", version="2.0.0")
+    app.add_exception_handler(RequestValidationError, _validation_error_handler)
     app.include_router(health.router, tags=["health"])
     app.include_router(auth.router)
     app.include_router(cubes.router)

@@ -2,6 +2,8 @@ import uuid
 
 from pydantic import BaseModel
 
+from cobs.schemas.common import NewPassword, Username
+
 
 class LoginRequest(BaseModel):
     username: str
@@ -9,8 +11,8 @@ class LoginRequest(BaseModel):
 
 
 class RegisterRequest(BaseModel):
-    username: str
-    password: str
+    username: Username
+    password: NewPassword
 
 
 class TokenResponse(BaseModel):
