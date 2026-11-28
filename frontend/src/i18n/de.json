@@ -52,7 +52,7 @@
     "joinFailed": "Beitreten fehlgeschlagen",
     "username": "Username",
     "password": "Password",
-    "passwordDescription": "Neuer Account wird erstellt falls nötig",
+    "passwordDescription": "Neuer Account wird erstellt falls nötig, dafür braucht das Passwort mindestens 8 Zeichen; bestehende Accounts verwenden ihr bisheriges Passwort.",
     "alreadyHaveAccount": "Schon einen Account?",
     "loginLink": "Login"
   },

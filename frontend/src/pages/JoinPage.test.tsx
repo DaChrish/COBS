@@ -67,6 +67,16 @@ describe("JoinPage", () => {
     expect(setToken).not.toHaveBeenCalled();
   });
 
+  it("says below the password that only new accounts need 8 characters", () => {
+    renderWithProviders(<JoinPage />);
+    const hint = screen.getByText(de.join.passwordDescription);
+    expect(hint).toHaveTextContent("mindestens 8 Zeichen");
+    expect(hint).toHaveTextContent("bisheriges Passwort");
+    // It is the password field's description.
+    const field = screen.getByLabelText(de.join.password, { exact: false });
+    expect(field.getAttribute("aria-describedby")).toContain(hint.id);
+  });
+
   it("limits the username but not the password length", () => {
     // Existing accounts may have shorter passwords and must still be able to join.
     renderWithProviders(<JoinPage />);

@@ -52,7 +52,7 @@
     "joinFailed": "Join failed",
     "username": "Username",
     "password": "Password",
-    "passwordDescription": "A new account will be created if needed",
+    "passwordDescription": "A new account will be created if needed, which requires a password of at least 8 characters; existing accounts use their current password.",
     "alreadyHaveAccount": "Already have an account?",
     "loginLink": "Login"
   },
