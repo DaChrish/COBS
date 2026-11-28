@@ -345,7 +345,29 @@ describe("DraftPage match report", () => {
     expect(await within(dialog).findByText("Match ist bereits gemeldet")).toBeInTheDocument();
     expect(within(dialog).getByText("2 - 1")).toBeInTheDocument();
     expect(screen.getByRole("dialog")).toBeInTheDocument();
-    expect(refetch["/tournaments/t1/drafts/d1/matches"]).not.toHaveBeenCalled();
+    // The reload finds the match still open, so the dialog stays.
+    await waitFor(() => expect(refetch["/tournaments/t1/drafts/d1/matches"]).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("a rejected report reloads the matches and closes the dialog if the match is already reported", async () => {
+    matches = [openMatch(1)];
+    mockFetch.mockImplementation(async (path: string) => {
+      if (path === REPORT_PATH) throw new ApiError(400, "Match already finalized");
+      return NO_PHOTOS as never;
+    });
+    // Meanwhile the match was settled (e.g. by the opponent or an admin).
+    refetch["/tournaments/t1/drafts/d1/matches"] = vi.fn(async () => {
+      matches = [{ ...openMatch(1), reported: true, player1_wins: 2, player2_wins: 0 }];
+      return null;
+    });
+    const { user, confirm, rerender } = await enterTwoOne();
+
+    await user.click(confirm);
+    await waitFor(() => expect(refetch["/tournaments/t1/drafts/d1/matches"]).toHaveBeenCalledTimes(1));
+    rerender(pageTree());
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
   it("closes as soon as the server confirms, without waiting for the reload", async () => {
     matches = [openMatch(1)];

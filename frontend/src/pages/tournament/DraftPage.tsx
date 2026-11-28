@@ -7,7 +7,7 @@ import { useApi } from "../../hooks/useApi";
 import { useAuth } from "../../hooks/useAuth";
 import { describePhotoError, usePhotoUpload, type PhotoType } from "../../hooks/usePhotoUpload";
 import { useWebSocket } from "../../hooks/useWebSocket";
-import { apiFetch } from "../../api/client";
+import { ApiError, apiFetch } from "../../api/client";
 import { notifyError } from "../../utils/notify";
 import { Timer } from "../../components/Timer";
 import { MatchCard } from "../../components/MatchCard";
@@ -204,6 +204,10 @@ export function DraftPage() {
         reloadMatches();
         throw new ReportError(t("matchReport.timeout"));
       }
+      // A rejection may mean the match was settled meanwhile (e.g. "Match
+      // already finalized" on a second try); the reload shows that and then
+      // closes the dialog. Otherwise it stays open with the server's message.
+      if (err instanceof ApiError) reloadMatches();
       throw err;
     } finally {
       clearTimeout(timeout);
