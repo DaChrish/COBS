@@ -1,0 +1,161 @@
+import { MantineProvider } from "@mantine/core";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { I18nextProvider } from "react-i18next";
+import { Route, Routes, MemoryRouter } from "react-router-dom";
+import { ApiError, apiFetch, apiUpload } from "../../api/client";
+import type { Draft, TournamentDetail } from "../../api/types";
+import i18n from "../../i18n";
+import de from "../../i18n/de.json";
+import { notifyError } from "../../utils/notify";
+import { DraftPage } from "./DraftPage";
+
+vi.mock("../../api/client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../api/client")>();
+  return { ...actual, apiFetch: vi.fn(), apiUpload: vi.fn() };
+});
+vi.mock("../../utils/notify", () => ({ notifyError: vi.fn(), notifySuccess: vi.fn() }));
+vi.mock("../../hooks/useAuth", () => ({
+  useAuth: () => ({ user: { id: "u1", username: "max", is_admin: false } }),
+}));
+vi.mock("../../hooks/useWebSocket", () => ({ useWebSocket: () => {} }));
+
+const tournament = {
+  id: "t1", name: "T", status: "DRAFTING", join_code: "X", max_rounds: 3, is_test: true,
+  seed: null, player_count: 1, cube_count: 1,
+  players: [{ id: "tp1", user_id: "u1", username: "max", match_points: 0, game_wins: 0, game_losses: 0, dropped: false }],
+  cubes: [],
+} as unknown as TournamentDetail;
+
+const drafts: Draft[] = [{
+  id: "d1", round_number: 1, status: "ACTIVE",
+  pods: [{
+    id: "p1", pod_number: 1, pod_size: 8, cube_name: "Cube", cube_id: "c1", timer_ends_at: null,
+    players: [{ tournament_player_id: "tp1", username: "max", seat_number: 1, vote: null, match_points: 0 }],
+  }],
+}];
+
+vi.mock("../../hooks/useApi", () => ({
+  useApi: (path: string | null) => {
+    const data = path === "/tournaments/t1" ? tournament
+      : path === "/tournaments/t1/drafts" ? drafts
+      : path ? [] : null;
+    return { data, error: null, loading: false, refetch: vi.fn() };
+  },
+}));
+
+const mockFetch = vi.mocked(apiFetch);
+const mockUpload = vi.mocked(apiUpload);
+
+const NO_PHOTOS = { POOL: [], DECK: [], RETURNED: [] };
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (err: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+// Like renderWithProviders, but the router starts on the draft route.
+function renderPage() {
+  return render(
+    <I18nextProvider i18n={i18n}>
+      <MantineProvider>
+        <MemoryRouter initialEntries={["/tournament/t1/draft/1"]}>
+          <Routes>
+            <Route path="/tournament/:id/draft/:round" element={<DraftPage />} />
+          </Routes>
+        </MemoryRouter>
+      </MantineProvider>
+    </I18nextProvider>
+  );
+}
+
+function fileInputs(container: HTMLElement) {
+  return Array.from(container.querySelectorAll<HTMLInputElement>('input[type="file"]'));
+}
+
+function photo(name: string) {
+  return new File(["x"], name, { type: "image/jpeg" });
+}
+
+beforeEach(() => {
+  mockFetch.mockReset();
+  mockUpload.mockReset();
+  vi.mocked(notifyError).mockReset();
+});
+
+describe("DraftPage photos", () => {
+  it("shows no 'missing' hint until the own photos are loaded", async () => {
+    const load = deferred<unknown>();
+    mockFetch.mockReturnValueOnce(load.promise);
+    renderPage();
+
+    expect(screen.queryByText(de.common.missing)).not.toBeInTheDocument();
+    expect(screen.queryByText(de.draft.uploadReminderTitle)).not.toBeInTheDocument();
+
+    await act(async () => load.resolve(NO_PHOTOS));
+
+    expect(screen.getAllByText(de.common.missing)).toHaveLength(3);
+    expect(screen.getByText(de.draft.uploadReminderTitle)).toBeInTheDocument();
+  });
+
+  it("reports a failed first load of the photos", async () => {
+    mockFetch.mockRejectedValueOnce(new ApiError(500, "boom"));
+    renderPage();
+
+    await waitFor(() => expect(notifyError).toHaveBeenCalledWith("boom"));
+    expect(screen.queryByText(de.common.missing)).not.toBeInTheDocument();
+  });
+
+  it("shows progress only on the uploading type and locks all inputs and deletes", async () => {
+    mockFetch.mockResolvedValue({ POOL: [{ id: "ph1", url: "/uploads/a.jpg" }], DECK: [], RETURNED: [] });
+    const first = deferred<unknown>();
+    mockUpload.mockReturnValueOnce(first.promise);
+    const user = userEvent.setup();
+    const { container } = renderPage();
+    await screen.findAllByText(de.common.missing);
+
+    await user.upload(fileInputs(container)[1], [photo("a.jpg"), photo("b.jpg")]);
+
+    expect(screen.getByText("1 von 2")).toBeInTheDocument();
+    const deckCard = screen.getByText("DECK").closest<HTMLElement>(".mantine-Card-root")!;
+    const poolCard = screen.getByText("POOL").closest<HTMLElement>(".mantine-Card-root")!;
+    expect(within(deckCard).getByText("1 von 2")).toBeInTheDocument();
+    expect(within(poolCard).queryByText(/von/)).not.toBeInTheDocument();
+    for (const button of container.querySelectorAll("button.mantine-FileInput-input")) {
+      expect(button).toBeDisabled();
+    }
+    expect(within(poolCard).getByRole("button", { name: de.common.delete })).toBeDisabled();
+
+    mockUpload.mockResolvedValueOnce({});
+    await act(async () => first.resolve({}));
+    await waitFor(() => expect(screen.queryByText(/von 2/)).not.toBeInTheDocument());
+    for (const button of container.querySelectorAll("button.mantine-FileInput-input")) {
+      expect(button).toBeEnabled();
+    }
+    expect(within(poolCard).getByRole("button", { name: de.common.delete })).toBeEnabled();
+  });
+
+  it("lets the same file be chosen again right after a failed upload", async () => {
+    mockFetch.mockResolvedValue(NO_PHOTOS);
+    mockUpload.mockRejectedValueOnce(new ApiError(400, "Invalid image file"));
+    const user = userEvent.setup();
+    const { container } = renderPage();
+    await screen.findAllByText(de.common.missing);
+    const same = photo("deck.jpg");
+
+    await user.upload(fileInputs(container)[1], same);
+    await waitFor(() => expect(notifyError).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(fileInputs(container)[1]).toBeEnabled());
+    expect(fileInputs(container)[1].value).toBe("");
+
+    mockUpload.mockResolvedValueOnce({});
+    await user.upload(fileInputs(container)[1], same);
+    await waitFor(() => expect(mockUpload).toHaveBeenCalledTimes(2));
+  });
+});

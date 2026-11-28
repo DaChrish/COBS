@@ -5,15 +5,17 @@ import { IconUpload, IconChevronLeft, IconChevronRight, IconTrophy, IconTrash, I
 import { useTranslation } from "react-i18next";
 import { useApi } from "../../hooks/useApi";
 import { useAuth } from "../../hooks/useAuth";
+import { describePhotoError, usePhotoUpload, type PhotoType } from "../../hooks/usePhotoUpload";
 import { useWebSocket } from "../../hooks/useWebSocket";
 import { apiFetch } from "../../api/client";
+import { notifyError } from "../../utils/notify";
 import { Timer } from "../../components/Timer";
 import { MatchCard } from "../../components/MatchCard";
 import { MatchReportModal } from "../../components/MatchReportModal";
 import { PhotoViewer } from "../../components/PhotoViewer";
 import type { Draft, Match, PhotoItem, TournamentDetail } from "../../api/types";
 
-type PhotoMap = Record<"POOL" | "DECK" | "RETURNED", PhotoItem[]>;
+type PhotoMap = Record<PhotoType, PhotoItem[]>;
 const EMPTY_PHOTOS: PhotoMap = { POOL: [], DECK: [], RETURNED: [] };
 
 export function DraftPage() {
@@ -36,17 +38,46 @@ export function DraftPage() {
   });
 
   const [reportMatch, setReportMatch] = useState<Match | null>(null);
-  const [uploading, setUploading] = useState(false);
   const [myPhotos, setMyPhotos] = useState<PhotoMap>(EMPTY_PHOTOS);
+  const [photosLoaded, setPhotosLoaded] = useState(false);
   const [fullscreenPhoto, setFullscreenPhoto] = useState<string | null>(null);
+
+  // Another round: its photos are not known yet.
+  useEffect(() => {
+    setMyPhotos(EMPTY_PHOTOS);
+    setPhotosLoaded(false);
+  }, [id, draft?.id]);
 
   // Load existing photos
   useEffect(() => {
     if (!draft) return;
+    let current = true;
     apiFetch<PhotoMap>(`/tournaments/${id}/drafts/${draft.id}/photos/mine`)
-      .then((photos) => setMyPhotos({ POOL: photos.POOL ?? [], DECK: photos.DECK ?? [], RETURNED: photos.RETURNED ?? [] }))
-      .catch(() => {});
+      .then((photos) => {
+        if (!current) return;
+        setMyPhotos({ POOL: photos.POOL ?? [], DECK: photos.DECK ?? [], RETURNED: photos.RETURNED ?? [] });
+        setPhotosLoaded(true);
+      })
+      .catch((err) => {
+        if (current) notifyError(describePhotoError(err, "draft.photosLoadFailed"));
+      });
+    return () => {
+      current = false;
+    };
   }, [id, draft]);
+
+  const refreshPhotos = async () => {
+    if (!draft) return;
+    const photos = await apiFetch<PhotoMap>(`/tournaments/${id}/drafts/${draft.id}/photos/mine`);
+    setMyPhotos({ POOL: photos.POOL ?? [], DECK: photos.DECK ?? [], RETURNED: photos.RETURNED ?? [] });
+    setPhotosLoaded(true);
+  };
+
+  const { upload, uploadFiles, deletePhoto } = usePhotoUpload({
+    tournamentId: id ?? "",
+    draftId: draft?.id,
+    onChanged: refreshPhotos,
+  });
 
   if (!tournament || !draft) return <Center h="50vh"><Loader /></Center>;
 
@@ -90,45 +121,6 @@ export function DraftPage() {
     refetchMatches();
   };
 
-  const refreshPhotos = async () => {
-    if (!draft) return;
-    const photos = await apiFetch<PhotoMap>(`/tournaments/${id}/drafts/${draft.id}/photos/mine`);
-    setMyPhotos({ POOL: photos.POOL ?? [], DECK: photos.DECK ?? [], RETURNED: photos.RETURNED ?? [] });
-  };
-
-  const handlePhotoUpload = async (files: File[] | null, type: string) => {
-    if (!files || files.length === 0 || !draft) return;
-    setUploading(true);
-    try {
-      const token = localStorage.getItem("token");
-      for (const file of files) {
-        const formData = new FormData();
-        formData.append("file", file);
-        const res = await fetch(`/api/tournaments/${id}/drafts/${draft.id}/photos/${type}`, {
-          method: "POST",
-          headers: { Authorization: `Bearer ${token}` },
-          body: formData,
-        });
-        if (!res.ok) throw new Error(t("draft.uploadFailed"));
-      }
-      await refreshPhotos();
-    } catch {
-      // silently fail for now
-    } finally {
-      setUploading(false);
-    }
-  };
-
-  const handlePhotoDelete = async (photoId: string) => {
-    if (!draft) return;
-    try {
-      await apiFetch(`/tournaments/${id}/drafts/${draft.id}/photos/item/${photoId}`, { method: "DELETE" });
-      await refreshPhotos();
-    } catch {
-      // silently fail for now
-    }
-  };
-
   return (
     <Container size="sm">
       <Group justify="space-between" mb="md" align="center">
@@ -151,7 +143,11 @@ export function DraftPage() {
         </Button>
       </Group>
 
-      {isDraftActive && myMatches.length === 0 && (myPhotos.POOL.length === 0 || myPhotos.DECK.length === 0) && (
+      {isDraftActive && myMatches.length === 0 && !photosLoaded && (
+        <Center mb="md"><Loader size="sm" /></Center>
+      )}
+
+      {isDraftActive && myMatches.length === 0 && photosLoaded && (myPhotos.POOL.length === 0 || myPhotos.DECK.length === 0) && (
         <Alert
           color="yellow"
           icon={<IconCamera size={20} />}
@@ -227,7 +223,7 @@ export function DraftPage() {
                   {rounds.length > 1 && <Text size="xs" c="dimmed" fw={600}>Swiss {round}</Text>}
                   {roundMatches.map((m) => (
                     <MatchCard key={m.id} match={m} myPlayerId={myPlayer?.id} onReport={setReportMatch} tableNumber={tableNumbers[m.id]}
-                      needsCheckoutPhoto={m.swiss_round >= 3 && myPhotos.RETURNED.length === 0} />
+                      needsCheckoutPhoto={photosLoaded && m.swiss_round >= 3 && myPhotos.RETURNED.length === 0} />
                   ))}
                 </Stack>
               );
@@ -248,6 +244,7 @@ export function DraftPage() {
         {(["POOL", "DECK", "RETURNED"] as const).map((type) => {
           const items = myPhotos[type];
           const count = items.length;
+          const uploadingHere = upload?.type === type;
           return (
             <Card key={type} withBorder padding="sm" radius="md">
               <Stack gap="xs">
@@ -256,23 +253,35 @@ export function DraftPage() {
                   {type === "RETURNED" && (
                     <Text size="xs" c="dimmed">{t("draft.afterLastRound")}</Text>
                   )}
-                  {count > 0 ? (
+                  {!photosLoaded ? (
+                    <Loader size="xs" />
+                  ) : count > 0 ? (
                     <Badge color="green" size="xs" variant="light">{count}</Badge>
                   ) : (
                     <Badge color="gray" size="xs" variant="light">{t("common.missing")}</Badge>
+                  )}
+                  {uploadingHere && (
+                    <Group gap={6} align="center">
+                      <Loader size="xs" />
+                      <Text size="xs" c="dimmed">
+                        {t("draft.uploadProgress", { done: upload.done + 1, total: upload.total })}
+                      </Text>
+                    </Group>
                   )}
                 </Group>
                 {isDraftActive && (
                   <FileInput
                     size="md"
                     multiple
+                    // A new [] on every render makes Mantine clear the native input,
+                    // so the same file can be chosen again (DraftPage.test.tsx).
                     value={[]}
                     clearable={false}
                     placeholder={count > 0 ? t("draft.addMore") : t("draft.upload")}
                     accept="image/*"
                     leftSection={<IconUpload size={18} />}
-                    onChange={(f) => handlePhotoUpload(f, type)}
-                    disabled={uploading}
+                    onChange={(f) => uploadFiles(f ?? [], type)}
+                    disabled={upload !== null}
                   />
                 )}
               </Stack>
@@ -295,7 +304,9 @@ export function DraftPage() {
                           color="dark"
                           opacity={0.75}
                           style={{ position: "absolute", top: 4, right: 4 }}
-                          onClick={() => handlePhotoDelete(item.id)}
+                          aria-label={t("common.delete")}
+                          disabled={upload !== null}
+                          onClick={() => deletePhoto(item.id)}
                         >
                           <IconTrash size={14} />
                         </ActionIcon>
