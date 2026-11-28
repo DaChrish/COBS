@@ -191,7 +191,9 @@ async def upload_cube_image(
         raise HTTPException(status_code=400, detail="File too large")
 
     try:
-        img = Image.open(io.BytesIO(content))
+        img = Image.open(
+            io.BytesIO(content), formats=settings.allowed_image_formats
+        )
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid image file")
 

@@ -64,7 +64,9 @@ async def upload_photo(
 
     # Process image with Pillow
     try:
-        img = Image.open(io.BytesIO(content))
+        img = Image.open(
+            io.BytesIO(content), formats=settings.allowed_image_formats
+        )
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid image file")
 

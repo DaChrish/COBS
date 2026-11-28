@@ -211,3 +211,37 @@ async def test_serve_upload(client: AsyncClient, tmp_path):
     resp = await client.get(f"/uploads/{filename}")
     assert resp.status_code == 200
     assert resp.headers["content-type"] == "image/jpeg"
+
+
+def _image_bytes(fmt: str) -> bytes:
+    buf = io.BytesIO()
+    Image.new("RGB", (100, 100), color="red").save(buf, format=fmt)
+    return buf.getvalue()
+
+
+@pytest.mark.parametrize("fmt", ["JPEG", "PNG", "WEBP", "MPO"])
+async def test_upload_accepts_allowed_formats(client: AsyncClient, tmp_path, fmt):
+    settings.upload_dir = str(tmp_path)
+    tid, did, ah, tokens = await _setup_draft(client)
+
+    resp = await client.post(
+        f"/tournaments/{tid}/drafts/{did}/photos/POOL",
+        files={"file": ("photo", _image_bytes(fmt), "application/octet-stream")},
+        headers={"Authorization": f"Bearer {tokens[0]}"},
+    )
+    assert resp.status_code == 201
+
+
+@pytest.mark.parametrize("fmt", ["TIFF", "BMP", "GIF"])
+async def test_upload_rejects_other_formats(client: AsyncClient, tmp_path, fmt):
+    """Only the allow-listed decoders may see uploaded bytes."""
+    settings.upload_dir = str(tmp_path)
+    tid, did, ah, tokens = await _setup_draft(client)
+
+    resp = await client.post(
+        f"/tournaments/{tid}/drafts/{did}/photos/POOL",
+        files={"file": ("photo", _image_bytes(fmt), "application/octet-stream")},
+        headers={"Authorization": f"Bearer {tokens[0]}"},
+    )
+    assert resp.status_code == 400
+    assert os.listdir(tmp_path) == []

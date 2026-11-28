@@ -2,9 +2,15 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
-COPY . .
+RUN pip install uv
 
-# Install without dev dependencies
-RUN pip install uv && uv pip install --system .
+# Install the exact versions pinned in uv.lock (no dev extras), so a rebuild
+# never silently pulls in untested dependency upgrades.
+COPY pyproject.toml uv.lock ./
+RUN uv export --frozen --no-emit-project -o /tmp/requirements.txt \
+    && uv pip install --system --require-hashes -r /tmp/requirements.txt
+
+COPY . .
+RUN uv pip install --system --no-deps .
 
 CMD ["sh", "-c", "alembic upgrade head && uvicorn cobs.app:app --host 0.0.0.0 --port 8000"]

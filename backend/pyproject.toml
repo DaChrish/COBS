@@ -11,11 +11,11 @@ dependencies = [
     "pydantic-settings>=2.7",
     "python-jose[cryptography]>=3.3",
     "passlib[bcrypt]>=1.7",
-    "python-multipart>=0.0.18",
+    "python-multipart>=0.0.34",
     "bcrypt<5.0.0",
     "ortools>=9.15.6755",
     "httpx>=0.28",
-    "pillow>=12.1.1",
+    "pillow>=13.0.0",
     "fpdf2>=2.8",
 ]
 
