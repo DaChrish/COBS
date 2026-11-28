@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { Container, Title, Text, Button, Card, Group, Badge, Stack, Center, Loader, Alert, Image } from "@mantine/core";
 import { IconHandFinger, IconCards, IconTrophy } from "@tabler/icons-react";
@@ -5,7 +6,10 @@ import { useTranslation } from "react-i18next";
 import { useApi } from "../../hooks/useApi";
 import { useAuth } from "../../hooks/useAuth";
 import { useWebSocket } from "../../hooks/useWebSocket";
+import { apiFetch } from "../../api/client";
+import { describeFailure } from "../../utils/errors";
 import { Timer } from "../../components/Timer";
+import { DropConfirmModal } from "../../components/rescue/DropConfirmModal";
 import type { TournamentDetail, Draft } from "../../api/types";
 
 const STATUS_COLORS: Record<string, string> = {
@@ -24,14 +28,33 @@ export function HubPage() {
     if (["pairings_ready", "match_reported", "timer_update", "draft_created", "status_changed", "reconnected"].includes(event.event)) {
       refetchDrafts();
     }
-    if (["status_changed", "reconnected"].includes(event.event)) {
+    if (["status_changed", "player_dropped", "reconnected"].includes(event.event)) {
       refetchTournament();
     }
   });
 
+  const [dropOpen, setDropOpen] = useState(false);
+  const [dropping, setDropping] = useState(false);
+  const [dropError, setDropError] = useState<string | null>(null);
+
   if (loading || !tournament) return <Center h="50vh"><Loader /></Center>;
 
   const myPlayer = tournament.players.find((p) => p.user_id === user?.id);
+
+  const dropSelf = async () => {
+    if (!myPlayer) return;
+    setDropping(true);
+    setDropError(null);
+    try {
+      await apiFetch(`/tournaments/${id}/players/${myPlayer.id}/drop`, { method: "PATCH" });
+      setDropOpen(false);
+      refetchTournament();
+    } catch (e) {
+      setDropError(describeFailure(e, t("drop.failed"), t));
+    } finally {
+      setDropping(false);
+    }
+  };
 
   return (
     <Container size="sm">
@@ -169,6 +192,26 @@ export function HubPage() {
             </Stack>
           )}
         </Stack>
+      )}
+
+      {myPlayer?.dropped ? (
+        <Alert color="gray" mt="xl">{t("drop.selfDone")}</Alert>
+      ) : myPlayer && tournament.status !== "FINISHED" && (
+        <>
+          <Button variant="subtle" color="red" fullWidth mt="xl"
+            onClick={() => { setDropError(null); setDropOpen(true); }}>
+            {t("drop.selfButton")}
+          </Button>
+          <DropConfirmModal
+            opened={dropOpen}
+            playerName={myPlayer.username}
+            self
+            loading={dropping}
+            error={dropError}
+            onConfirm={dropSelf}
+            onClose={() => setDropOpen(false)}
+          />
+        </>
       )}
     </Container>
   );

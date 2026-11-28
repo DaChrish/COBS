@@ -58,6 +58,7 @@ import { downloadFile } from "../../utils/download";
 import i18n from "../../i18n";
 import { PhotoViewer } from "../../components/PhotoViewer";
 import { LazyImage } from "../../components/LazyImage";
+import { DropConfirmModal } from "../../components/rescue/DropConfirmModal";
 import type { TournamentDetail, Draft, Match, Pod, PlayerPhotoStatus, StandingsEntry, Cube, CubeVoteSummary } from "../../api/types";
 
 // Button that downloads `path` to `filename` and shows a spinner while the
@@ -509,7 +510,10 @@ function PlayersTab({
   const { t } = useTranslation();
   const { token, setToken } = useAuth();
   const navigate = useNavigate();
-  const [dropping, setDropping] = useState<string | null>(null);
+  // The player the drop dialog asks about; its error is shown in the dialog.
+  const [dropTarget, setDropTarget] = useState<TournamentDetail["players"][number] | null>(null);
+  const [dropping, setDropping] = useState(false);
+  const [dropError, setDropError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { data: voteSummary } = useApi<CubeVoteSummary[]>(`/tournaments/${tournament.id}/votes/summary`);
 
@@ -527,18 +531,30 @@ function PlayersTab({
     return map;
   }, [voteSummary]);
 
-  const dropPlayer = async (playerId: string) => {
-    setDropping(playerId);
-    setError(null);
+  // A drop from another window (or by the player themselves) shows up here at once.
+  useWebSocket(tournament.id, (event) => {
+    if (["player_dropped", "reconnected"].includes(event.event)) onRefetch();
+  });
+
+  const openDrop = (player: TournamentDetail["players"][number]) => {
+    setDropError(null);
+    setDropTarget(player);
+  };
+
+  const dropPlayer = async () => {
+    if (!dropTarget) return;
+    setDropping(true);
+    setDropError(null);
     try {
-      await apiFetch(`/tournaments/${tournament.id}/players/${playerId}/drop`, {
+      await apiFetch(`/tournaments/${tournament.id}/players/${dropTarget.id}/drop`, {
         method: "PATCH",
       });
+      setDropTarget(null);
       await awaitRefresh(onRefetch());
     } catch (e) {
-      setError(describeError(e, t));
+      setDropError(describeFailure(e, t("drop.failed"), t));
     } finally {
-      setDropping(null);
+      setDropping(false);
     }
   };
 
@@ -582,7 +598,16 @@ function PlayersTab({
           <Table.Tbody>
             {tournament.players.map((p) => (
               <Table.Tr key={p.id} opacity={p.dropped ? 0.5 : 1}>
-                <Table.Td fw={500}>{p.username}</Table.Td>
+                <Table.Td>
+                  <Group gap="xs" wrap="nowrap">
+                    <Text fw={500} size="sm">{p.username}</Text>
+                    {!p.dropped && (
+                      <Button size="xs" variant="subtle" color="red" onClick={() => openDrop(p)}>
+                        {t("adminTournament.drop")}
+                      </Button>
+                    )}
+                  </Group>
+                </Table.Td>
                 <Table.Td ta="right">{p.match_points}</Table.Td>
                 <Table.Td ta="right">{p.game_wins}</Table.Td>
                 <Table.Td ta="right">{p.game_losses}</Table.Td>
@@ -620,17 +645,6 @@ function PlayersTab({
                     >
                       {t("adminTournament.impersonate")}
                     </Button>
-                    {!p.dropped && (
-                      <Button
-                        size="xs"
-                        variant="subtle"
-                        color="red"
-                        loading={dropping === p.id}
-                        onClick={() => dropPlayer(p.id)}
-                      >
-                        {t("adminTournament.drop")}
-                      </Button>
-                    )}
                   </Group>
                 </Table.Td>
               </Table.Tr>
@@ -638,6 +652,15 @@ function PlayersTab({
           </Table.Tbody>
         </Table>
       </ScrollArea>
+      <DropConfirmModal
+        opened={dropTarget !== null}
+        playerName={dropTarget?.username ?? ""}
+        self={false}
+        loading={dropping}
+        error={dropError}
+        onConfirm={dropPlayer}
+        onClose={() => setDropTarget(null)}
+      />
     </Stack>
   );
 }

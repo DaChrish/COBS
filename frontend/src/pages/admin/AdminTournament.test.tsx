@@ -4,8 +4,9 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nextProvider } from "react-i18next";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { apiFetch } from "../../api/client";
+import { ApiError, apiFetch } from "../../api/client";
 import type { Draft, DraftPhotoStatus, Match, TournamentDetail } from "../../api/types";
+import type { WSEvent } from "../../hooks/useWebSocket";
 import i18n from "../../i18n";
 import de from "../../i18n/de.json";
 import { notifyError } from "../../utils/notify";
@@ -19,7 +20,13 @@ vi.mock("../../utils/notify", () => ({ notifyError: vi.fn(), notifySuccess: vi.f
 vi.mock("../../hooks/useAuth", () => ({
   useAuth: () => ({ token: "admin", setToken: vi.fn() }),
 }));
-vi.mock("../../hooks/useWebSocket", () => ({ useWebSocket: () => {} }));
+// The live event handler of the mounted tab, so a test can send events.
+let sendEvent: (event: WSEvent) => void = () => {};
+vi.mock("../../hooks/useWebSocket", () => ({
+  useWebSocket: (_id: string | undefined, onEvent: (event: WSEvent) => void) => {
+    sendEvent = onEvent;
+  },
+}));
 
 const mockFetch = vi.mocked(apiFetch);
 const mockNotifyError = vi.mocked(notifyError);
@@ -92,6 +99,7 @@ beforeEach(() => {
   drafts = [];
   matches = {};
   held = {};
+  sendEvent = () => {};
   mockFetch.mockImplementation(async (path: string, init?: RequestInit) => {
     const key = `${init?.method ?? "GET"} ${path}`;
     const waiting = held[key]?.shift();
@@ -359,5 +367,60 @@ describe("AdminTournament", () => {
 
     await user.type(inputs[0], "30");
     expect(buttons[0]).toBeEnabled();
+  });
+});
+
+async function openPlayersTab() {
+  const user = userEvent.setup();
+  renderPage();
+  await user.click(await screen.findByRole("tab", { name: new RegExp(`^${de.adminTournament.players}`) }));
+  return user;
+}
+
+/** The row of a player in the players table. */
+function playerRow(name: string) {
+  return screen.getByRole("cell", { name: new RegExp(`^${name}`) }).closest("tr")!;
+}
+
+describe("AdminTournament players", () => {
+  it("asks before dropping a player", async () => {
+    const user = await openPlayersTab();
+    await user.click(within(playerRow("eva")).getByRole("button", { name: "Drop" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "eva austragen?" });
+    expect(within(dialog).getByText("Alle Karten sind beim Admin abzugeben, und das wird geprüft.")).toBeInTheDocument();
+    expect(calls("PATCH /tournaments/t1/players/tp2/drop")).toBe(0);
+
+    await user.click(within(dialog).getByRole("button", { name: "Austragen" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(calls("PATCH /tournaments/t1/players/tp2/drop")).toBe(1);
+    expect(calls("PATCH /tournaments/t1/players/tp1/drop")).toBe(0);
+  });
+
+  it("shows a failed drop in the dialog", async () => {
+    const user = await openPlayersTab();
+    await user.click(within(playerRow("max")).getByRole("button", { name: "Drop" }));
+    const dialog = await screen.findByRole("dialog", { name: "max austragen?" });
+
+    const drop = hold("PATCH /tournaments/t1/players/tp1/drop");
+    await user.click(within(dialog).getByRole("button", { name: "Austragen" }));
+    await act(async () => drop.reject(new ApiError(400, null)));
+
+    expect(within(dialog).getByText(/^Austragen fehlgeschlagen: /)).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "max austragen?" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Austragen" })).toBeEnabled();
+  });
+
+  it("reloads the players on player_dropped", async () => {
+    await openPlayersTab();
+    await screen.findByRole("cell", { name: /^eva/ });
+    const before = calls("GET /tournaments/t1");
+
+    await act(async () => sendEvent({ event: "player_dropped", data: { tournament_player_id: "tp2" } }));
+    await waitFor(() => expect(calls("GET /tournaments/t1")).toBe(before + 1));
+
+    await act(async () => sendEvent({ event: "reconnected", data: {} }));
+    await waitFor(() => expect(calls("GET /tournaments/t1")).toBe(before + 2));
   });
 });

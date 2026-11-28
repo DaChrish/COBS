@@ -40,7 +40,7 @@ export function DraftPage() {
       refetchMatches();
       refetchDrafts();
     }
-    if (["status_changed", "reconnected"].includes(event.event)) {
+    if (["status_changed", "player_dropped", "reconnected"].includes(event.event)) {
       refetchTournament();
     }
   });

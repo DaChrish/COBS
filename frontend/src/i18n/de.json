@@ -318,6 +318,17 @@
     "csvDownloadFailed": "CSV-Download fehlgeschlagen",
     "individualSimulations": "Einzelne Simulationen"
   },
+  "drop": {
+    "titleAdmin": "{{name}} austragen?",
+    "titleSelf": "Aus dem Turnier austreten?",
+    "cardsHint": "Alle Karten sind beim Admin abzugeben, und das wird geprüft.",
+    "returnedHint": "Lade danach im aktuellen Draft dein RETURNED-Foto hoch.",
+    "confirmAdmin": "Austragen",
+    "confirmSelf": "Austreten",
+    "selfButton": "Aus dem Turnier austreten",
+    "selfDone": "Du bist ausgetreten.",
+    "failed": "Austragen fehlgeschlagen"
+  },
   "translateError": {
     "missingPoolDeck": "POOL/DECK Fotos fehlen bei {{count}} Spieler(n). Bitte Fotos hochladen lassen.",
     "missingReturned": "RETURNED Fotos fehlen bei {{count}} Spieler(n) der vorherigen Runde.",

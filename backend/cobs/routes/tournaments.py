@@ -396,6 +396,9 @@ async def drop_player(
 
     tp.dropped = True
     await db.commit()
+    await manager.broadcast(
+        str(tournament_id), "player_dropped", {"tournament_player_id": str(tp.id)}
+    )
     return {"ok": True}
 
 

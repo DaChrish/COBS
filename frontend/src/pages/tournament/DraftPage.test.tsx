@@ -267,6 +267,15 @@ describe("DraftPage live events", () => {
     act(() => sendEvent({ event: "reconnected", data: {} }));
     expect(refetch["/tournaments/t1"]).toHaveBeenCalledTimes(2);
   });
+
+  it("refetches the tournament when a player drops", async () => {
+    mockFetch.mockResolvedValue(NO_PHOTOS);
+    renderPage();
+    await screen.findAllByText(de.common.missing);
+
+    act(() => sendEvent({ event: "player_dropped", data: { tournament_player_id: "tp9" } }));
+    expect(refetch["/tournaments/t1"]).toHaveBeenCalledTimes(1);
+  });
 });
 
 function openMatch(meAsPlayer: 1 | 2): Match {

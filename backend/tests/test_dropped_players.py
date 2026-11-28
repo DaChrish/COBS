@@ -328,3 +328,22 @@ async def test_table_numbers_stay_in_the_pods_range_after_a_drop(client: AsyncCl
     assert tables(pods[0]["id"]) == [1, 2, 3]
     assert tables(pods[1]["id"]) == [5, 6, 7, 8]
 
+
+
+async def test_drop_broadcasts_player_dropped(client: AsyncClient, monkeypatch):
+    # nach dem Drop erfahren Hub, Draft-Seite und Admin per Live-Event davon
+    from cobs.logic.ws_manager import manager
+
+    events: list[tuple[str, str, dict | None]] = []
+
+    async def fake_broadcast(tournament_id: str, event: str, data: dict | None = None):
+        events.append((tournament_id, event, data))
+
+    monkeypatch.setattr(manager, "broadcast", fake_broadcast)
+
+    tid, _, ah, pods = await _setup(client, 8)
+    tp_id = _player_ids(pods[0])[0]
+    await _drop(client, tid, ah, tp_id)
+
+    assert ("player_dropped", {"tournament_player_id": tp_id}) in [(e, d) for _, e, d in events]
+    assert (tid, "player_dropped") in [(t, e) for t, e, _ in events]

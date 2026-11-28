@@ -318,6 +318,17 @@
     "csvDownloadFailed": "CSV download failed",
     "individualSimulations": "Individual Simulations"
   },
+  "drop": {
+    "titleAdmin": "Drop {{name}}?",
+    "titleSelf": "Drop out of the tournament?",
+    "cardsHint": "All cards must be handed in to the admin, and this will be checked.",
+    "returnedHint": "Afterwards, upload your RETURNED photo in the current draft.",
+    "confirmAdmin": "Drop",
+    "confirmSelf": "Drop out",
+    "selfButton": "Drop out of the tournament",
+    "selfDone": "You have dropped out.",
+    "failed": "Drop failed"
+  },
   "translateError": {
     "missingPoolDeck": "POOL/DECK photos missing for {{count}} player(s). Please have them upload photos.",
     "missingReturned": "RETURNED photos missing for {{count}} player(s) from the previous round.",
