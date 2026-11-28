@@ -1,14 +1,47 @@
 const API_BASE = "/api";
 
-export async function apiFetch<T>(
+/** Paths where a 401 means "wrong input", not "session expired". */
+const AUTH_INPUT_PATHS = ["/auth/login", "/tournaments/join"];
+
+export class ApiError extends Error {
+  status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
+/** Page navigations, wrapped so tests can observe them (jsdom cannot). */
+export const navigation = {
+  assign: (url: string) => window.location.assign(url),
+  reload: () => window.location.reload(),
+};
+
+/**
+ * The token sent with a request was rejected. While impersonating, fall back
+ * to the admin's own session (like ending the impersonation); otherwise log
+ * out (like useAuth's logout) and go to the login page.
+ */
+function handleExpiredSession() {
+  const adminToken = localStorage.getItem("admin_token");
+  if (adminToken) {
+    localStorage.setItem("token", adminToken);
+    localStorage.removeItem("admin_token");
+    navigation.reload();
+  } else {
+    localStorage.removeItem("token");
+    navigation.assign("/login");
+  }
+}
+
+async function request<T>(
   path: string,
-  options: RequestInit = {}
+  options: RequestInit,
+  headers: Record<string, string>
 ): Promise<T> {
   const token = localStorage.getItem("token");
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-    ...(options.headers as Record<string, string>),
-  };
   if (token) {
     headers["Authorization"] = `Bearer ${token}`;
   }
@@ -16,10 +49,31 @@ export async function apiFetch<T>(
   const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
 
   if (!res.ok) {
+    if (res.status === 401 && token && !AUTH_INPUT_PATHS.includes(path)) {
+      handleExpiredSession();
+      // The page is navigating away. Never settle, so no caller reacts to
+      // the 401 (e.g. by removing the token just restored above).
+      return new Promise<T>(() => {});
+    }
     const body = await res.json().catch(() => ({}));
-    throw new Error(body.detail || `HTTP ${res.status}`);
+    throw new ApiError(res.status, body.detail || `HTTP ${res.status}`);
   }
 
   if (res.status === 204) return undefined as T;
   return res.json();
+}
+
+export async function apiFetch<T>(
+  path: string,
+  options: RequestInit = {}
+): Promise<T> {
+  return request<T>(path, options, {
+    "Content-Type": "application/json",
+    ...(options.headers as Record<string, string>),
+  });
+}
+
+/** POST a multipart form; the browser sets Content-Type with the boundary. */
+export async function apiUpload<T>(path: string, form: FormData): Promise<T> {
+  return request<T>(path, { method: "POST", body: form }, {});
 }

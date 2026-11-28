@@ -20,6 +20,7 @@ import { IconPlus, IconTestPipe, IconCube, IconX, IconAdjustments } from "@table
 import { useTranslation } from "react-i18next";
 import { useApi } from "../../hooks/useApi";
 import { apiFetch } from "../../api/client";
+import { notifyError } from "../../utils/notify";
 import type { Tournament, Cube } from "../../api/types";
 
 const STATUS_COLORS: Record<string, string> = {
@@ -60,6 +61,8 @@ export function AdminOverview() {
       setSelectedCubeIds([]);
       setMaxRounds(3);
       navigate(`/admin/tournament/${t.id}`);
+    } catch (e) {
+      notifyError((e as Error).message);
     } finally {
       setLoading(false);
     }
@@ -80,6 +83,8 @@ export function AdminOverview() {
       setTestOpen(false);
       setName("");
       navigate(`/admin/tournament/${t.tournament_id}`);
+    } catch (e) {
+      notifyError((e as Error).message);
     } finally {
       setLoading(false);
     }

@@ -1,10 +1,137 @@
-import { describe, expect, it, vi } from "vitest";
-import { apiFetch } from "./client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ApiError, apiFetch, apiUpload, navigation } from "./client";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+function jsonResponse(body: unknown, status: number) {
+  return new Response(JSON.stringify(body), { status });
+}
+
+function stubFetch(response: Response) {
+  const fetchMock = vi.fn().mockResolvedValue(response);
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+function spyNavigation() {
+  return {
+    assign: vi.spyOn(navigation, "assign").mockImplementation(() => {}),
+    reload: vi.spyOn(navigation, "reload").mockImplementation(() => {}),
+  };
+}
 
 describe("apiFetch", () => {
   it("throws the server's detail on a failed request", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ detail: "Nope" }), { status: 400 })));
+    stubFetch(jsonResponse({ detail: "Nope" }, 400));
     await expect(apiFetch("/x")).rejects.toThrow("Nope");
+  });
+
+  it("ApiError carries status and detail", async () => {
+    stubFetch(jsonResponse({ detail: "Name zu lang" }, 422));
+    const err = await apiFetch("/x").catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as ApiError).status).toBe(422);
+    expect((err as ApiError).message).toBe("Name zu lang");
+  });
+
+  it("falls back to 'HTTP 500' without a JSON body", async () => {
+    stubFetch(new Response("Internal Server Error", { status: 500 }));
+    const err = await apiFetch("/x").catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as ApiError).status).toBe(500);
+    expect((err as ApiError).message).toBe("HTTP 500");
+  });
+
+  it("401 with a token clears it and goes to /login", async () => {
+    const nav = spyNavigation();
+    localStorage.setItem("token", "expired");
+    stubFetch(jsonResponse({ detail: "Not authenticated" }, 401));
+    void apiFetch("/tournaments");
+    await vi.waitFor(() => expect(nav.assign).toHaveBeenCalledWith("/login"));
+    expect(localStorage.getItem("token")).toBeNull();
+    expect(nav.reload).not.toHaveBeenCalled();
+  });
+
+  it("401 while impersonating restores the admin token", async () => {
+    const nav = spyNavigation();
+    localStorage.setItem("token", "player-token");
+    localStorage.setItem("admin_token", "admin-token");
+    stubFetch(jsonResponse({ detail: "Not authenticated" }, 401));
+    void apiFetch("/tournaments");
+    await vi.waitFor(() => expect(nav.reload).toHaveBeenCalled());
+    expect(localStorage.getItem("token")).toBe("admin-token");
+    expect(localStorage.getItem("admin_token")).toBeNull();
+    expect(nav.assign).not.toHaveBeenCalled();
+  });
+
+  it("401 on /auth/login leaves the session alone", async () => {
+    const nav = spyNavigation();
+    localStorage.setItem("token", "still-valid");
+    stubFetch(jsonResponse({ detail: "Invalid credentials" }, 401));
+    const err = await apiFetch("/auth/login", { method: "POST" }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as ApiError).status).toBe(401);
+    expect(localStorage.getItem("token")).toBe("still-valid");
+    expect(nav.assign).not.toHaveBeenCalled();
+    expect(nav.reload).not.toHaveBeenCalled();
+  });
+
+  it("401 on /tournaments/join leaves the session alone", async () => {
+    const nav = spyNavigation();
+    localStorage.setItem("token", "still-valid");
+    stubFetch(jsonResponse({ detail: "Wrong password" }, 401));
+    const err = await apiFetch("/tournaments/join", { method: "POST" }).catch((e: unknown) => e);
+    expect((err as ApiError).status).toBe(401);
+    expect(localStorage.getItem("token")).toBe("still-valid");
+    expect(nav.assign).not.toHaveBeenCalled();
+  });
+
+  it("401 without a token does not redirect", async () => {
+    const nav = spyNavigation();
+    stubFetch(jsonResponse({ detail: "Not authenticated" }, 401));
+    const err = await apiFetch("/tournaments").catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as ApiError).status).toBe(401);
+    expect(nav.assign).not.toHaveBeenCalled();
+    expect(nav.reload).not.toHaveBeenCalled();
+  });
+});
+
+describe("apiUpload", () => {
+  it("apiUpload sends FormData without a JSON content type", async () => {
+    localStorage.setItem("token", "abc");
+    const fetchMock = stubFetch(jsonResponse({ id: "p1" }, 200));
+    const form = new FormData();
+    form.append("file", new Blob(["x"]), "photo.jpg");
+
+    const result = await apiUpload<{ id: string }>("/tournaments/t1/photos", form);
+
+    expect(result).toEqual({ id: "p1" });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("/api/tournaments/t1/photos");
+    expect(init.method).toBe("POST");
+    expect(init.body).toBe(form);
+    const headers = new Headers(init.headers);
+    expect(headers.has("Content-Type")).toBe(false);
+    expect(headers.get("Authorization")).toBe("Bearer abc");
+  });
+
+  it("apiUpload applies the same 401 rule", async () => {
+    const nav = spyNavigation();
+    localStorage.setItem("token", "expired");
+    stubFetch(jsonResponse({ detail: "Not authenticated" }, 401));
+    void apiUpload("/tournaments/t1/photos", new FormData());
+    await vi.waitFor(() => expect(nav.assign).toHaveBeenCalledWith("/login"));
+    expect(localStorage.getItem("token")).toBeNull();
+  });
+
+  it("apiUpload throws ApiError with the server's detail", async () => {
+    stubFetch(jsonResponse({ detail: "Datei zu groß" }, 413));
+    const err = await apiUpload("/x", new FormData()).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as ApiError).status).toBe(413);
+    expect((err as ApiError).message).toBe("Datei zu groß");
   });
 });
