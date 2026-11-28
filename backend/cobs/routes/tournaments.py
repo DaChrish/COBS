@@ -16,7 +16,7 @@ from cobs.models.cube import Cube, TournamentCube
 from cobs.models.tournament import Tournament, TournamentPlayer, TournamentStatus
 from cobs.models.user import User
 from cobs.models.vote import CubeVote, VoteType
-from cobs.routes.auth import find_user_by_login_name
+from cobs.routes.auth import find_user_by_login_name, username_taken
 from cobs.schemas.auth import TokenResponse
 from cobs.schemas.tournament import (
     JoinTournamentRequest,
@@ -268,6 +268,10 @@ async def join_tournament(
             raise HTTPException(status_code=422, detail="username: 1 bis 50 Zeichen")
         if len(body.password) < 8:
             raise HTTPException(status_code=422, detail="password: mindestens 8 Zeichen")
+        # The name belongs to an account we could not pick unambiguously
+        # (e.g. legacy "Max " and " Max"): never create a second one.
+        if await username_taken(db, username):
+            raise HTTPException(status_code=401, detail="Invalid password")
         user = User(
             username=username,
             password_hash=hash_password(body.password),

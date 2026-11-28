@@ -1,5 +1,6 @@
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from cobs.auth.jwt import hash_password
@@ -116,3 +117,78 @@ class TestAuthValidation:
             json={"join_code": code, "username": "Max ", "password": "pw"},
         )
         assert r.status_code == 200
+
+
+class TestPaddedLegacyNames:
+    async def test_register_rejected_when_padded_legacy_name_exists(
+        self, client: AsyncClient, db_session: AsyncSession
+    ):
+        await _add_legacy_user(db_session, "Max ", "pw")
+        r = await client.post("/auth/register", json={"username": "Max", "password": PW})
+        assert r.status_code == 409
+
+    async def test_admin_setup_rejected_when_padded_legacy_name_exists(
+        self, client: AsyncClient, db_session: AsyncSession
+    ):
+        await _add_legacy_user(db_session, " admin", "pw")
+        r = await client.post(
+            "/auth/admin/setup", json={"username": "admin", "password": PW}
+        )
+        assert r.status_code == 409
+
+    async def test_legacy_padded_user_still_logs_in_after_collision_attempt(
+        self, client: AsyncClient, db_session: AsyncSession
+    ):
+        await _add_legacy_user(db_session, "Max ", "pw")
+        await client.post("/auth/register", json={"username": "Max", "password": PW})
+        r = await client.post("/auth/login", json={"username": "Max ", "password": "pw"})
+        assert r.status_code == 200
+
+    async def test_join_cannot_create_duplicate_of_padded_legacy_name(
+        self, client: AsyncClient, db_session: AsyncSession
+    ):
+        await _add_legacy_user(db_session, "Max ", "pw")
+        code = await _join_code(client)
+        r = await client.post(
+            "/tournaments/join",
+            json={"join_code": code, "username": "Max", "password": PW},
+        )
+        assert r.status_code == 401
+        rows = await db_session.execute(
+            select(User).where(func.trim(User.username) == "Max")
+        )
+        assert len(rows.scalars().all()) == 1
+
+    async def test_join_cannot_create_duplicate_when_trimmed_name_is_ambiguous(
+        self, client: AsyncClient, db_session: AsyncSession
+    ):
+        await _add_legacy_user(db_session, "Max ", "pw")
+        await _add_legacy_user(db_session, " Max", "pw2")
+        code = await _join_code(client)
+        r = await client.post(
+            "/tournaments/join",
+            json={"join_code": code, "username": "Max", "password": PW},
+        )
+        assert r.status_code == 401
+        rows = await db_session.execute(
+            select(User).where(func.trim(User.username) == "Max")
+        )
+        assert len(rows.scalars().all()) == 2
+
+    async def test_exact_name_wins_when_both_exist(
+        self, client: AsyncClient, db_session: AsyncSession
+    ):
+        await _add_legacy_user(db_session, "Max ", "legacy-pw")
+        await _add_legacy_user(db_session, "Max", "other-pw")
+        ids = {
+            u.username: str(u.id)
+            for u in (await db_session.execute(select(User))).scalars().all()
+        }
+
+        r = await client.post("/auth/login", json={"username": "Max ", "password": "legacy-pw"})
+        assert r.status_code == 200
+        assert r.json()["user_id"] == ids["Max "]
+
+        r = await client.post("/auth/login", json={"username": "Max", "password": "other-pw"})
+        assert r.status_code == 200
+        assert r.json()["user_id"] == ids["Max"]

@@ -1,7 +1,7 @@
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from cobs.auth.dependencies import get_current_user, require_admin
@@ -20,24 +20,42 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 async def find_user_by_login_name(db: AsyncSession, username: str) -> User | None:
-    """Look up a user by the name typed at login.
+    """Look up a user by the name typed at login or when joining.
 
-    Tries the trimmed name first, then the name exactly as typed, so accounts
-    created before usernames were trimmed (e.g. "Max ") can still log in.
+    1. The name exactly as typed, so every login that worked before trimming
+       was introduced still reaches the same account (e.g. legacy "Max ").
+    2. The trimmed name.
+    3. A stored name that equals the typed name once both are trimmed, if
+       exactly one such account exists (legacy "Max " typing "Max").
     """
-    trimmed = username.strip()
-    result = await db.execute(select(User).where(User.username == trimmed))
+    result = await db.execute(select(User).where(User.username == username))
     user = result.scalar_one_or_none()
-    if user is None and trimmed != username:
-        result = await db.execute(select(User).where(User.username == username))
+    if user is not None:
+        return user
+
+    trimmed = username.strip()
+    if trimmed != username:
+        result = await db.execute(select(User).where(User.username == trimmed))
         user = result.scalar_one_or_none()
-    return user
+        if user is not None:
+            return user
+
+    result = await db.execute(select(User).where(func.trim(User.username) == trimmed))
+    matches = result.scalars().all()
+    return matches[0] if len(matches) == 1 else None
+
+
+async def username_taken(db: AsyncSession, username: str) -> bool:
+    """True if any account's name equals `username` once both are trimmed."""
+    result = await db.execute(
+        select(User.id).where(func.trim(User.username) == username.strip()).limit(1)
+    )
+    return result.first() is not None
 
 
 @router.post("/register", response_model=TokenResponse, status_code=201)
 async def register(body: RegisterRequest, db: AsyncSession = Depends(get_db)):
-    existing = await db.execute(select(User).where(User.username == body.username))
-    if existing.scalar_one_or_none():
+    if await username_taken(db, body.username):
         raise HTTPException(status_code=409, detail="Username already taken")
 
     user = User(
@@ -77,6 +95,8 @@ async def setup_admin(
     result = await db.execute(select(User).where(User.is_admin.is_(True)))
     if result.scalar_one_or_none():
         raise HTTPException(status_code=409, detail="Admin already exists")
+    if await username_taken(db, body.username):
+        raise HTTPException(status_code=409, detail="Username already taken")
 
     user = User(
         username=body.username,
