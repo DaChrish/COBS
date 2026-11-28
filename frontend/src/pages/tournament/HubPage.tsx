@@ -17,12 +17,15 @@ export function HubPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { t } = useTranslation();
-  const { data: tournament, loading } = useApi<TournamentDetail>(`/tournaments/${id}`);
+  const { data: tournament, loading, refetch: refetchTournament } = useApi<TournamentDetail>(`/tournaments/${id}`);
   const { data: drafts, refetch: refetchDrafts } = useApi<Draft[]>(`/tournaments/${id}/drafts`);
 
   useWebSocket(id, (event) => {
-    if (["pairings_ready", "match_reported", "timer_update", "draft_created", "status_changed"].includes(event.event)) {
+    if (["pairings_ready", "match_reported", "timer_update", "draft_created", "status_changed", "reconnected"].includes(event.event)) {
       refetchDrafts();
+    }
+    if (["status_changed", "reconnected"].includes(event.event)) {
+      refetchTournament();
     }
   });
 

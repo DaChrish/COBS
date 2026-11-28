@@ -6,6 +6,7 @@ import { I18nextProvider } from "react-i18next";
 import { Route, Routes, MemoryRouter } from "react-router-dom";
 import { ApiError, apiFetch, apiUpload } from "../../api/client";
 import type { Draft, TournamentDetail } from "../../api/types";
+import type { WSEvent } from "../../hooks/useWebSocket";
 import i18n from "../../i18n";
 import de from "../../i18n/de.json";
 import { notifyError } from "../../utils/notify";
@@ -19,7 +20,13 @@ vi.mock("../../utils/notify", () => ({ notifyError: vi.fn(), notifySuccess: vi.f
 vi.mock("../../hooks/useAuth", () => ({
   useAuth: () => ({ user: { id: "u1", username: "max", is_admin: false } }),
 }));
-vi.mock("../../hooks/useWebSocket", () => ({ useWebSocket: () => {} }));
+// The page's live event handler, so a test can send events.
+let sendEvent: (event: WSEvent) => void = () => {};
+vi.mock("../../hooks/useWebSocket", () => ({
+  useWebSocket: (_id: string | undefined, onEvent: (event: WSEvent) => void) => {
+    sendEvent = onEvent;
+  },
+}));
 
 const tournament = {
   id: "t1", name: "T", status: "DRAFTING", join_code: "X", max_rounds: 3, is_test: true,
@@ -39,12 +46,16 @@ const DRAFTS: Draft[] = [{
 // Replaced by a fresh copy to simulate a live event that refetches the drafts.
 let drafts = DRAFTS;
 
+// One refetch spy per path, kept across renders.
+const refetch: Record<string, ReturnType<typeof vi.fn>> = {};
+
 vi.mock("../../hooks/useApi", () => ({
   useApi: (path: string | null) => {
     const data = path === "/tournaments/t1" ? tournament
       : path === "/tournaments/t1/drafts" ? drafts
       : path ? [] : null;
-    return { data, error: null, loading: false, refetch: vi.fn() };
+    refetch[String(path)] ??= vi.fn();
+    return { data, error: null, loading: false, refetch: refetch[String(path)] };
   },
 }));
 
@@ -97,6 +108,8 @@ function photo(name: string) {
 
 beforeEach(() => {
   drafts = DRAFTS;
+  for (const key of Object.keys(refetch)) delete refetch[key];
+  sendEvent = () => {};
   mockFetch.mockReset();
   mockUpload.mockReset();
   vi.mocked(notifyError).mockReset();
@@ -211,5 +224,24 @@ describe("DraftPage photos", () => {
     mockUpload.mockResolvedValueOnce({});
     await user.upload(fileInputs(container)[1], same);
     await waitFor(() => expect(mockUpload).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe("DraftPage live events", () => {
+  it("reloads matches, drafts and own photos after a reconnect", async () => {
+    mockFetch.mockResolvedValue(NO_PHOTOS);
+    const { rerender } = renderPage();
+    await screen.findAllByText(de.common.missing);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+
+    act(() => sendEvent({ event: "reconnected", data: {} }));
+
+    expect(refetch["/tournaments/t1/drafts/d1/matches"]).toHaveBeenCalledTimes(1);
+    expect(refetch["/tournaments/t1/drafts"]).toHaveBeenCalledTimes(1);
+    // The refetched drafts arrive as a new list; the own photos follow them.
+    drafts = DRAFTS.map((d) => ({ ...d }));
+    rerender(pageTree());
+    await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(2));
+    expect(mockFetch).toHaveBeenLastCalledWith("/tournaments/t1/drafts/d1/photos/mine");
   });
 });

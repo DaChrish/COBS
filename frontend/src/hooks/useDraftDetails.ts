@@ -3,11 +3,7 @@ import { apiFetch } from "../api/client";
 import type { Draft, DraftPhotoStatus, Match } from "../api/types";
 import { notifyError } from "../utils/notify";
 import { describePhotoError } from "./usePhotoUpload";
-
-interface LiveEvent {
-  event: string;
-  data: Record<string, unknown>;
-}
+import type { WSEvent } from "./useWebSocket";
 
 /**
  * Photo status and matches per draft for the admin drafts tab.
@@ -25,7 +21,7 @@ export function useDraftDetails(
   matchesByDraft: Record<string, Match[]>;
   reloadDraft(draftId: string): Promise<void>;
   reloadAllDrafts(): Promise<void>;
-  handleEvent(event: LiveEvent): void;
+  handleEvent(event: WSEvent): void;
 } {
   const [photoStatus, setPhotoStatus] = useState<Record<string, DraftPhotoStatus>>({});
   const [matchesByDraft, setMatchesByDraft] = useState<Record<string, Match[]>>({});
@@ -85,7 +81,7 @@ export function useDraftDetails(
     }
   }, [idsKey, tournamentId, reloadDraft]);
 
-  const handleEvent = useCallback((event: LiveEvent) => {
+  const handleEvent = useCallback((event: WSEvent) => {
     const draftId = typeof event.data?.draft_id === "string" ? event.data.draft_id : null;
     const known = draftId !== null && (draftsRef.current ?? []).some((d) => d.id === draftId);
     switch (event.event) {
