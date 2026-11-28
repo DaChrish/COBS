@@ -137,6 +137,23 @@ describe("useApi", () => {
     expect(result.current.data).toBe("A3");
   });
 
+  it("refetch resolves once the data is in place, to the error or null", async () => {
+    const calls = queueResponses(3);
+    const { result } = setup("/a");
+    await act(async () => calls[0].resolve("A1"));
+
+    let ok!: Promise<string | null>;
+    act(() => { ok = result.current.refetch(); });
+    await act(async () => calls[1].resolve("A2"));
+    await expect(ok).resolves.toBeNull();
+    expect(result.current.data).toBe("A2");
+
+    let failed!: Promise<string | null>;
+    act(() => { failed = result.current.refetch(); });
+    await act(async () => calls[2].reject(new Error("boom")));
+    await expect(failed).resolves.toBe("boom");
+  });
+
   it("is not loading without a path", async () => {
     const { result } = setup(null);
 

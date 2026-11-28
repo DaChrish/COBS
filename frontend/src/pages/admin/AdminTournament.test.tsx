@@ -1,0 +1,236 @@
+import { MantineProvider } from "@mantine/core";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { I18nextProvider } from "react-i18next";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { apiFetch } from "../../api/client";
+import type { Draft, DraftPhotoStatus, Match, TournamentDetail } from "../../api/types";
+import i18n from "../../i18n";
+import de from "../../i18n/de.json";
+import { notifyError } from "../../utils/notify";
+import { AdminTournament } from "./AdminTournament";
+
+vi.mock("../../api/client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../api/client")>();
+  return { ...actual, apiFetch: vi.fn() };
+});
+vi.mock("../../utils/notify", () => ({ notifyError: vi.fn(), notifySuccess: vi.fn() }));
+vi.mock("../../hooks/useAuth", () => ({
+  useAuth: () => ({ token: "admin", setToken: vi.fn() }),
+}));
+vi.mock("../../hooks/useWebSocket", () => ({ useWebSocket: () => {} }));
+
+const mockFetch = vi.mocked(apiFetch);
+const mockNotifyError = vi.mocked(notifyError);
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (err: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+const tournamentBase = {
+  id: "t1", name: "Cube Night", status: "DRAFTING", join_code: "X", max_rounds: 3, is_test: false,
+  seed: null, player_count: 2, cube_count: 1,
+  players: [
+    { id: "tp1", user_id: "u1", username: "max", match_points: 0, game_wins: 0, game_losses: 0, dropped: false },
+    { id: "tp2", user_id: "u2", username: "eva", match_points: 0, game_wins: 0, game_losses: 0, dropped: false },
+  ],
+  cubes: [],
+} as unknown as TournamentDetail;
+
+function draft(id: string, round: number): Draft {
+  return {
+    id, round_number: round, status: "ACTIVE",
+    pods: [{
+      id: `${id}-p1`, pod_number: 1, pod_size: 2, cube_name: "Vintage", cube_id: "c1", timer_ends_at: null,
+      players: [
+        { tournament_player_id: "tp1", username: "max", seat_number: 1, vote: null, match_points: 0 },
+        { tournament_player_id: "tp2", username: "eva", seat_number: 2, vote: null, match_points: 0 },
+      ],
+    }],
+  };
+}
+
+function match(draftId: string): Match {
+  return {
+    id: "m1", pod_id: `${draftId}-p1`, swiss_round: 1,
+    player1_id: "tp1", player1_username: "max", player2_id: "tp2", player2_username: "eva",
+    player1_wins: 0, player2_wins: 0, is_bye: false, reported: false, has_conflict: false, editable: true,
+    p1_reported_p1_wins: null, p1_reported_p2_wins: null, p2_reported_p1_wins: null, p2_reported_p2_wins: null,
+  };
+}
+
+const NO_PHOTOS: DraftPhotoStatus = { total_players: 2, pool_deck_ready: 0, returned_ready: 0, players: [] };
+
+/** Server state; answers come from here unless a test holds a request. */
+let tournament: TournamentDetail;
+let drafts: Draft[];
+let matches: Record<string, Match[]>;
+/** Requests a test answers by hand, keyed "METHOD path"; each entry is used once. */
+let held: Record<string, ReturnType<typeof deferred<unknown>>[]>;
+
+function hold(key: string) {
+  const d = deferred<unknown>();
+  (held[key] ??= []).push(d);
+  return d;
+}
+
+function calls(key: string) {
+  return mockFetch.mock.calls.filter(([path, init]) => `${init?.method ?? "GET"} ${path}` === key).length;
+}
+
+beforeEach(() => {
+  mockFetch.mockReset();
+  mockNotifyError.mockReset();
+  tournament = tournamentBase;
+  drafts = [];
+  matches = {};
+  held = {};
+  mockFetch.mockImplementation(async (path: string, init?: RequestInit) => {
+    const key = `${init?.method ?? "GET"} ${path}`;
+    const waiting = held[key]?.shift();
+    if (waiting) return waiting.promise as never;
+    if (init?.method && init.method !== "GET") return {} as never;
+    if (path === "/tournaments/t1") return tournament as never;
+    if (path === "/tournaments/t1/drafts") return drafts as never;
+    if (path === "/cubes" || path.endsWith("/votes/summary")) return [] as never;
+    const m = path.match(/\/drafts\/([^/]+)\/(photos\/status|matches)$/);
+    if (m) return (m[2] === "matches" ? matches[m[1]] ?? [] : NO_PHOTOS) as never;
+    throw new Error(`unexpected ${key}`);
+  });
+});
+
+function renderPage() {
+  return render(
+    <I18nextProvider i18n={i18n}>
+      <MantineProvider>
+        <MemoryRouter initialEntries={["/admin/tournament/t1"]}>
+          <Routes>
+            <Route path="/admin/tournament/:id" element={<AdminTournament />} />
+          </Routes>
+        </MemoryRouter>
+      </MantineProvider>
+    </I18nextProvider>,
+  );
+}
+
+async function openDraftsTab() {
+  const user = userEvent.setup();
+  renderPage();
+  await user.click(await screen.findByRole("tab", { name: de.adminTournament.drafts }));
+  return user;
+}
+
+/** The visible input of the status select (Mantine adds a hidden one with the same value). */
+function statusSelect() {
+  return screen.getByRole("textbox");
+}
+
+function draftControl(round: number) {
+  return screen.getByRole("button", { name: new RegExp(`^Draft ${round}\\b`) });
+}
+
+describe("AdminTournament", () => {
+  it("the status select shows the new status only after it is saved and does not flip back", async () => {
+    tournament = { ...tournamentBase, status: "VOTING" };
+    const user = userEvent.setup();
+    renderPage();
+    await waitFor(() => expect(statusSelect()).toHaveValue("VOTING"));
+    const select = statusSelect();
+
+    const patch = hold("PATCH /tournaments/t1");
+    await user.click(select);
+    await user.click(await screen.findByRole("option", { name: "DRAFTING", hidden: true }));
+    expect(calls("PATCH /tournaments/t1")).toBe(1);
+
+    // Saved, but the reloaded tournament has not arrived yet: still locked.
+    const reload = hold("GET /tournaments/t1");
+    tournament = { ...tournamentBase, status: "DRAFTING" };
+    await act(async () => patch.resolve({}));
+    expect(calls("GET /tournaments/t1")).toBe(2);
+    expect(statusSelect()).toHaveValue("VOTING");
+    expect(statusSelect()).toBeDisabled();
+
+    await act(async () => reload.resolve(tournament));
+    expect(statusSelect()).toHaveValue("DRAFTING");
+    expect(statusSelect()).toBeEnabled();
+  });
+
+  it("generate draft stays disabled until the refreshed drafts arrive", async () => {
+    await openDraftsTab();
+    const button = await screen.findByRole("button", { name: de.adminTournament.generateDraft });
+
+    const post = hold("POST /tournaments/t1/drafts");
+    const reload = hold("GET /tournaments/t1/drafts");
+    fireEvent.click(button);
+    await act(async () => post.resolve({}));
+
+    // The draft exists, the list showing it has not arrived yet.
+    expect(calls("GET /tournaments/t1/drafts")).toBe(2);
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(calls("POST /tournaments/t1/drafts")).toBe(1);
+
+    drafts = [draft("d1", 1)];
+    await act(async () => reload.resolve(drafts));
+    expect(button).toBeEnabled();
+    expect(draftControl(1)).toBeInTheDocument();
+  });
+
+  it("a failed reload after generating a draft unlocks the button and is reported", async () => {
+    await openDraftsTab();
+    const button = await screen.findByRole("button", { name: de.adminTournament.generateDraft });
+
+    const post = hold("POST /tournaments/t1/drafts");
+    const reload = hold("GET /tournaments/t1/drafts");
+    fireEvent.click(button);
+    await act(async () => post.resolve({}));
+    expect(button).toBeDisabled();
+
+    await act(async () => reload.reject(new Error("Gateway Timeout")));
+    expect(button).toBeEnabled();
+    expect(mockNotifyError).toHaveBeenCalledTimes(1);
+    expect(mockNotifyError.mock.calls[0][0]).toContain("Gateway Timeout");
+  });
+
+  it("generate pairings stays disabled until the refreshed data arrives", async () => {
+    drafts = [draft("d1", 1)];
+    await openDraftsTab();
+    const button = await screen.findByRole("button", { name: de.adminTournament.pairings });
+
+    const post = hold("POST /tournaments/t1/drafts/d1/pods/d1-p1/pairings");
+    const reloadMatches = hold("GET /tournaments/t1/drafts/d1/matches");
+    fireEvent.click(button);
+    matches = { d1: [match("d1")] };
+    await act(async () => post.resolve({}));
+
+    // Pairings exist on the server, the matches have not arrived yet.
+    expect(calls("GET /tournaments/t1/drafts/d1/matches")).toBe(2);
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(calls("POST /tournaments/t1/drafts/d1/pods/d1-p1/pairings")).toBe(1);
+
+    await act(async () => reloadMatches.resolve(matches.d1));
+    await waitFor(() => expect(screen.getByText("Swiss 1")).toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: de.adminTournament.pairings })).not.toBeInTheDocument();
+  });
+
+  it("a newly generated draft is expanded", async () => {
+    drafts = [draft("d1", 1)];
+    await openDraftsTab();
+    await waitFor(() => expect(draftControl(1)).toHaveAttribute("aria-expanded", "true"));
+
+    drafts = [draft("d1", 1), draft("d2", 2)];
+    fireEvent.click(screen.getByRole("button", { name: de.adminTournament.generateDraft }));
+
+    await waitFor(() => expect(draftControl(2)).toHaveAttribute("aria-expanded", "true"));
+    // What the admin had open stays open.
+    expect(draftControl(1)).toHaveAttribute("aria-expanded", "true");
+  });
+});

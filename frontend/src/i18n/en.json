@@ -196,6 +196,7 @@
     "generateDraft": "Generate Draft",
     "noDrafts": "No drafts yet.",
     "draftDetailsLoadFailed": "Could not update matches and photo status",
+    "refreshFailed": "Saved, but the view could not be updated: {{error}}",
     "ready": "ready",
     "resolve": "Resolve",
     "reported": "reported",

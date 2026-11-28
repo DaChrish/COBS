@@ -114,7 +114,7 @@ export function AdminCubes() {
       }
       setModalOpen(false);
       setPreview(null);
-      refetch();
+      await refetch();
     } finally {
       setLoading(false);
     }
@@ -139,7 +139,7 @@ export function AdminCubes() {
     try {
       await apiFetch(`/cubes/${confirmRefresh.id}/refresh`, { method: "POST" });
       setConfirmRefresh(null);
-      refetch();
+      await refetch();
     } finally {
       setLoading(false);
     }

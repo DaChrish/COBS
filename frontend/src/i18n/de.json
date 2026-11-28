@@ -196,6 +196,7 @@
     "generateDraft": "Draft generieren",
     "noDrafts": "Noch keine Drafts.",
     "draftDetailsLoadFailed": "Matches und Foto-Status konnten nicht aktualisiert werden",
+    "refreshFailed": "Gespeichert, aber die Ansicht konnte nicht aktualisiert werden: {{error}}",
     "ready": "bereit",
     "resolve": "Lösen",
     "reported": "gemeldet",

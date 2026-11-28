@@ -52,6 +52,8 @@ import { apiFetch } from "../../api/client";
 import { useAuth } from "../../hooks/useAuth";
 import { useWebSocket } from "../../hooks/useWebSocket";
 import { useDraftDetails } from "../../hooks/useDraftDetails";
+import { notifyError } from "../../utils/notify";
+import i18n from "../../i18n";
 import { PhotoViewer } from "../../components/PhotoViewer";
 import { LazyImage } from "../../components/LazyImage";
 import type { TournamentDetail, Draft, Match, Pod, PlayerPhotoStatus, StandingsEntry, Cube, CubeVoteSummary } from "../../api/types";
@@ -96,6 +98,20 @@ function DownloadButton({
     }
   };
   return <Button {...props} loading={loading} onClick={handleClick} />;
+}
+
+/** A reload after a write: `useApi`'s refetch (error or null) or a draft reload. */
+type Reload = () => Promise<string | null | void> | void;
+
+/**
+ * Waits for the reloads after a successful write, so the action stays locked
+ * until the new data is on screen. A failed reload is reported, not thrown:
+ * the write itself went through.
+ */
+async function awaitRefresh(...reloads: (Promise<string | null | void> | void)[]): Promise<void> {
+  const results = await Promise.all(reloads);
+  const failed = results.find((r): r is string => typeof r === "string");
+  if (failed) notifyError(i18n.t("adminTournament.refreshFailed", { error: failed }));
 }
 
 function useTranslateError() {
@@ -160,7 +176,7 @@ function OverviewTab({
   onRefetch,
 }: {
   tournament: TournamentDetail;
-  onRefetch: () => void;
+  onRefetch: Reload;
 }) {
   const { t } = useTranslation();
   const [saving, setSaving] = useState(false);
@@ -175,7 +191,7 @@ function OverviewTab({
         method: "PATCH",
         body: JSON.stringify({ status }),
       });
-      onRefetch();
+      await awaitRefresh(onRefetch());
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error");
     } finally {
@@ -257,7 +273,7 @@ function OverviewTab({
 
 // ─── Cubes Tab ────────────────────────────────────────────────────────────────
 
-function CubesTab({ tournament, onRefetch }: { tournament: TournamentDetail; onRefetch: () => void }) {
+function CubesTab({ tournament, onRefetch }: { tournament: TournamentDetail; onRefetch: Reload }) {
   const { t } = useTranslation();
   const { data: allCubes, refetch: refetchCubes } = useApi<Cube[]>("/cubes");
   const { data: voteSummary } = useApi<CubeVoteSummary[]>(`/tournaments/${tournament.id}/votes/summary`);
@@ -291,7 +307,7 @@ function CubesTab({ tournament, onRefetch }: { tournament: TournamentDetail; onR
         method: "POST",
         body: JSON.stringify({ cube_id: cubeId }),
       });
-      onRefetch();
+      await awaitRefresh(onRefetch());
     } catch (e) {
       setError(e instanceof Error ? e.message : t("common.error"));
     } finally {
@@ -306,7 +322,7 @@ function CubesTab({ tournament, onRefetch }: { tournament: TournamentDetail; onR
       await apiFetch(`/tournaments/${tournament.id}/cubes/${cubeId}`, {
         method: "DELETE",
       });
-      onRefetch();
+      await awaitRefresh(onRefetch());
     } catch (e) {
       setError(e instanceof Error ? e.message : t("common.error"));
     } finally {
@@ -345,8 +361,7 @@ function CubesTab({ tournament, onRefetch }: { tournament: TournamentDetail; onR
         method: "POST",
         body: JSON.stringify({ cube_id: cube.id }),
       });
-      refetchCubes();
-      onRefetch();
+      await awaitRefresh(refetchCubes(), onRefetch());
       setCreateOpen(false);
       setNewCobraId("");
       setNewMaxPlayers("");
@@ -514,7 +529,7 @@ function PlayersTab({
   onRefetch,
 }: {
   tournament: TournamentDetail;
-  onRefetch: () => void;
+  onRefetch: Reload;
 }) {
   const { t } = useTranslation();
   const { token, setToken } = useAuth();
@@ -544,7 +559,7 @@ function PlayersTab({
       await apiFetch(`/tournaments/${tournament.id}/players/${playerId}/drop`, {
         method: "PATCH",
       });
-      onRefetch();
+      await awaitRefresh(onRefetch());
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error");
     } finally {
@@ -708,7 +723,7 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
           body: JSON.stringify({ minutes }),
         });
       }
-      refetch();
+      await awaitRefresh(refetch());
     } catch (e) {
       setError(translateError(e instanceof Error ? e.message : "Error"));
     } finally {
@@ -723,7 +738,7 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
         method: "POST",
         body: JSON.stringify({ minutes }),
       });
-      refetch();
+      await awaitRefresh(refetch());
     } catch (e) {
       setError(translateError(e instanceof Error ? e.message : "Error"));
     } finally {
@@ -738,7 +753,7 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
         method: "POST",
         body: JSON.stringify({ minutes: 0 }),
       });
-      refetch();
+      await awaitRefresh(refetch());
     } catch (e) {
       setError(translateError(e instanceof Error ? e.message : "Error"));
     } finally {
@@ -755,6 +770,22 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
     useDraftDetails(tournamentId, drafts, refetch);
   useWebSocket(tournamentId, handleEvent);
 
+  // Expanded drafts. At first the latest one; a draft that appears later (e.g.
+  // just generated) opens as well, without closing what the admin has open.
+  const [openDrafts, setOpenDrafts] = useState<string[]>([]);
+  const [seenDraftIds, setSeenDraftIds] = useState<string | null>(null);
+  const draftIdsKey = drafts ? drafts.map((d) => d.id).join(",") : null;
+  if (drafts && draftIdsKey !== seenDraftIds) {
+    const seen = seenDraftIds === null ? null : new Set(seenDraftIds.split(","));
+    setSeenDraftIds(draftIdsKey);
+    if (seen === null) {
+      if (drafts.length > 0) setOpenDrafts([`draft-${Math.max(...drafts.map((d) => d.round_number))}`]);
+    } else {
+      const added = drafts.filter((d) => !seen.has(d.id)).map((d) => `draft-${d.round_number}`);
+      if (added.length > 0) setOpenDrafts((prev) => [...prev, ...added]);
+    }
+  }
+
   const simulateResults = async (withConflicts: boolean) => {
     setSimulating(withConflicts ? "conflicts" : "results");
     setError(null);
@@ -763,8 +794,7 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
         method: "POST",
         body: JSON.stringify({ with_conflicts: withConflicts }),
       });
-      refetch();
-      reloadAllDrafts();
+      await awaitRefresh(refetch(), reloadAllDrafts());
     } catch (e) {
       setError(translateError(e instanceof Error ? e.message : "Error"));
     } finally {
@@ -780,8 +810,7 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
         method: "POST",
         body: JSON.stringify({ incomplete }),
       });
-      refetch();
-      reloadAllDrafts();
+      await awaitRefresh(refetch(), reloadAllDrafts());
     } catch (e) {
       setError(translateError(e instanceof Error ? e.message : "Error"));
     } finally {
@@ -797,7 +826,7 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
         method: "POST",
         body: JSON.stringify({ skip_photo_check: skipPhotoCheck }),
       });
-      refetch();
+      await awaitRefresh(refetch());
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Error";
       if (msg.toLowerCase().includes("photo") && !skipPhotoCheck) {
@@ -822,8 +851,7 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
           body: JSON.stringify({ skip_photo_check: skipPhotoCheck }),
         }
       );
-      refetch();
-      reloadDraft(draftId);
+      await awaitRefresh(refetch(), reloadDraft(draftId));
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Error";
       if (msg.toLowerCase().includes("photo") && !skipPhotoCheck) {
@@ -846,9 +874,8 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
         `/tournaments/${tournamentId}/drafts/${resolveState.draftId}/matches/${resolveState.match.id}/resolve`,
         { method: "POST", body: JSON.stringify({ player1_wins: resolveState.p1Wins, player2_wins: resolveState.p2Wins }) }
       );
+      await awaitRefresh(refetch(), reloadDraft(resolveState.draftId));
       setResolveState(null);
-      refetch();
-      reloadDraft(resolveState.draftId);
     } catch (e) {
       setError(translateError(e instanceof Error ? e.message : "Error"));
     } finally {
@@ -907,7 +934,9 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
       {drafts && drafts.length > 0 && (
       <Accordion
         variant="separated"
-        defaultValue={`draft-${Math.max(...drafts.map((d) => d.round_number))}`}
+        multiple
+        value={openDrafts}
+        onChange={setOpenDrafts}
         styles={{ item: { borderRadius: 8 } }}
       >
       {[...drafts].reverse().map((draft) => {
