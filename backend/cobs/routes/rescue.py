@@ -1,15 +1,16 @@
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from cobs.auth.dependencies import require_admin
 from cobs.database import get_db
 from cobs.logic.points import count_reported, reaggregate_players
 from cobs.logic.ws_manager import manager
-from cobs.models.draft import Draft, Pod
+from cobs.models.draft import Draft, DraftStatus, Pod, PodPlayer
 from cobs.models.match import Match
+from cobs.models.photo import DraftPhoto
 from cobs.models.tournament import Tournament, TournamentStatus
 from cobs.models.user import User
 from cobs.schemas.rescue import ConfirmRequest
@@ -112,3 +113,89 @@ async def reset_round(
         "swiss_round": swiss_round,
         "deleted_matches": deleted_matches,
     }
+
+
+@router.post("/reset")
+async def reset_draft(
+    tournament_id: uuid.UUID,
+    draft_id: uuid.UUID,
+    body: ConfirmRequest,
+    admin: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """Delete the latest draft with its pods and matches; refuse if it has photos."""
+    result = await db.execute(
+        select(Draft, Tournament)
+        .join(Tournament, Draft.tournament_id == Tournament.id)
+        .where(Draft.id == draft_id, Tournament.id == tournament_id)
+    )
+    row = result.one_or_none()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Draft not found")
+    draft, tournament = row
+
+    if tournament.status == TournamentStatus.FINISHED:
+        raise HTTPException(status_code=400, detail="Turnier ist beendet")
+    if await _has_later_draft(draft, db):
+        raise HTTPException(
+            status_code=409, detail="Nur der letzte Draft kann zurückgesetzt werden"
+        )
+
+    photos = (
+        await db.execute(
+            select(func.count()).select_from(DraftPhoto).where(DraftPhoto.draft_id == draft_id)
+        )
+    ).scalar_one()
+    if photos > 0:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Draft hat {photos} Fotos und kann nicht zurückgesetzt werden",
+        )
+
+    pod_ids = select(Pod.id).where(Pod.draft_id == draft_id)
+    matches_result = await db.execute(select(Match).where(Match.pod_id.in_(pod_ids)))
+    reported = count_reported(matches_result.scalars().all())
+    if reported > 0 and not body.force:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Draft hat schon {reported} gemeldete Ergebnisse. "
+            "Zurücksetzen bitte bestätigen.",
+        )
+
+    # Read everything needed later before the delete expires it
+    pp_result = await db.execute(
+        select(PodPlayer.tournament_player_id).where(PodPlayer.pod_id.in_(pod_ids))
+    )
+    player_ids = list(pp_result.scalars().all())
+    round_number = draft.round_number
+    draft_id_str = str(draft.id)
+
+    await db.execute(delete(Match).where(Match.pod_id.in_(pod_ids)))
+    await db.execute(delete(PodPlayer).where(PodPlayer.pod_id.in_(pod_ids)))
+    await db.execute(delete(Pod).where(Pod.draft_id == draft_id))
+    await db.execute(delete(Draft).where(Draft.id == draft_id))
+    # The session still holds the deleted rows; drop them so the
+    # re-aggregation below only sees what is left in the database.
+    db.expire_all()
+    await reaggregate_players(player_ids, db)
+
+    previous = (
+        await db.execute(
+            select(Draft).where(
+                Draft.tournament_id == tournament_id,
+                Draft.round_number == round_number - 1,
+            )
+        )
+    ).scalar_one_or_none()
+    if previous is not None:
+        previous.status = DraftStatus.ACTIVE
+    else:
+        tournament = (
+            await db.execute(select(Tournament).where(Tournament.id == tournament_id))
+        ).scalar_one()
+        tournament.status = TournamentStatus.VOTING
+    await db.commit()
+
+    await manager.broadcast(str(tournament_id), "draft_reset", {"draft_id": draft_id_str})
+
+    return {"draft_id": draft_id_str, "round_number": round_number}

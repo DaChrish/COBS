@@ -412,3 +412,215 @@ class TestResetRound:
             (e, d) for _, e, d in events
         ]
         assert (tid, "round_reset") in [(t, e) for t, e, _ in events]
+
+
+async def _reset_draft(client: AsyncClient, tid: str, did: str, ah: dict, force: bool):
+    return await client.post(
+        f"/tournaments/{tid}/drafts/{did}/reset",
+        json={"force": force},
+        headers=ah,
+    )
+
+
+async def _drafts(client: AsyncClient, tid: str) -> list[dict]:
+    r = await client.get(f"/tournaments/{tid}/drafts")
+    assert r.status_code == 200
+    return r.json()
+
+
+async def _tournament_status(client: AsyncClient, tid: str) -> str:
+    r = await client.get(f"/tournaments/{tid}")
+    assert r.status_code == 200
+    return r.json()["status"]
+
+
+async def _finish_draft_and_start_next(
+    client: AsyncClient, tid: str, did: str, ah: dict, pods: list[dict]
+) -> str:
+    """Play all three swiss rounds of the draft, then create the next one."""
+    for _ in range(3):
+        for pod in pods:
+            await _pair(client, tid, did, ah, pod["id"])
+        await _simulate(client, tid, ah)
+    draft2 = await client.post(
+        f"/tournaments/{tid}/drafts", json={"skip_photo_check": True}, headers=ah
+    )
+    assert draft2.status_code == 201, draft2.text
+    return draft2.json()["id"]
+
+
+class TestResetDraft:
+    async def test_reset_fresh_draft(self, client):
+        tid, did, ah, pods = await _setup(client)
+
+        r = await _reset_draft(client, tid, did, ah, force=False)
+        assert r.status_code == 200
+        assert r.json() == {"draft_id": did, "round_number": 1}
+        assert await _drafts(client, tid) == []
+        assert await _tournament_status(client, tid) == "VOTING"
+
+    async def test_reset_then_recreate_gets_round_one(self, client):
+        tid, did, ah, pods = await _setup(client)
+        r = await _reset_draft(client, tid, did, ah, force=False)
+        assert r.status_code == 200
+
+        again = await client.post(f"/tournaments/{tid}/drafts", headers=ah)
+        assert again.status_code == 201, again.text
+        assert again.json()["round_number"] == 1
+
+    async def test_reset_second_draft_reactivates_first(self, client):
+        tid, did, ah, pods = await _setup(client)
+        for _ in range(3):
+            for pod in pods:
+                await _pair(client, tid, did, ah, pod["id"])
+            await _simulate(client, tid, ah)
+        points_after_draft1 = {
+            pid: p["match_points"] for pid, p in (await _players(client, tid, ah)).items()
+        }
+        draft2 = await client.post(
+            f"/tournaments/{tid}/drafts", json={"skip_photo_check": True}, headers=ah
+        )
+        assert draft2.status_code == 201, draft2.text
+        did2 = draft2.json()["id"]
+
+        r = await _reset_draft(client, tid, did2, ah, force=False)
+        assert r.status_code == 200
+        assert r.json() == {"draft_id": did2, "round_number": 2}
+        drafts = await _drafts(client, tid)
+        assert [(d["round_number"], d["status"]) for d in drafts] == [(1, "ACTIVE")]
+        assert await _tournament_status(client, tid) == "DRAFTING"
+        assert {
+            pid: p["match_points"] for pid, p in (await _players(client, tid, ah)).items()
+        } == points_after_draft1
+
+    async def test_forced_reset_of_second_draft_keeps_draft1_points(self, client):
+        tid, did, ah, pods = await _setup(client)
+        for _ in range(3):
+            for pod in pods:
+                await _pair(client, tid, did, ah, pod["id"])
+            await _simulate(client, tid, ah)
+        points_after_draft1 = {
+            pid: p["match_points"] for pid, p in (await _players(client, tid, ah)).items()
+        }
+        draft2 = await client.post(
+            f"/tournaments/{tid}/drafts", json={"skip_photo_check": True}, headers=ah
+        )
+        assert draft2.status_code == 201, draft2.text
+        did2 = draft2.json()["id"]
+        for pod in draft2.json()["pods"]:
+            await _pair(client, tid, did2, ah, pod["id"])
+        await _simulate(client, tid, ah)
+        assert {
+            pid: p["match_points"] for pid, p in (await _players(client, tid, ah)).items()
+        } != points_after_draft1
+
+        r = await _reset_draft(client, tid, did2, ah, force=True)
+        assert r.status_code == 200
+        assert {
+            pid: p["match_points"] for pid, p in (await _players(client, tid, ah)).items()
+        } == points_after_draft1
+        assert await _standings(client, tid) == points_after_draft1
+        assert len(await _matches(client, tid, did)) == 24
+
+    async def test_reported_results_need_force(self, client):
+        tid, did, ah, pods = await _setup(client)
+        assert [p["pod_size"] for p in pods] == [8, 8]
+        for pod in pods:
+            await _pair(client, tid, did, ah, pod["id"])
+        await _simulate(client, tid, ah)
+
+        r = await _reset_draft(client, tid, did, ah, force=False)
+        assert r.status_code == 409
+        assert r.json()["detail"] == (
+            "Draft hat schon 8 gemeldete Ergebnisse. Zurücksetzen bitte bestätigen."
+        )
+        assert len(await _drafts(client, tid)) == 1
+        assert len(await _matches(client, tid, did)) == 8
+
+        r = await _reset_draft(client, tid, did, ah, force=True)
+        assert r.status_code == 200
+        assert all(p["match_points"] == 0 for p in (await _players(client, tid, ah)).values())
+        assert all(p["game_wins"] == 0 for p in (await _players(client, tid, ah)).values())
+        assert await _drafts(client, tid) == []
+
+    async def test_draft_with_photos_cannot_be_reset_even_with_force(
+        self, client, upload_dir
+    ):
+        tid, did, ah, pods = await _setup(client)
+        r = await client.post(
+            f"/test/tournaments/{tid}/simulate-photos",
+            json={"incomplete": False},
+            headers=ah,
+        )
+        assert r.status_code == 200, r.text
+        files_before = sorted(p.name for p in upload_dir.iterdir())
+        assert files_before
+        status_before = (
+            await client.get(f"/tournaments/{tid}/drafts/{did}/photos/status", headers=ah)
+        ).json()
+
+        r = await _reset_draft(client, tid, did, ah, force=True)
+        assert r.status_code == 409
+        detail = r.json()["detail"]
+        assert detail.startswith("Draft hat ")
+        assert detail.endswith(" Fotos und kann nicht zurückgesetzt werden")
+        assert len(await _drafts(client, tid)) == 1
+        assert sorted(p.name for p in upload_dir.iterdir()) == files_before
+        assert (
+            await client.get(f"/tournaments/{tid}/drafts/{did}/photos/status", headers=ah)
+        ).json() == status_before
+
+    async def test_only_last_draft(self, client):
+        tid, did, ah, pods = await _setup(client)
+        await _finish_draft_and_start_next(client, tid, did, ah, pods)
+
+        r = await _reset_draft(client, tid, did, ah, force=True)
+        assert r.status_code == 409
+        assert r.json()["detail"] == "Nur der letzte Draft kann zurückgesetzt werden"
+        assert len(await _drafts(client, tid)) == 2
+        assert len(await _matches(client, tid, did)) == 24
+
+    async def test_finished_tournament_blocks(self, client):
+        tid, did, ah, pods = await _setup(client)
+        r = await client.patch(f"/tournaments/{tid}", json={"status": "FINISHED"}, headers=ah)
+        assert r.status_code == 200, r.text
+
+        r = await _reset_draft(client, tid, did, ah, force=True)
+        assert r.status_code == 400
+        assert r.json()["detail"] == "Turnier ist beendet"
+        assert len(await _drafts(client, tid)) == 1
+
+    async def test_foreign_tournament_is_404(self, client):
+        tid, did, ah, pods = await _setup(client)
+        other = await client.post(
+            "/test/tournament",
+            json={"num_players": 8, "num_cubes": 1, "seed": 8},
+            headers=ah,
+        )
+        assert other.status_code == 201
+        other_tid = other.json()["tournament_id"]
+
+        r = await _reset_draft(client, other_tid, did, ah, force=True)
+        assert r.status_code == 404
+        assert r.json()["detail"] == "Draft not found"
+        assert len(await _drafts(client, tid)) == 1
+
+    async def test_requires_admin(self, client):
+        tid, did, ah, pods = await _setup(client)
+        login = await client.post(
+            "/auth/login", json={"username": "Spieler 1", "password": "test"}
+        )
+        assert login.status_code == 200
+        ph = {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+        r = await _reset_draft(client, tid, did, ph, force=True)
+        assert r.status_code == 403
+        assert len(await _drafts(client, tid)) == 1
+
+    async def test_broadcasts_draft_reset(self, client, monkeypatch):
+        tid, did, ah, pods = await _setup(client)
+        events = _collect_broadcasts(monkeypatch)
+
+        r = await _reset_draft(client, tid, did, ah, force=False)
+        assert r.status_code == 200
+        assert (tid, "draft_reset", {"draft_id": did}) in events
