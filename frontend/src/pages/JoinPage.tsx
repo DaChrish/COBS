@@ -2,9 +2,10 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Container, Paper, Title, TextInput, PasswordInput, Button, Text, Stack, Center, Alert } from "@mantine/core";
 import { IconCube, IconAlertCircle } from "@tabler/icons-react";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { apiFetch } from "../api/client";
 import { useAuth } from "../hooks/useAuth";
+import { TRANS_PLAIN_VALUES } from "../i18n/trans";
 
 export function JoinPage() {
   const { t } = useTranslation();
@@ -40,7 +41,7 @@ export function JoinPage() {
     try {
       const res = await apiFetch<{ access_token: string }>("/tournaments/join", {
         method: "POST",
-        body: JSON.stringify({ join_code: joinCode, username, password }),
+        body: JSON.stringify({ join_code: joinCode, username: username.trim(), password }),
       });
       await setToken(res.access_token);
       navigate("/");
@@ -59,7 +60,10 @@ export function JoinPage() {
           <Stack align="center" mb="xl">
             <IconCube size={48} color="var(--mantine-color-blue-6)" />
             <Title order={1}>{t("join.title")}</Title>
-            <Text size="sm" c="dimmed" dangerouslySetInnerHTML={{ __html: t("join.loggedInAs", { username: user.username }) }} />
+            <Text size="sm" c="dimmed">
+              <Trans i18nKey="join.loggedInAs" values={{ username: user.username }} components={{ strong: <strong /> }}
+                {...TRANS_PLAIN_VALUES} />
+            </Text>
           </Stack>
           <Paper withBorder shadow="md" p="xl" radius="md">
             <form onSubmit={handleJoinAuthenticated}>
@@ -90,7 +94,8 @@ export function JoinPage() {
               {error && <Alert color="red" icon={<IconAlertCircle size={16} />}>{error}</Alert>}
               <TextInput label={t("join.joinCode")} placeholder={t("join.joinCodePlaceholder")} required value={joinCode}
                 onChange={(e) => setJoinCode(e.target.value.toUpperCase())} maxLength={8} />
-              <TextInput label={t("join.username")} required value={username} onChange={(e) => setUsername(e.target.value)} />
+              <TextInput label={t("join.username")} required value={username} onChange={(e) => setUsername(e.target.value)}
+                maxLength={50} />
               <PasswordInput label={t("join.password")} description={t("join.passwordDescription")}
                 required value={password} onChange={(e) => setPassword(e.target.value)} />
               <Button type="submit" fullWidth loading={loading}>{t("join.joinButton")}</Button>

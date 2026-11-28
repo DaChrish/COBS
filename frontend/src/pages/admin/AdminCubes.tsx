@@ -28,10 +28,11 @@ import {
   IconChevronDown,
   IconChevronUp,
 } from "@tabler/icons-react";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { useApi } from "../../hooks/useApi";
 import { apiFetch } from "../../api/client";
 import { MarkdownNotes } from "../../components/MarkdownNotes";
+import { TRANS_PLAIN_VALUES } from "../../i18n/trans";
 import type { Cube } from "../../api/types";
 
 interface CubeCobraPreview {
@@ -377,7 +378,10 @@ export function AdminCubes() {
       <Modal opened={confirmDelete !== null} onClose={() => setConfirmDelete(null)} title={t("adminCubes.deleteTitle")} size="sm">
         {confirmDelete && (
           <Stack>
-            <Text size="sm" dangerouslySetInnerHTML={{ __html: t("adminCubes.deleteConfirm", { name: confirmDelete.name }) }} />
+            <Text size="sm">
+              <Trans i18nKey="adminCubes.deleteConfirm" values={{ name: confirmDelete.name }} components={{ strong: <strong /> }}
+                {...TRANS_PLAIN_VALUES} />
+            </Text>
             <Group justify="flex-end" gap="xs">
               <Button variant="light" size="xs" onClick={() => setConfirmDelete(null)}>{t("common.cancel")}</Button>
               <Button color="red" size="xs" onClick={deleteCube}>{t("common.delete")}</Button>

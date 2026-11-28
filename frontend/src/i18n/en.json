@@ -68,7 +68,10 @@
   },
   "account": {
     "title": "Account",
+    "currentPassword": "Current Password",
     "newPassword": "New Password",
+    "passwordHint": "At least 8 characters",
+    "passwordTooShort": "The new password must have at least 8 characters",
     "confirm": "Confirm",
     "changePassword": "Change Password",
     "passwordChanged": "Password changed",

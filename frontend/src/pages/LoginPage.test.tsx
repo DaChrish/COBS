@@ -1,0 +1,46 @@
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import { apiFetch } from "../api/client";
+import de from "../i18n/de.json";
+import { AuthProvider } from "../hooks/useAuth";
+import { renderWithProviders } from "../test/render";
+import { LoginPage } from "./LoginPage";
+
+vi.mock("../api/client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../api/client")>();
+  return { ...actual, apiFetch: vi.fn() };
+});
+
+const mockFetch = vi.mocked(apiFetch);
+
+function renderPage() {
+  return renderWithProviders(
+    <AuthProvider>
+      <LoginPage />
+    </AuthProvider>
+  );
+}
+
+describe("LoginPage", () => {
+  it("sends the trimmed username", async () => {
+    mockFetch.mockReset();
+    mockFetch
+      .mockResolvedValueOnce({ access_token: "tok" })
+      .mockResolvedValueOnce({ id: "u1", username: "Max", is_admin: false });
+    renderPage();
+
+    await userEvent.type(screen.getByLabelText(de.login.username, { exact: false }), " Max ");
+    await userEvent.type(screen.getByLabelText(de.login.password, { exact: false }), "geheim");
+    await userEvent.click(screen.getByRole("button", { name: de.login.loginButton }));
+
+    await waitFor(() => expect(mockFetch).toHaveBeenCalledWith("/auth/login", expect.anything()));
+    const body = JSON.parse(mockFetch.mock.calls[0][1]!.body as string);
+    expect(body).toEqual({ username: "Max", password: "geheim" });
+  });
+
+  it("limits the username to 50 characters", () => {
+    renderPage();
+    expect(screen.getByLabelText(de.login.username, { exact: false })).toHaveAttribute("maxlength", "50");
+  });
+});

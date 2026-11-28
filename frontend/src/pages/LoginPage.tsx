@@ -19,7 +19,7 @@ export function LoginPage() {
     setError("");
     setLoading(true);
     try {
-      await login(username, password);
+      await login(username.trim(), password);
       navigate("/");
     } catch (err) {
       setError(err instanceof Error ? err.message : t("login.loginFailed"));
@@ -40,7 +40,8 @@ export function LoginPage() {
           <form onSubmit={handleSubmit}>
             <Stack>
               {error && <Alert color="red" icon={<IconAlertCircle size={16} />}>{error}</Alert>}
-              <TextInput label={t("login.username")} required value={username} onChange={(e) => setUsername(e.target.value)} />
+              <TextInput label={t("login.username")} required value={username} onChange={(e) => setUsername(e.target.value)}
+                maxLength={50} />
               <PasswordInput label={t("login.password")} required value={password} onChange={(e) => setPassword(e.target.value)} />
               <Button type="submit" fullWidth loading={loading}>{t("login.loginButton")}</Button>
             </Stack>
