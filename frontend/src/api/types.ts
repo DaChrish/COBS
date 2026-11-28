@@ -115,6 +115,8 @@ export interface Match {
   id: string;
   pod_id: string;
   swiss_round: number;
+  /** Fixed when pairings are created; null for a bye. */
+  table_number: number | null;
   player1_id: string;
   player1_username: string;
   player2_id: string | null;

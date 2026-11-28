@@ -155,24 +155,6 @@ export function DraftPage() {
     (m) => m.player1_id === myPlayer?.id || m.player2_id === myPlayer?.id
   ) ?? [];
 
-  // Compute stable table number for my matches based on pod offsets
-  const tableNumbers: Record<string, number> = {};
-  if (draft && matches) {
-    let tblOffset = 1;
-    for (const p of draft.pods) {
-      const maxMatches = Math.floor(p.pod_size / 2);
-      const podNonByes = matches.filter((m) => m.pod_id === p.id && !m.is_bye);
-      const rounds = [...new Set(podNonByes.map((m) => m.swiss_round))];
-      for (const round of rounds) {
-        let t = tblOffset;
-        for (const m of podNonByes.filter((m) => m.swiss_round === round)) {
-          tableNumbers[m.id] = t++;
-        }
-      }
-      tblOffset += maxMatches;
-    }
-  }
-
   // Reloads the matches in the background; a failure is reported, not thrown.
   const reloadMatches = () => {
     void refetchMatches().then((reloadError) => {
@@ -316,7 +298,7 @@ export function DraftPage() {
                 <Stack key={round} gap="xs">
                   {rounds.length > 1 && <Text size="xs" c="dimmed" fw={600}>Swiss {round}</Text>}
                   {roundMatches.map((m) => (
-                    <MatchCard key={m.id} match={m} myPlayerId={myPlayer?.id} onReport={setReportMatch} tableNumber={tableNumbers[m.id]}
+                    <MatchCard key={m.id} match={m} myPlayerId={myPlayer?.id} onReport={setReportMatch} tableNumber={m.table_number ?? undefined}
                       needsCheckoutPhoto={photosLoaded && m.swiss_round >= 3 && myPhotos.RETURNED.length === 0} />
                   ))}
                 </Stack>

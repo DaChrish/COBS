@@ -963,26 +963,6 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
       {[...drafts].reverse().map((draft) => {
         const allDraftMatches = matchesByDraft[draft.id] ?? [];
         const currentSwiss = allDraftMatches.length > 0 ? Math.max(...allDraftMatches.map((m) => m.swiss_round)) : 0;
-        // Compute stable table numbers per pod based on pod sizes
-        const podTableOffset: Record<string, number> = {};
-        let tblOffset = 1;
-        for (const p of draft.pods) {
-          podTableOffset[p.id] = tblOffset;
-          const maxMatches = Math.floor(p.pod_size / 2);
-          tblOffset += maxMatches;
-        }
-        const tableNumbers: Record<string, number> = {};
-        for (const p of draft.pods) {
-          let podTbl = podTableOffset[p.id];
-          const podNonByes = allDraftMatches.filter((m) => m.pod_id === p.id && !m.is_bye);
-          const rounds = [...new Set(podNonByes.map((m) => m.swiss_round))];
-          for (const round of rounds) {
-            let t = podTableOffset[p.id];
-            for (const m of podNonByes.filter((m) => m.swiss_round === round)) {
-              tableNumbers[m.id] = t++;
-            }
-          }
-        }
         return (
         <Accordion.Item key={draft.id} value={`draft-${draft.round_number}`}>
           <Accordion.Control>
@@ -1212,9 +1192,9 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
                                         style={{ borderRadius: 4, cursor: m.is_bye ? undefined : "pointer" }}
                                         bg={m.has_conflict ? "var(--mantine-color-red-light)" : undefined}
                                         onClick={openMatchModal}>
-                                        {tableNumbers[m.id] && (
+                                        {m.table_number && (
                                           <Text size="xs" c="dimmed" w={24} ta="center" style={{ flexShrink: 0 }}>
-                                            T{tableNumbers[m.id]}
+                                            T{m.table_number}
                                           </Text>
                                         )}
                                         <Text size="sm" fw={500} style={{ flex: 1 }}>

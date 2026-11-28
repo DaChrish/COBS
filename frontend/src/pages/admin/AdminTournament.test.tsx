@@ -59,7 +59,7 @@ function draft(id: string, round: number): Draft {
 
 function match(draftId: string): Match {
   return {
-    id: "m1", pod_id: `${draftId}-p1`, swiss_round: 1,
+    id: "m1", pod_id: `${draftId}-p1`, swiss_round: 1, table_number: 1,
     player1_id: "tp1", player1_username: "max", player2_id: "tp2", player2_username: "eva",
     player1_wins: 0, player2_wins: 0, is_bye: false, reported: false, has_conflict: false, editable: true,
     p1_reported_p1_wins: null, p1_reported_p2_wins: null, p2_reported_p1_wins: null, p2_reported_p2_wins: null,
@@ -267,6 +267,27 @@ describe("AdminTournament", () => {
     await user.clear(p2);
     await user.type(p2, "0");
     expect(submit).toBeEnabled();
+  });
+
+  it("shows the stored table number regardless of list order", async () => {
+    const d = draft("d1", 1);
+    d.pods[0].pod_size = 4;
+    // Listed in reverse: counting the list would put max/eva at T1 and ina/ole at T2.
+    matches = {
+      d1: [
+        { ...match("d1"), table_number: 2 },
+        {
+          ...match("d1"), id: "m2", table_number: 1,
+          player1_id: "tp5", player1_username: "ina", player2_id: "tp6", player2_username: "ole",
+        },
+      ],
+    };
+    drafts = [d];
+    const user = await openDraftsTab();
+    await user.click(await screen.findByRole("button", { name: /Swiss 1/ }));
+
+    expect(screen.getByText("T2").parentElement).toHaveTextContent("max");
+    expect(screen.getByText("T1").parentElement).toHaveTextContent("ina");
   });
 
   it("the timer inputs do not accept more than 600 minutes", async () => {

@@ -274,7 +274,7 @@ function openMatch(meAsPlayer: 1 | 2): Match {
   const other = { id: "tp9", username: "eva" };
   const [p1, p2] = meAsPlayer === 1 ? [me, other] : [other, me];
   return {
-    id: "m1", pod_id: "p1", swiss_round: 1,
+    id: "m1", pod_id: "p1", swiss_round: 1, table_number: 1,
     player1_id: p1.id, player1_username: p1.username, player2_id: p2.id, player2_username: p2.username,
     player1_wins: 0, player2_wins: 0, is_bye: false, reported: false, has_conflict: false, editable: true,
     p1_reported_p1_wins: null, p1_reported_p2_wins: null, p2_reported_p1_wins: null, p2_reported_p2_wins: null,
@@ -317,6 +317,23 @@ function reportBodies() {
     .filter(([path]) => path === REPORT_PATH)
     .map(([, init]) => JSON.parse(String(init?.body)));
 }
+
+describe("DraftPage table number", () => {
+  it("shows the stored table number regardless of list order", async () => {
+    // Listed first, but at table 3: counting the list would put my match at table 2.
+    const other: Match = {
+      ...openMatch(1), id: "m2", table_number: 3,
+      player1_id: "tp5", player1_username: "ina", player2_id: "tp6", player2_username: "ole",
+    };
+    matches = [other, { ...openMatch(1), table_number: 4 }];
+    mockFetch.mockResolvedValue(NO_PHOTOS as never);
+
+    renderPage();
+
+    expect(await screen.findByText("T4")).toBeInTheDocument();
+    expect(screen.queryByText("T2")).not.toBeInTheDocument();
+  });
+});
 
 describe("DraftPage match report", () => {
   it.each([
