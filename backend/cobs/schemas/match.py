@@ -8,6 +8,7 @@ class MatchResponse(BaseModel):
     id: uuid.UUID
     pod_id: uuid.UUID
     swiss_round: int
+    table_number: int | None
     player1_id: uuid.UUID
     player1_username: str
     player2_id: uuid.UUID | None

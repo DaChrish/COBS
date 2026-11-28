@@ -46,6 +46,30 @@ def _pod_local_points(matches: list, player_ids: list[str]) -> dict[str, int]:
     return points
 
 
+async def _first_table_of_pod(pod: Pod, db: AsyncSession) -> int:
+    """First table number of a pod's fixed range.
+
+    Each pod of a draft owns floor(pod_size / 2) tables, laid out in pod_number
+    order. Every swiss round of the pod starts again at this number.
+    """
+    result = await db.execute(
+        select(Pod.pod_size).where(
+            Pod.draft_id == pod.draft_id, Pod.pod_number < pod.pod_number
+        )
+    )
+    return 1 + sum(size // 2 for size in result.scalars().all())
+
+
+# Fully determined match order: round, pod, table (byes last), id.
+MATCH_ORDER = (
+    Match.swiss_round,
+    Pod.pod_number,
+    Match.table_number.is_(None),
+    Match.table_number,
+    Match.id,
+)
+
+
 router = APIRouter(
     prefix="/tournaments/{tournament_id}/drafts/{draft_id}",
     tags=["matches"],
@@ -178,10 +202,16 @@ async def generate_pairings(
 
         result = generate_swiss_pairings(players, prev_matches, prev_byes)
 
+        next_table = await _first_table_of_pod(pod, db)
         for pairing in result.pairings:
+            table_number = None
+            if not pairing.is_bye:
+                table_number = next_table
+                next_table += 1
             match = Match(
                 pod_id=pod.id,
                 swiss_round=current_round,
+                table_number=table_number,
                 player1_id=uuid.UUID(pairing.player1_id),
                 player2_id=uuid.UUID(pairing.player2_id) if pairing.player2_id else None,
                 is_bye=pairing.is_bye,
@@ -320,10 +350,16 @@ async def generate_pod_pairings(
     result = generate_swiss_pairings(players, prev_matches, prev_byes)
 
     new_matches: list[Match] = []
+    next_table = await _first_table_of_pod(pod, db)
     for pairing in result.pairings:
+        table_number = None
+        if not pairing.is_bye:
+            table_number = next_table
+            next_table += 1
         match = Match(
             pod_id=pod_id,
             swiss_round=current_round,
+            table_number=table_number,
             player1_id=uuid.UUID(pairing.player1_id),
             player2_id=uuid.UUID(pairing.player2_id) if pairing.player2_id else None,
             is_bye=pairing.is_bye,
@@ -352,12 +388,13 @@ async def generate_pod_pairings(
     # Return matches for THIS pod
     match_result = await db.execute(
         select(Match)
+        .join(Pod)
         .where(Match.pod_id == pod_id)
         .options(
             selectinload(Match.player1).selectinload(TournamentPlayer.user),
             selectinload(Match.player2).selectinload(TournamentPlayer.user),
         )
-        .order_by(Match.swiss_round)
+        .order_by(*MATCH_ORDER)
     )
     matches = match_result.scalars().all()
     max_round = max((m.swiss_round for m in matches), default=0)
@@ -366,6 +403,7 @@ async def generate_pod_pairings(
             id=m.id,
             pod_id=m.pod_id,
             swiss_round=m.swiss_round,
+            table_number=m.table_number,
             player1_id=m.player1_id,
             player1_username=m.player1.user.username,
             player2_id=m.player2_id,
@@ -644,7 +682,7 @@ async def _get_draft_matches(draft_id: uuid.UUID, db: AsyncSession) -> list[Matc
             selectinload(Match.player1).selectinload(TournamentPlayer.user),
             selectinload(Match.player2).selectinload(TournamentPlayer.user),
         )
-        .order_by(Match.swiss_round, Match.pod_id)
+        .order_by(*MATCH_ORDER)
     )
     matches = result.scalars().all()
 
@@ -673,6 +711,7 @@ async def _get_draft_matches(draft_id: uuid.UUID, db: AsyncSession) -> list[Matc
             id=m.id,
             pod_id=m.pod_id,
             swiss_round=m.swiss_round,
+            table_number=m.table_number,
             player1_id=m.player1_id,
             player1_username=m.player1.user.username,
             player2_id=m.player2_id,
@@ -708,6 +747,7 @@ async def _match_to_response(match: Match, db: AsyncSession) -> MatchResponse:
         id=match.id,
         pod_id=match.pod_id,
         swiss_round=match.swiss_round,
+        table_number=match.table_number,
         player1_id=match.player1_id,
         player1_username=p1_user.user.username,
         player2_id=match.player2_id,
@@ -766,7 +806,7 @@ async def get_pairings_pdf(
             selectinload(Match.player1).selectinload(TournamentPlayer.user),
             selectinload(Match.player2).selectinload(TournamentPlayer.user),
         )
-        .order_by(Match.pod_id, Match.swiss_round)
+        .order_by(*MATCH_ORDER)
     )
     all_matches = matches_result.scalars().all()
 
@@ -783,7 +823,6 @@ async def get_pairings_pdf(
     round_label = f"Draft {draft.round_number} - Runde {current_round} Pairings"
 
     pods_data = []
-    table_number = 1
     for pod in pods:
         pod_matches = [m for m in current_matches if m.pod_id == pod.id and not m.is_bye]
         pod_byes = [m for m in current_matches if m.pod_id == pod.id and m.is_bye]
@@ -791,11 +830,10 @@ async def get_pairings_pdf(
         matches_data = []
         for m in pod_matches:
             matches_data.append({
-                "table": table_number,
+                "table": m.table_number,
                 "player1": m.player1.user.username,
                 "player2": m.player2.user.username if m.player2 else "\u2014",
             })
-            table_number += 1
         byes_data = [m.player1.user.username for m in pod_byes]
         pods_data.append({
             "pod_name": f"Pod {pod.pod_number} \u00b7 {cube_name}",

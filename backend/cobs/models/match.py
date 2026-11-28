@@ -14,6 +14,8 @@ class Match(TimestampMixin, Base):
         ForeignKey("pods.id", ondelete="CASCADE")
     )
     swiss_round: Mapped[int] = mapped_column(Integer)
+    # Fixed when pairings are created; NULL for a bye. Players sit down by it.
+    table_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     player1_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("tournament_players.id", ondelete="CASCADE")

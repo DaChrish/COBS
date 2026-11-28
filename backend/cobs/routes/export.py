@@ -22,6 +22,7 @@ from cobs.models.match import Match
 from cobs.models.photo import DraftPhoto
 from cobs.models.tournament import Tournament, TournamentPlayer, TournamentStatus
 from cobs.models.user import User
+from cobs.routes.matches import MATCH_ORDER
 
 router = APIRouter(tags=["export"])
 
@@ -149,7 +150,7 @@ async def _build_draft_zip_content(
             selectinload(Match.player1).selectinload(TournamentPlayer.user),
             selectinload(Match.player2).selectinload(TournamentPlayer.user),
         )
-        .order_by(Match.pod_id, Match.swiss_round)
+        .order_by(*MATCH_ORDER)
     )
     all_matches = matches_result.scalars().all()
 
@@ -160,7 +161,6 @@ async def _build_draft_zip_content(
             round_label_r = f"Draft {draft.round_number} - Swiss {sr} Ergebnisse"
 
             results_pods_data = []
-            table_number = 1
             for pod in sorted(draft.pods, key=lambda p: p.pod_number):
                 pod_matches = [m for m in round_matches if m.pod_id == pod.id and not m.is_bye]
                 pod_byes = [m for m in round_matches if m.pod_id == pod.id and m.is_bye]
@@ -177,13 +177,12 @@ async def _build_draft_zip_content(
                         result_str = "-"
                         status = "Offen"
                     matches_data.append({
-                        "table": table_number,
+                        "table": m.table_number,
                         "player1": m.player1.user.username,
                         "result": result_str,
                         "player2": m.player2.user.username if m.player2 else "-",
                         "status": status,
                     })
-                    table_number += 1
                 byes_data = [m.player1.user.username for m in pod_byes]
                 results_pods_data.append({
                     "pod_name": f"Pod {pod.pod_number} - {cube_name}",
