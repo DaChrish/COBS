@@ -53,6 +53,7 @@ const SERVER_MESSAGES: Rule[] = [
   { pattern: /^Kein Timer gesetzt$/, key: "errors.server.noTimer" },
   { pattern: /^Timer ist schon pausiert$/, key: "errors.server.timerAlreadyPaused" },
   { pattern: /^Timer ist nicht pausiert$/, key: "errors.server.timerNotPaused" },
+  { pattern: /^Ein Bye hat kein Ergebnis$/, key: "errors.server.byeHasNoResult" },
   // Formerly translateError on the admin page; matched anywhere, any case.
   { pattern: /missing pool\/deck photo/i, key: "translateError.missingPoolDeck", values: playerCount },
   { pattern: /missing returned photo/i, key: "translateError.missingReturned", values: playerCount },

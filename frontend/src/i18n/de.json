@@ -224,6 +224,8 @@
     "resolveConflict": "Konflikt lösen",
     "editMatch": "Match bearbeiten",
     "matchReadonly": "Ergebnis kann nicht mehr geändert werden — nächste Runde oder Draft wurde bereits gestartet.",
+    "correctAnyway": "Trotzdem korrigieren",
+    "correctionHint": "Punkte und Tabelle werden neu berechnet. Bereits erzeugte Pairings späterer Runden bleiben unverändert.",
     "reportedByP1": "Gemeldet von Sp.1",
     "reportedByP2": "Gemeldet von Sp.2",
     "winsFor": "Siege {{player}}",
@@ -333,7 +335,11 @@
     "paused": "Pausiert",
     "pause": "Pause",
     "resume": "Weiter",
-    "actionFailed": "Timer konnte nicht geändert werden"
+    "actionFailed": "Timer konnte nicht geändert werden",
+    "addMinutes_one": "{{count}} Minute mehr",
+    "addMinutes_other": "{{count}} Minuten mehr",
+    "subtractMinutes_one": "{{count}} Minute weniger",
+    "subtractMinutes_other": "{{count}} Minuten weniger"
   },
   "translateError": {
     "missingPoolDeck": "POOL/DECK Fotos fehlen bei {{count}} Spieler(n). Bitte Fotos hochladen lassen.",
@@ -379,7 +385,8 @@
       "cubeAlreadyInTournament": "Dieser Cube ist schon im Turnier.",
       "noTimer": "Für diesen Pod ist kein Timer gesetzt.",
       "timerAlreadyPaused": "Der Timer ist schon pausiert.",
-      "timerNotPaused": "Der Timer ist nicht pausiert."
+      "timerNotPaused": "Der Timer ist nicht pausiert.",
+      "byeHasNoResult": "Ein Bye hat kein Ergebnis, das man ändern kann."
     },
     "validation": {
       "minLength_one": "mindestens {{count}} Zeichen",

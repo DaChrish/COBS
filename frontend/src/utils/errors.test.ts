@@ -68,6 +68,10 @@ describe("describeError", () => {
     expect(describeError(new ApiError(400, "Timer ist nicht pausiert"), t)).toBe(de.errors.server.timerNotPaused);
   });
 
+  it("translates the bye message", () => {
+    expect(describeError(new ApiError(400, "Ein Bye hat kein Ergebnis"), t)).toBe(de.errors.server.byeHasNoResult);
+  });
+
   it("keeps an unknown server message as it is", () => {
     expect(describeError(new ApiError(400, "Something new; and odd: here"), t))
       .toBe("Something new; and odd: here");

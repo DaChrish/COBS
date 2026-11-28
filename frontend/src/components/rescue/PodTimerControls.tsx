@@ -71,6 +71,7 @@ export function PodTimerControls({ tournamentId, pod, onChanged, onCancel }: Pro
       <Group gap={4} wrap="wrap">
         {ADJUST_STEPS.map((minutes) => (
           <Button key={minutes} size="sm" variant="default"
+            aria-label={t(minutes > 0 ? "timer.addMinutes" : "timer.subtractMinutes", { count: Math.abs(minutes) })}
             loading={busy === `adjust${minutes}`} disabled={locked}
             onClick={() => run(`adjust${minutes}`, "adjust", { minutes })}>
             {stepLabel(minutes)}

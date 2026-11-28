@@ -349,6 +349,69 @@ describe("AdminTournament", () => {
     expect(within(reopened).queryByText("Match gehört nicht zu diesem Draft")).not.toBeInTheDocument();
   });
 
+  it("keeps a locked result read-only until 'Trotzdem korrigieren'", async () => {
+    drafts = [draft("d1", 1)];
+    matches = { d1: [{ ...match("d1"), reported: true, player1_wins: 2, player2_wins: 0, editable: false }] };
+    const user = await openDraftsTab();
+    await user.click(await screen.findByRole("button", { name: /Swiss 1/ }));
+    await user.click(screen.getByText("2–0"));
+
+    const dialog = await screen.findByRole("dialog", { name: de.adminTournament.editMatch });
+    expect(within(dialog).getByText(de.adminTournament.matchReadonly)).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Siege max")).toBeDisabled();
+    expect(within(dialog).getByLabelText("Siege eva")).toBeDisabled();
+    expect(within(dialog).queryByRole("button", { name: de.adminTournament.setResult })).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(de.adminTournament.correctionHint)).not.toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: de.adminTournament.correctAnyway })).toBeInTheDocument();
+  });
+
+  it("sends force after 'Trotzdem korrigieren'", async () => {
+    drafts = [draft("d1", 1)];
+    matches = { d1: [{ ...match("d1"), reported: true, player1_wins: 2, player2_wins: 0, editable: false }] };
+    const user = await openDraftsTab();
+    await user.click(await screen.findByRole("button", { name: /Swiss 1/ }));
+    await user.click(screen.getByText("2–0"));
+    const dialog = await screen.findByRole("dialog", { name: de.adminTournament.editMatch });
+
+    await user.click(within(dialog).getByRole("button", { name: de.adminTournament.correctAnyway }));
+    expect(within(dialog).getByText(/Bereits erzeugte Pairings späterer Runden bleiben unverändert\./)).toBeInTheDocument();
+    expect(within(dialog).queryByText(de.adminTournament.matchReadonly)).not.toBeInTheDocument();
+    const p1 = within(dialog).getByLabelText("Siege max");
+    const p2 = within(dialog).getByLabelText("Siege eva");
+    expect(p1).toBeEnabled();
+    await user.clear(p1);
+    await user.type(p1, "0");
+    await user.clear(p2);
+    await user.type(p2, "2");
+    await user.click(within(dialog).getByRole("button", { name: de.adminTournament.setResult }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    const bodies = mockFetch.mock.calls
+      .filter(([path, init]) => init?.method === "POST" && path === "/tournaments/t1/drafts/d1/matches/m1/resolve")
+      .map(([, init]) => String(init?.body));
+    expect(bodies).toEqual(['{"player1_wins":0,"player2_wins":2,"force":true}']);
+  });
+
+  it("does not send force for an editable match", async () => {
+    drafts = [draft("d1", 1)];
+    matches = { d1: [match("d1")] };
+    const user = await openDraftsTab();
+    await user.click(await screen.findByRole("button", { name: /Swiss 1/ }));
+    await user.click(screen.getByText("⏳"));
+    const dialog = await screen.findByRole("dialog", { name: de.adminTournament.editMatch });
+    expect(within(dialog).queryByRole("button", { name: de.adminTournament.correctAnyway })).not.toBeInTheDocument();
+    const p1 = within(dialog).getByLabelText("Siege max");
+    await user.clear(p1);
+    await user.type(p1, "2");
+    await user.click(within(dialog).getByRole("button", { name: de.adminTournament.setResult }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    const bodies = mockFetch.mock.calls
+      .filter(([path, init]) => init?.method === "POST" && path === "/tournaments/t1/drafts/d1/matches/m1/resolve")
+      .map(([, init]) => String(init?.body));
+    expect(bodies).toEqual(['{"player1_wins":2,"player2_wins":0}']);
+  });
+
   it("keeps a paused timer: its controls stay and no new pod timer is offered", async () => {
     const d1 = draft("d1", 1);
     d1.pods[0] = { ...d1.pods[0], timer_ends_at: null, timer_paused_remaining: -125 };

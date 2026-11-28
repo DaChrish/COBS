@@ -60,6 +60,7 @@ import { PhotoViewer } from "../../components/PhotoViewer";
 import { LazyImage } from "../../components/LazyImage";
 import { DropConfirmModal } from "../../components/rescue/DropConfirmModal";
 import { PodTimerControls } from "../../components/rescue/PodTimerControls";
+import { useIsMobile } from "../../hooks/useIsMobile";
 import { hasTimer } from "../../utils/timer";
 import type { TournamentDetail, Draft, Match, Pod, PlayerPhotoStatus, StandingsEntry, Cube, CubeVoteSummary } from "../../api/types";
 
@@ -666,6 +667,7 @@ const POD_ACCENT_COLORS = [
 
 function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string; isTest: boolean; tournament: TournamentDetail }) {
   const { t } = useTranslation();
+  const isMobile = useIsMobile();
   const { token, setToken } = useAuth();
   const navigate = useNavigate();
   const { data: drafts, loading, refetch } = useApi<Draft[]>(
@@ -746,6 +748,8 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
   };
   const [resolveState, setResolveState] = useState<{
     match: Match; draftId: string; p1Wins: number; p2Wins: number; readonly: boolean;
+    /** The admin chose to correct a locked result anyway; saving sends force. */
+    override: boolean;
   } | null>(null);
   const [resolving, setResolving] = useState(false);
   // Shown in the dialog: the page's own error area is hidden behind it.
@@ -854,7 +858,13 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
     try {
       await apiFetch(
         `/tournaments/${tournamentId}/drafts/${resolveState.draftId}/matches/${resolveState.match.id}/resolve`,
-        { method: "POST", body: JSON.stringify({ player1_wins: resolveState.p1Wins, player2_wins: resolveState.p2Wins }) }
+        {
+          method: "POST",
+          body: JSON.stringify({
+            player1_wins: resolveState.p1Wins, player2_wins: resolveState.p2Wins,
+            ...(resolveState.override ? { force: true } : {}),
+          }),
+        }
       );
       await awaitRefresh(refetch(), reloadDraft(resolveState.draftId));
       setResolveState(null);
@@ -1139,7 +1149,7 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
                                         setResolveState({
                                           match: m, draftId: draft.id,
                                           p1Wins: p1w, p2Wins: p2w,
-                                          readonly: !m.editable,
+                                          readonly: !m.editable, override: false,
                                         });
                                       };
                                       return (
@@ -1410,6 +1420,7 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
       </Modal>
       <PhotoViewer src={fullscreenPhoto} onClose={() => setFullscreenPhoto(null)} />
       <Modal opened={resolveState !== null} onClose={() => { setResolveState(null); setResolveError(null); }}
+        fullScreen={isMobile}
         title={resolveState?.match.has_conflict ? t("adminTournament.resolveConflict") : t("adminTournament.editMatch")}>
         {resolveState && (
           <Stack>
@@ -1421,19 +1432,28 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
             {resolveState.match.p2_reported_p1_wins !== null && (
               <Text size="sm" c="dimmed">{t("adminTournament.reportedByP2")}: {resolveState.match.p2_reported_p1_wins} – {resolveState.match.p2_reported_p2_wins}</Text>
             )}
-            {resolveState.readonly && (
+            {resolveState.readonly && !resolveState.override && (
               <Alert color="yellow" variant="light">{t("adminTournament.matchReadonly")}</Alert>
+            )}
+            {resolveState.override && (
+              <Alert color="yellow" variant="light">{t("adminTournament.correctionHint")}</Alert>
             )}
             <NumberInput label={t("adminTournament.winsFor", { player: resolveState.match.player1_username })}
               value={resolveState.p1Wins} onChange={(v) => setResolveState((s) => s ? { ...s, p1Wins: Number(v) } : s)}
-              min={0} max={MAX_WINS} disabled={resolveState.readonly} />
+              min={0} max={MAX_WINS} disabled={resolveState.readonly && !resolveState.override} />
             <NumberInput label={t("adminTournament.winsFor", { player: resolveState.match.player2_username ?? "Player 2" })}
               value={resolveState.p2Wins} onChange={(v) => setResolveState((s) => s ? { ...s, p2Wins: Number(v) } : s)}
-              min={0} max={MAX_WINS} disabled={resolveState.readonly} />
+              min={0} max={MAX_WINS} disabled={resolveState.readonly && !resolveState.override} />
             {resolveError && (
               <Alert color="red" variant="light">{resolveError}</Alert>
             )}
-            {!resolveState.readonly && (
+            {resolveState.readonly && !resolveState.override && (
+              <Button variant="light" color="yellow"
+                onClick={() => setResolveState((s) => s ? { ...s, override: true } : s)}>
+                {t("adminTournament.correctAnyway")}
+              </Button>
+            )}
+            {(!resolveState.readonly || resolveState.override) && (
               <Button onClick={resolveMatch} loading={resolving} color={resolveState.match.has_conflict ? "red" : "blue"}
                 disabled={!isValidResult(resolveState.p1Wins, resolveState.p2Wins)}>
                 {t("adminTournament.setResult")}
