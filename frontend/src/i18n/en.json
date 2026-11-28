@@ -336,10 +336,8 @@
     "pause": "Pause",
     "resume": "Resume",
     "actionFailed": "Could not change the timer",
-    "addMinutes_one": "{{count}} minute more",
-    "addMinutes_other": "{{count}} minutes more",
-    "subtractMinutes_one": "{{count}} minute less",
-    "subtractMinutes_other": "{{count}} minutes less"
+    "stepMinutes_one": "{{step}} minute",
+    "stepMinutes_other": "{{step}} minutes"
   },
   "translateError": {
     "missingPoolDeck": "POOL/DECK photos missing for {{count}} player(s). Please have them upload photos.",

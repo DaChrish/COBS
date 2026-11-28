@@ -35,7 +35,7 @@ function renderControls(pod: Pod) {
   return { onChanged, onCancel, unmount, user: userEvent.setup() };
 }
 
-const BUTTONS = ["5 Minuten weniger", "1 Minute weniger", "1 Minute mehr", "5 Minuten mehr", "Pause", "Abbrechen"];
+const BUTTONS = ["−5 Minuten", "−1 Minute", "+1 Minute", "+5 Minuten", "Pause", "Abbrechen"];
 
 beforeEach(() => {
   mockFetch.mockReset();
@@ -47,7 +47,7 @@ describe("PodTimerControls", () => {
     mockFetch.mockResolvedValue({});
     const { onChanged, user } = renderControls(makePod());
 
-    await user.click(screen.getByRole("button", { name: "5 Minuten mehr" }));
+    await user.click(screen.getByRole("button", { name: "+5 Minuten" }));
 
     await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
     expect(mockFetch).toHaveBeenCalledWith("/tournaments/t1/pods/p1/timer/adjust", {
@@ -55,7 +55,7 @@ describe("PodTimerControls", () => {
       body: JSON.stringify({ minutes: 5 }),
     });
 
-    await user.click(screen.getByRole("button", { name: "5 Minuten weniger" }));
+    await user.click(screen.getByRole("button", { name: "−5 Minuten" }));
     await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(2));
     expect(mockFetch).toHaveBeenLastCalledWith("/tournaments/t1/pods/p1/timer/adjust", {
       method: "POST",
@@ -102,12 +102,12 @@ describe("PodTimerControls", () => {
     mockFetch.mockReturnValue(new Promise((resolve) => { finish = () => resolve({}); }));
     const { onChanged, user } = renderControls(makePod());
 
-    await user.click(screen.getByRole("button", { name: "1 Minute mehr" }));
+    await user.click(screen.getByRole("button", { name: "+1 Minute" }));
 
     for (const name of BUTTONS) {
       expect(screen.getByRole("button", { name })).toBeDisabled();
     }
-    await user.click(screen.getByRole("button", { name: "1 Minute weniger" }));
+    await user.click(screen.getByRole("button", { name: "−1 Minute" }));
     expect(mockFetch).toHaveBeenCalledTimes(1);
 
     finish();
@@ -123,11 +123,11 @@ describe("PodTimerControls", () => {
     mockFetch.mockRejectedValue(new ApiError(400, "Kein Timer gesetzt"));
     const { onChanged, user } = renderControls(makePod());
 
-    await user.click(screen.getByRole("button", { name: "1 Minute mehr" }));
+    await user.click(screen.getByRole("button", { name: "+1 Minute" }));
 
     await waitFor(() => expect(mockNotifyError).toHaveBeenCalledWith(de.errors.server.noTimer));
     expect(onChanged).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "1 Minute mehr" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "+1 Minute" })).toBeEnabled();
   });
 
   it("names the action when the request did not reach the server", async () => {
