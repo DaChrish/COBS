@@ -1,3 +1,5 @@
+import { isPublicPath } from "../routes";
+
 const API_BASE = "/api";
 
 /** Paths where a 401 means "wrong input", not "session expired". */
@@ -59,13 +61,19 @@ async function request<T>(
         return new Promise<T>(() => {});
       }
       if (localStorage.getItem("token") === token) {
-        handleExpiredSession();
-        // The page is navigating away. Never settle, so no caller reacts to
-        // the 401 (e.g. by removing the token just restored above).
-        return new Promise<T>(() => {});
+        if (localStorage.getItem("admin_token") || !isPublicPath(window.location.pathname)) {
+          handleExpiredSession();
+          // The page is navigating away. Never settle, so no caller reacts to
+          // the 401 (e.g. by removing the token just restored above).
+          return new Promise<T>(() => {});
+        }
+        // A public page (login, join, gallery) works without a session: log
+        // out in place and stay. Nothing navigates, so navigation.leaving stays
+        // unset and later requests still settle; fall through and throw.
+        localStorage.removeItem("token");
       }
-      // The token was replaced meanwhile (new login): the current session is
-      // not affected and nothing navigates, so fall through and throw.
+      // Otherwise the token was replaced meanwhile (new login): the current
+      // session is not affected and nothing navigates, so fall through and throw.
     }
     const body = await res.json().catch(() => ({}));
     throw new ApiError(res.status, body.detail || `HTTP ${res.status}`);

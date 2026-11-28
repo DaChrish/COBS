@@ -7,6 +7,7 @@ import { AuthProvider, useAuth } from "./useAuth";
 afterEach(() => {
   vi.restoreAllMocks();
   navigation.leaving = false;
+  window.history.pushState({}, "", "/");
 });
 
 function wrapper({ children }: { children: ReactNode }) {
@@ -75,6 +76,21 @@ describe("useAuth", () => {
     await flush();
     expect(localStorage.getItem("token")).toBeNull();
     expect(result.current.user).toBeNull();
+    expect(nav.reload).not.toHaveBeenCalled();
+  });
+
+  it("an expired token on /join leaves a logged-out visitor on the join page", async () => {
+    const nav = spyNavigation();
+    window.history.pushState({}, "", "/join");
+    localStorage.setItem("token", "expired");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ detail: "Invalid token" }, 401)));
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.connectionError).toBe(false);
+    expect(result.current.user).toBeNull();
+    expect(result.current.token).toBeNull();
+    expect(localStorage.getItem("token")).toBeNull();
+    expect(nav.assign).not.toHaveBeenCalled();
     expect(nav.reload).not.toHaveBeenCalled();
   });
 

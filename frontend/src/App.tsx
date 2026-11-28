@@ -17,14 +17,15 @@ import { AdminOverview } from "./pages/admin/AdminOverview";
 import { AdminTournament } from "./pages/admin/AdminTournament";
 import { AdminCubes } from "./pages/admin/AdminCubes";
 import { OptimizerPlayground } from "./pages/admin/OptimizerPlayground";
+import { PUBLIC_ROUTES } from "./routes";
 
 export function App() {
   return (
     <AuthProvider>
       <Routes>
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/join" element={<JoinPage />} />
-        <Route path="/cube/:tournamentId/:cubeId" element={<CubeGalleryPage />} />
+        <Route path={PUBLIC_ROUTES.login} element={<LoginPage />} />
+        <Route path={PUBLIC_ROUTES.join} element={<JoinPage />} />
+        <Route path={PUBLIC_ROUTES.cubeGallery} element={<CubeGalleryPage />} />
         <Route element={<Layout />}>
           <Route path="/" element={<AuthGuard><DashboardPage /></AuthGuard>} />
           <Route path="/account" element={<AuthGuard><AccountPage /></AuthGuard>} />

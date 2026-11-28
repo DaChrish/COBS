@@ -4,6 +4,7 @@ import { ApiError, apiFetch, apiUpload, navigation } from "./client";
 afterEach(() => {
   vi.restoreAllMocks();
   navigation.leaving = false;
+  window.history.pushState({}, "", "/");
 });
 
 /** A fetch stub answering every call with a fresh 401 response. */
@@ -150,6 +151,48 @@ describe("apiFetch", () => {
     const err = await apiFetch("/tournaments/join", { method: "POST" }).catch((e: unknown) => e);
     expect((err as ApiError).status).toBe(401);
     expect(localStorage.getItem("token")).toBe("still-valid");
+    expect(nav.assign).not.toHaveBeenCalled();
+  });
+
+  it.each(["/join", "/login", "/cube/1/2"])(
+    "401 on a public route drops the token and stays on the page (%s)",
+    async (route) => {
+      const nav = spyNavigation();
+      window.history.pushState({}, "", route);
+      localStorage.setItem("token", "expired");
+      stubFetch(jsonResponse({ detail: "Invalid token" }, 401));
+      const err = await apiFetch("/auth/me").catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(ApiError);
+      expect((err as ApiError).status).toBe(401);
+      expect(localStorage.getItem("token")).toBeNull();
+      expect(nav.assign).not.toHaveBeenCalled();
+      expect(nav.reload).not.toHaveBeenCalled();
+      // No navigation follows, so later requests of this page must still settle.
+      expect(navigation.leaving).toBe(false);
+    }
+  );
+
+  it("401 on a protected route still goes to /login", async () => {
+    const nav = spyNavigation();
+    window.history.pushState({}, "", "/tournament/t1");
+    localStorage.setItem("token", "expired");
+    stubFetch(jsonResponse({ detail: "Invalid token" }, 401));
+    void apiFetch("/tournaments/t1");
+    await vi.waitFor(() => expect(nav.assign).toHaveBeenCalledWith("/login"));
+    expect(localStorage.getItem("token")).toBeNull();
+    expect(nav.reload).not.toHaveBeenCalled();
+  });
+
+  it("401 while impersonating on a public route still restores the admin token", async () => {
+    const nav = spyNavigation();
+    window.history.pushState({}, "", "/join");
+    localStorage.setItem("token", "player-token");
+    localStorage.setItem("admin_token", "admin-token");
+    stubFetch(jsonResponse({ detail: "Invalid token" }, 401));
+    void apiFetch("/auth/me");
+    await vi.waitFor(() => expect(nav.reload).toHaveBeenCalled());
+    expect(localStorage.getItem("token")).toBe("admin-token");
+    expect(localStorage.getItem("admin_token")).toBeNull();
     expect(nav.assign).not.toHaveBeenCalled();
   });
 

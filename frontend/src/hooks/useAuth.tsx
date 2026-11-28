@@ -68,11 +68,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const me = await apiFetch<AuthUser>("/auth/me");
       setUser(me);
     } catch (e) {
-      // A rejected current token never gets here: apiFetch navigates and does
-      // not settle. A 401 that does arrive is for a token replaced meanwhile;
-      // only drop it if it is still the stored one, never a newer login.
+      // On a protected route a rejected current token never gets here: apiFetch
+      // navigates and does not settle. On a public route apiFetch has already
+      // removed it. Otherwise the 401 is for a token replaced meanwhile; only
+      // drop it if it is still the stored one, never a newer login.
       if (isRejectedToken(e)) {
-        if (localStorage.getItem("token") === token) {
+        const stored = localStorage.getItem("token");
+        if (stored === token || stored === null) {
           localStorage.removeItem("token");
           setTokenState(null);
         }
