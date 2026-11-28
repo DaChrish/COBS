@@ -20,7 +20,7 @@ class TournamentUpdate(BaseModel):
     status: TournamentStatus | None = None
     max_rounds: MaxRounds | None = None
 
-    @field_validator("name", "max_rounds")
+    @field_validator("name", "status", "max_rounds")
     @classmethod
     def _not_null(cls, value):
         # Omitting a field leaves it unchanged; an explicit null would write NULL

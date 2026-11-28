@@ -514,6 +514,15 @@ class TestBounds:
         assert stored.json()["name"] == "T"
         assert stored.json()["max_rounds"] == 3
 
+    async def test_patch_null_status_rejected(self, client: AsyncClient):
+        ah = await _admin(client)
+        t = await _tournament(client, ah)
+        r = await client.patch(f"/tournaments/{t['id']}", json={"status": None}, headers=ah)
+        assert r.status_code == 422
+        assert r.json()["detail"].startswith("status: ")
+        stored = await client.get(f"/tournaments/{t['id']}", headers=ah)
+        assert stored.json()["status"] == t["status"]
+
     async def test_update_tournament_without_name_keeps_name(self, client: AsyncClient):
         ah = await _admin(client)
         t = await _tournament(client, ah)
