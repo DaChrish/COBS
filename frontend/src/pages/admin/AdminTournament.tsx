@@ -100,6 +100,16 @@ function DownloadButton({
   return <Button {...props} loading={loading} onClick={handleClick} />;
 }
 
+/** Limits the server enforces: wins per side in a match, timer length. */
+const MAX_WINS = 2;
+const MAX_TIMER_MINUTES = 600;
+
+/** 0 to 2 wins per side, except 2-2. 0-0 stays possible for the admin. */
+function isValidResult(p1Wins: number, p2Wins: number): boolean {
+  const inRange = (w: number) => Number.isInteger(w) && w >= 0 && w <= MAX_WINS;
+  return inRange(p1Wins) && inRange(p2Wins) && !(p1Wins === MAX_WINS && p2Wins === MAX_WINS);
+}
+
 /** A reload after a write: `useApi`'s refetch (error or null) or a draft reload. */
 type Reload = () => Promise<string | null | void> | void;
 
@@ -1273,7 +1283,7 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
                                 <NumberInput w={60} size="xs" variant="filled"
                                   value={timerMinutes[pod.id] ?? 50}
                                   onChange={(v) => setTimerMinutes((prev) => ({ ...prev, [pod.id]: Number(v) }))}
-                                  min={1} max={999} suffix="m" />
+                                  min={1} max={MAX_TIMER_MINUTES} suffix="m" />
                                 <Button size="compact-xs" variant="light" color="orange"
                                   loading={settingTimer === pod.id}
                                   leftSection={<IconClock size={12} />}
@@ -1327,7 +1337,7 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
                       <NumberInput w={70} size="xs" variant="filled"
                         value={timerMinutes["_bulk"] ?? 50}
                         onChange={(v) => setTimerMinutes((prev) => ({ ...prev, _bulk: Number(v) }))}
-                        min={1} max={999} suffix="m" />
+                        min={1} max={MAX_TIMER_MINUTES} suffix="m" />
                       <Button size="xs" variant="light" color="orange"
                         loading={settingTimer === "all"}
                         leftSection={<IconClock size={14} />}
@@ -1467,12 +1477,13 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
             )}
             <NumberInput label={t("adminTournament.winsFor", { player: resolveState.match.player1_username })}
               value={resolveState.p1Wins} onChange={(v) => setResolveState((s) => s ? { ...s, p1Wins: Number(v) } : s)}
-              min={0} max={3} disabled={resolveState.readonly} />
+              min={0} max={MAX_WINS} disabled={resolveState.readonly} />
             <NumberInput label={t("adminTournament.winsFor", { player: resolveState.match.player2_username ?? "Player 2" })}
               value={resolveState.p2Wins} onChange={(v) => setResolveState((s) => s ? { ...s, p2Wins: Number(v) } : s)}
-              min={0} max={3} disabled={resolveState.readonly} />
+              min={0} max={MAX_WINS} disabled={resolveState.readonly} />
             {!resolveState.readonly && (
-              <Button onClick={resolveMatch} loading={resolving} color={resolveState.match.has_conflict ? "red" : "blue"}>
+              <Button onClick={resolveMatch} loading={resolving} color={resolveState.match.has_conflict ? "red" : "blue"}
+                disabled={!isValidResult(resolveState.p1Wins, resolveState.p2Wins)}>
                 {t("adminTournament.setResult")}
               </Button>
             )}

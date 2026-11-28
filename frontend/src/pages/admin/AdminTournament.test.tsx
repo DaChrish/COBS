@@ -1,5 +1,5 @@
 import { MantineProvider } from "@mantine/core";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nextProvider } from "react-i18next";
@@ -232,5 +232,64 @@ describe("AdminTournament", () => {
     await waitFor(() => expect(draftControl(2)).toHaveAttribute("aria-expanded", "true"));
     // What the admin had open stays open.
     expect(draftControl(1)).toHaveAttribute("aria-expanded", "true");
+  });
+  it("the resolve dialog does not accept more than 2 wins and cannot submit 2-2", async () => {
+    drafts = [draft("d1", 1)];
+    matches = { d1: [match("d1")] };
+    const user = await openDraftsTab();
+    await user.click(await screen.findByRole("button", { name: /Swiss 1/ }));
+    await user.click(screen.getByText("\u23F3"));
+
+    const dialog = await screen.findByRole("dialog", { name: de.adminTournament.editMatch });
+    const p1 = within(dialog).getByLabelText("Siege max");
+    const p2 = within(dialog).getByLabelText("Siege eva");
+    const submit = within(dialog).getByRole("button", { name: de.adminTournament.setResult });
+
+    await user.clear(p1);
+    await user.type(p1, "3");
+    await user.tab();
+    expect(p1).toHaveValue("2");
+
+    await user.clear(p2);
+    await user.type(p2, "2");
+    await user.tab();
+    expect(p2).toHaveValue("2");
+    expect(submit).toBeDisabled();
+    await user.click(submit);
+    expect(calls("POST /tournaments/t1/drafts/d1/matches/m1/resolve")).toBe(0);
+
+    // 2-1 goes through; 0-0 stays possible for the admin as well.
+    await user.clear(p2);
+    await user.type(p2, "1");
+    expect(submit).toBeEnabled();
+    await user.clear(p1);
+    await user.type(p1, "0");
+    await user.clear(p2);
+    await user.type(p2, "0");
+    expect(submit).toBeEnabled();
+  });
+
+  it("the timer inputs do not accept more than 600 minutes", async () => {
+    drafts = [draft("d1", 1)];
+    matches = { d1: [match("d1")] };
+    const user = await openDraftsTab();
+    await waitFor(() => expect(screen.getAllByDisplayValue("50m")).toHaveLength(2));
+
+    // One input per pod, one for all pods.
+    for (const input of screen.getAllByDisplayValue("50m")) {
+      await user.clear(input);
+      await user.type(input, "999");
+      await user.tab();
+      expect(input).toHaveValue("600m");
+    }
+
+    for (const button of screen.getAllByRole("button", { name: de.adminTournament.timer })) {
+      await user.click(button);
+      await waitFor(() => expect(button).toBeEnabled());
+    }
+    const bodies = mockFetch.mock.calls
+      .filter(([path, init]) => init?.method === "POST" && path === "/tournaments/t1/pods/d1-p1/timer")
+      .map(([, init]) => JSON.parse(String(init?.body)));
+    expect(bodies).toEqual([{ minutes: 600 }, { minutes: 600 }]);
   });
 });

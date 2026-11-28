@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nextProvider } from "react-i18next";
 import { Route, Routes, MemoryRouter } from "react-router-dom";
 import { ApiError, apiFetch, apiUpload } from "../../api/client";
-import type { Draft, TournamentDetail } from "../../api/types";
+import type { Draft, Match, TournamentDetail } from "../../api/types";
 import type { WSEvent } from "../../hooks/useWebSocket";
 import i18n from "../../i18n";
 import de from "../../i18n/de.json";
@@ -46,6 +46,9 @@ const DRAFTS: Draft[] = [{
 // Replaced by a fresh copy to simulate a live event that refetches the drafts.
 let drafts = DRAFTS;
 
+// The draft's matches; empty unless a test needs one.
+let matches: Match[] = [];
+
 // One refetch spy per path, kept across renders.
 const refetch: Record<string, ReturnType<typeof vi.fn>> = {};
 
@@ -53,6 +56,7 @@ vi.mock("../../hooks/useApi", () => ({
   useApi: (path: string | null) => {
     const data = path === "/tournaments/t1" ? tournament
       : path === "/tournaments/t1/drafts" ? drafts
+      : path === "/tournaments/t1/drafts/d1/matches" ? matches
       : path ? [] : null;
     refetch[String(path)] ??= vi.fn();
     return { data, error: null, loading: false, refetch: refetch[String(path)] };
@@ -108,6 +112,7 @@ function photo(name: string) {
 
 beforeEach(() => {
   drafts = DRAFTS;
+  matches = [];
   for (const key of Object.keys(refetch)) delete refetch[key];
   sendEvent = () => {};
   mockFetch.mockReset();
@@ -257,5 +262,71 @@ describe("DraftPage live events", () => {
     expect(refetch["/tournaments/t1"]).toHaveBeenCalledTimes(1);
     act(() => sendEvent({ event: "reconnected", data: {} }));
     expect(refetch["/tournaments/t1"]).toHaveBeenCalledTimes(2);
+  });
+});
+
+function openMatch(meAsPlayer: 1 | 2): Match {
+  const me = { id: "tp1", username: "max" };
+  const other = { id: "tp9", username: "eva" };
+  const [p1, p2] = meAsPlayer === 1 ? [me, other] : [other, me];
+  return {
+    id: "m1", pod_id: "p1", swiss_round: 1,
+    player1_id: p1.id, player1_username: p1.username, player2_id: p2.id, player2_username: p2.username,
+    player1_wins: 0, player2_wins: 0, is_bye: false, reported: false, has_conflict: false, editable: true,
+    p1_reported_p1_wins: null, p1_reported_p2_wins: null, p2_reported_p1_wins: null, p2_reported_p2_wins: null,
+  };
+}
+
+const REPORT_PATH = "/tournaments/t1/drafts/d1/matches/m1/report";
+
+/** Opens the report dialog, enters 2-1 for the own side and confirms. */
+async function reportTwoOne() {
+  const user = userEvent.setup();
+  renderPage();
+  await user.click(await screen.findByRole("button", { name: de.match.report }));
+  const dialog = await screen.findByRole("dialog");
+  const plusMine = within(dialog).getByRole("button", { name: `${de.matchReport.myWins} erhöhen` });
+  await user.click(plusMine);
+  await user.click(plusMine);
+  await user.click(within(dialog).getByRole("button", { name: `${de.matchReport.opponentWins} erhöhen` }));
+  await user.click(within(dialog).getByRole("button", { name: de.matchReport.next }));
+  await user.click(within(dialog).getByRole("button", { name: de.matchReport.confirm }));
+  return dialog;
+}
+
+function reportBodies() {
+  return mockFetch.mock.calls
+    .filter(([path]) => path === REPORT_PATH)
+    .map(([, init]) => JSON.parse(String(init?.body)));
+}
+
+describe("DraftPage match report", () => {
+  it.each([
+    { role: "player 1", meAsPlayer: 1 as const, expected: { player1_wins: 2, player2_wins: 1 } },
+    { role: "player 2", meAsPlayer: 2 as const, expected: { player1_wins: 1, player2_wins: 2 } },
+  ])("sends the score from the reporting player's perspective (as $role)", async ({ meAsPlayer, expected }) => {
+    matches = [openMatch(meAsPlayer)];
+    mockFetch.mockImplementation(async (path: string) => (path === REPORT_PATH ? {} : NO_PHOTOS) as never);
+
+    await reportTwoOne();
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(reportBodies()).toEqual([expected]);
+    expect(refetch["/tournaments/t1/drafts/d1/matches"]).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the dialog open with the server message when the report is rejected", async () => {
+    matches = [openMatch(1)];
+    mockFetch.mockImplementation(async (path: string) => {
+      if (path === REPORT_PATH) throw new ApiError(400, "Match ist bereits gemeldet");
+      return NO_PHOTOS as never;
+    });
+
+    const dialog = await reportTwoOne();
+
+    expect(await within(dialog).findByText("Match ist bereits gemeldet")).toBeInTheDocument();
+    expect(within(dialog).getByText("2 - 1")).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(refetch["/tournaments/t1/drafts/d1/matches"]).not.toHaveBeenCalled();
   });
 });

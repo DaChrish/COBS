@@ -94,7 +94,11 @@
     "next": "Weiter",
     "confirm": "Bestätigen",
     "back": "Zurück",
-    "areYouSure": "Bist du sicher?"
+    "areYouSure": "Bist du sicher?",
+    "increase": "{{label}} erhöhen",
+    "decrease": "{{label}} verringern",
+    "failed": "Ergebnis konnte nicht gemeldet werden",
+    "refreshFailed": "Ergebnis gemeldet, aber die Ansicht konnte nicht aktualisiert werden: {{error}}"
   },
   "hub": {
     "waitingForAdmin": "Warte auf Admin",

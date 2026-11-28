@@ -23,6 +23,9 @@ import { apiFetch } from "../../api/client";
 import { notifyError } from "../../utils/notify";
 import type { Tournament, Cube } from "../../api/types";
 
+/** Longest tournament name the server accepts (after trimming). */
+const MAX_TOURNAMENT_NAME = 200;
+
 const STATUS_COLORS: Record<string, string> = {
   SETUP: "gray",
   VOTING: "blue",
@@ -51,7 +54,7 @@ export function AdminOverview() {
       const t = await apiFetch<Tournament>("/tournaments", {
         method: "POST",
         body: JSON.stringify({
-          name: name || "Neues Turnier",
+          name: name.trim() || "Neues Turnier",
           max_rounds: maxRounds,
           cube_ids: selectedCubeIds,
         }),
@@ -74,7 +77,7 @@ export function AdminOverview() {
       const t = await apiFetch<{ tournament_id: string }>("/test/tournament", {
         method: "POST",
         body: JSON.stringify({
-          name: name || "Test Tournament",
+          name: name.trim() || "Test Tournament",
           num_players: numPlayers,
           num_cubes: numCubes,
           seed: seed ?? null,
@@ -171,6 +174,7 @@ export function AdminOverview() {
             label={t("common.name")}
             value={name}
             onChange={(e) => setName(e.target.value)}
+            maxLength={MAX_TOURNAMENT_NAME}
           />
           <NumberInput
             label={t("admin.maxDrafts")}
@@ -250,6 +254,7 @@ export function AdminOverview() {
             label={t("common.name")}
             value={name}
             onChange={(e) => setName(e.target.value)}
+            maxLength={MAX_TOURNAMENT_NAME}
             placeholder="Test Tournament"
           />
           <NumberInput

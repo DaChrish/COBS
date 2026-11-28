@@ -94,7 +94,11 @@
     "next": "Next",
     "confirm": "Confirm",
     "back": "Back",
-    "areYouSure": "Are you sure?"
+    "areYouSure": "Are you sure?",
+    "increase": "Increase {{label}}",
+    "decrease": "Decrease {{label}}",
+    "failed": "Could not report the result",
+    "refreshFailed": "Result reported, but the view could not be updated: {{error}}"
   },
   "hub": {
     "waitingForAdmin": "Waiting for Admin",

@@ -156,6 +156,9 @@ export function DraftPage() {
     }
   }
 
+  // Rejects if the report did not go through, so the dialog stays open and
+  // shows why. Resolves once the reloaded matches are there, so the dialog
+  // closes onto the reported match instead of its old report button.
   const handleReport = async (myWins: number, oppWins: number) => {
     if (!reportMatch || !myPlayer || !draft) return;
     const isP1 = reportMatch.player1_id === myPlayer.id;
@@ -166,7 +169,9 @@ export function DraftPage() {
         player2_wins: isP1 ? oppWins : myWins,
       }),
     });
-    refetchMatches();
+    // The report itself went through; a failed reload is reported, not thrown.
+    const reloadError = await refetchMatches();
+    if (reloadError) notifyError(t("matchReport.refreshFailed", { error: reloadError }));
   };
 
   return (

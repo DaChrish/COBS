@@ -31,9 +31,13 @@ import {
 import { Trans, useTranslation } from "react-i18next";
 import { useApi } from "../../hooks/useApi";
 import { apiFetch } from "../../api/client";
+import { notifyError } from "../../utils/notify";
 import { MarkdownNotes } from "../../components/MarkdownNotes";
 import { TRANS_PLAIN_VALUES } from "../../i18n/trans";
 import type { Cube } from "../../api/types";
+
+/** Longest cube name the server accepts (after trimming). */
+const MAX_CUBE_NAME = 100;
 
 interface CubeCobraPreview {
   name: string;
@@ -100,14 +104,14 @@ export function AdminCubes() {
       if (editingCube) {
         await apiFetch(`/cubes/${editingCube.id}`, {
           method: "PATCH",
-          body: JSON.stringify({ name: cubeName, max_players: maxPlayers ?? null, notes }),
+          body: JSON.stringify({ name: cubeName.trim(), max_players: maxPlayers ?? null, notes }),
         });
       } else {
         await apiFetch<Cube>("/cubes", {
           method: "POST",
           body: JSON.stringify({
             cubecobra_id: cobraId,
-            name: cubeName,
+            name: cubeName.trim(),
             max_players: maxPlayers ?? null,
             notes,
           }),
@@ -116,18 +120,28 @@ export function AdminCubes() {
       setModalOpen(false);
       setPreview(null);
       await refetch();
+    } catch (e) {
+      notifyError(e instanceof Error ? e.message : t("common.error"));
     } finally {
       setLoading(false);
     }
   };
 
   const [confirmDelete, setConfirmDelete] = useState<Cube | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const deleteCube = async () => {
     if (!confirmDelete) return;
-    await apiFetch(`/cubes/${confirmDelete.id}`, { method: "DELETE" });
-    setConfirmDelete(null);
-    refetch();
+    setDeleting(true);
+    try {
+      await apiFetch(`/cubes/${confirmDelete.id}`, { method: "DELETE" });
+      await refetch();
+      setConfirmDelete(null);
+    } catch (e) {
+      notifyError(e instanceof Error ? e.message : t("common.error"));
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const refreshCube = (cube: Cube) => {
@@ -141,6 +155,8 @@ export function AdminCubes() {
       await apiFetch(`/cubes/${confirmRefresh.id}/refresh`, { method: "POST" });
       setConfirmRefresh(null);
       await refetch();
+    } catch (e) {
+      notifyError(e instanceof Error ? e.message : t("common.error"));
     } finally {
       setLoading(false);
     }
@@ -324,7 +340,7 @@ export function AdminCubes() {
                   )}
                 </div>
               )}
-              <TextInput label={t("common.name")} value={cubeName} onChange={(e) => setCubeName(e.target.value)} />
+              <TextInput label={t("common.name")} value={cubeName} onChange={(e) => setCubeName(e.target.value)} maxLength={MAX_CUBE_NAME} />
               <NumberInput label={t("adminCubes.maxPlayers")} value={maxPlayers} onChange={(v) => setMaxPlayers(v ? Number(v) : undefined)} min={1} />
               <NotesEditor
                 value={notes}
@@ -332,7 +348,7 @@ export function AdminCubes() {
                 view={notesView}
                 onViewChange={setNotesView}
               />
-              <Button onClick={saveCube} loading={loading} disabled={!cubeName}>{t("common.create")}</Button>
+              <Button onClick={saveCube} loading={loading} disabled={!cubeName.trim()}>{t("common.create")}</Button>
             </>
           )}
 
@@ -351,7 +367,7 @@ export function AdminCubes() {
               {editingCube.cubecobra_id && (
                 <TextInput label={t("adminTournament.cubeCobraId")} value={editingCube.cubecobra_id} disabled />
               )}
-              <TextInput label={t("common.name")} value={cubeName} onChange={(e) => setCubeName(e.target.value)} />
+              <TextInput label={t("common.name")} value={cubeName} onChange={(e) => setCubeName(e.target.value)} maxLength={MAX_CUBE_NAME} />
               <NumberInput label={t("adminCubes.maxPlayers")} value={maxPlayers} onChange={(v) => setMaxPlayers(v ? Number(v) : undefined)} min={1} />
               <NotesEditor
                 value={notes}
@@ -359,7 +375,7 @@ export function AdminCubes() {
                 view={notesView}
                 onViewChange={setNotesView}
               />
-              <Button onClick={saveCube} loading={loading} disabled={!cubeName}>{t("common.save")}</Button>
+              <Button onClick={saveCube} loading={loading} disabled={!cubeName.trim()}>{t("common.save")}</Button>
             </>
           )}
         </Stack>
@@ -384,7 +400,7 @@ export function AdminCubes() {
             </Text>
             <Group justify="flex-end" gap="xs">
               <Button variant="light" size="xs" onClick={() => setConfirmDelete(null)}>{t("common.cancel")}</Button>
-              <Button color="red" size="xs" onClick={deleteCube}>{t("common.delete")}</Button>
+              <Button color="red" size="xs" loading={deleting} onClick={deleteCube}>{t("common.delete")}</Button>
             </Group>
           </Stack>
         )}
