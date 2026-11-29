@@ -114,7 +114,7 @@ def test_avoid_penalty_scaling_zero_same_as_off():
     cubes = [CubeInput(id="c1"), CubeInput(id="c2"), CubeInput(id="c3"), CubeInput(id="c4")]
 
     # Run with scaling=0 (disabled)
-    config_off = OptimizerConfig(avoid_penalty_scaling=0.0)
+    config_off = OptimizerConfig(avoid_penalty_scaling=0.0, avoid_penalty_formula="linear")
     result_off = optimize_pods(players, cubes, pod_sizes=[2, 2], round_number=1, config=config_off, seed=42)
 
     # Run without the parameter (default=1.0)
@@ -147,7 +147,7 @@ def test_avoid_penalty_scaling_reduces_heavy_avoider():
 
     # With scaling=1: extreme has ratio 1/3 = 0.33, weight = 0.33
     # Their avoid score is only 33% effective
-    config = OptimizerConfig(avoid_penalty_scaling=1.0)
+    config = OptimizerConfig(avoid_penalty_scaling=1.0, avoid_penalty_formula="linear")
     result = optimize_pods(players, cubes, pod_sizes=[2, 2], round_number=1, config=config, seed=42)
 
     # The test verifies it runs without error and produces valid assignments
@@ -162,7 +162,7 @@ def test_avoid_penalty_scaling_deterministic():
         for i in range(8)
     ]
     cubes = [CubeInput(id="c1"), CubeInput(id="c2")]
-    config = OptimizerConfig(avoid_penalty_scaling=1.0)
+    config = OptimizerConfig(avoid_penalty_scaling=1.0, avoid_penalty_formula="linear")
 
     r1 = optimize_pods(players, cubes, pod_sizes=[4, 4], round_number=1, config=config, seed=99)
     r2 = optimize_pods(players, cubes, pod_sizes=[4, 4], round_number=1, config=config, seed=99)

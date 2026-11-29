@@ -10,7 +10,7 @@ from sqlalchemy.orm import selectinload
 from cobs.auth.dependencies import require_admin
 from cobs.database import get_db
 from cobs.logic.batch_simulator import simulate_real_vote_rounds
-from cobs.logic.optimizer import CubeInput, OptimizerConfig, PlayerInput, is_infeasible, optimize_pods
+from cobs.logic.optimizer import CubeInput, PlayerInput, is_infeasible, optimize_pods
 from cobs.logic.pod_sizes import calculate_pod_sizes
 from cobs.models.cube import TournamentCube
 from cobs.models.simulation import Simulation
@@ -98,16 +98,7 @@ async def simulate_draft(
         for tc in tournament_cubes
     ]
 
-    config = OptimizerConfig(
-        score_want=body.score_want,
-        score_avoid=body.score_avoid,
-        score_neutral=body.score_neutral,
-        early_round_bonus=body.early_round_bonus,
-        lower_standing_bonus=body.lower_standing_bonus,
-        repeat_avoid_multiplier=body.repeat_avoid_multiplier,
-        avoid_penalty_scaling=body.avoid_penalty_scaling,
-        avoid_penalty_formula=body.avoid_penalty_formula,
-    )
+    config = body.to_config()
 
     # Reproducibility: by default mirror the real draft generation, which uses
     # the tournament seed (see routes/drafts.py). An explicit request seed
@@ -189,14 +180,7 @@ async def simulate_draft(
     config_json = {
         "round_number": body.round_number,
         "seed": effective_seed,
-        "score_want": body.score_want,
-        "score_avoid": body.score_avoid,
-        "score_neutral": body.score_neutral,
-        "early_round_bonus": body.early_round_bonus,
-        "lower_standing_bonus": body.lower_standing_bonus,
-        "repeat_avoid_multiplier": body.repeat_avoid_multiplier,
-        "avoid_penalty_scaling": body.avoid_penalty_scaling,
-        "avoid_penalty_formula": body.avoid_penalty_formula,
+        **body.optimizer_values(),
     }
 
     simulation = Simulation(
@@ -294,16 +278,7 @@ async def simulate_draft_multi(
         initial_match_points[pid] = tp.match_points
         votes[pid] = {str(v.tournament_cube.cube_id): v.vote.value for v in tp.votes}
 
-    config = OptimizerConfig(
-        score_want=body.score_want,
-        score_avoid=body.score_avoid,
-        score_neutral=body.score_neutral,
-        early_round_bonus=body.early_round_bonus,
-        lower_standing_bonus=body.lower_standing_bonus,
-        repeat_avoid_multiplier=body.repeat_avoid_multiplier,
-        avoid_penalty_scaling=body.avoid_penalty_scaling,
-        avoid_penalty_formula=body.avoid_penalty_formula,
-    )
+    config = body.to_config()
 
     # Default to the tournament seed so round 1 reproduces the real draft and
     # matches the single sim; an explicit request seed overrides it.
@@ -365,14 +340,7 @@ async def simulate_draft_multi(
         num_rounds=body.num_rounds,
         player_count=len(player_ids),
         config={
-            "score_want": body.score_want,
-            "score_avoid": body.score_avoid,
-            "score_neutral": body.score_neutral,
-            "early_round_bonus": body.early_round_bonus,
-            "lower_standing_bonus": body.lower_standing_bonus,
-            "repeat_avoid_multiplier": body.repeat_avoid_multiplier,
-            "avoid_penalty_scaling": body.avoid_penalty_scaling,
-            "avoid_penalty_formula": body.avoid_penalty_formula,
+            **body.optimizer_values(),
             "swiss_rounds_per_draft": body.swiss_rounds_per_draft,
         },
         rounds=rounds,

@@ -1,22 +1,15 @@
 import uuid
 from datetime import datetime
-from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from cobs.models.draft import DraftStatus
 
 
 class DraftCreate(BaseModel):
-    """Config overrides for the optimizer (all optional)."""
-    score_want: float = 5.0
-    score_avoid: float = -200.0
-    score_neutral: float = 0.0
-    early_round_bonus: float = 3.0
-    lower_standing_bonus: float = 0.3
-    repeat_avoid_multiplier: float = 2.0
-    avoid_penalty_scaling: float = 1.0
-    avoid_penalty_formula: Literal["linear", "arccot", "arccot_norm", "cosine", "none"] = "arccot_norm"
+    """Optimizer values come from the tournament, never from the request."""
+    model_config = ConfigDict(extra="forbid")
+
     skip_photo_check: bool = False
 
 

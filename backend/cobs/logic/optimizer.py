@@ -33,9 +33,9 @@ class OptimizerConfig:
     score_neutral: float = 0.0
     early_round_bonus: float = 3.0
     lower_standing_bonus: float = 0.3
-    repeat_avoid_multiplier: float = 4.0
-    avoid_penalty_scaling: float = 1.0  # 0=disabled, 1=linear, >1=aggressive
-    avoid_penalty_formula: str = "linear"  # "linear", "arccot", "cosine", "none"
+    repeat_avoid_multiplier: float = 2.0
+    avoid_penalty_scaling: float = 1.0  # 0=disabled, 1=linear, >1=aggressive (only for "linear")
+    avoid_penalty_formula: str = "arccot_norm"  # "linear", "arccot", "arccot_norm", "cosine", "none"
 
 
 @dataclass

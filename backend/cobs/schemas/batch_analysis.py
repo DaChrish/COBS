@@ -2,6 +2,8 @@ import uuid
 
 from pydantic import BaseModel
 
+from cobs.schemas.optimizer import OptimizerSettings
+
 
 class VoteDistributionConfig(BaseModel):
     desired: float = 0.4
@@ -26,7 +28,7 @@ class BatchAnalysisRequest(BaseModel):
     base_seed: int = 1
     vote_distribution: VoteDistributionConfig = VoteDistributionConfig()
     player_profiles: list[PlayerProfileConfig] = []
-    optimizer_config: dict = {}
+    optimizer_config: OptimizerSettings = OptimizerSettings()
 
 
 class BatchAnalysisResponse(BaseModel):

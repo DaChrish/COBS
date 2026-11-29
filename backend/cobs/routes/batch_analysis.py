@@ -49,7 +49,7 @@ async def run_batch_analysis(
             )
             for p in body.player_profiles
         ],
-        optimizer_config=body.optimizer_config,
+        optimizer_config=body.optimizer_config.optimizer_values(),
     )
 
     start = time.perf_counter()
@@ -91,7 +91,7 @@ async def run_batch_analysis(
         num_simulations=body.num_simulations,
         vote_distribution=body.vote_distribution.model_dump(),
         player_profiles=[p.model_dump() for p in body.player_profiles],
-        optimizer_config=body.optimizer_config,
+        optimizer_config=body.optimizer_config.optimizer_values(),
         avg_desired_pct=round(sum(desired_pcts) / len(desired_pcts), 1),
         avg_neutral_pct=round(sum(neutral_pcts) / len(neutral_pcts), 1),
         avg_avoid_pct=round(sum(avoid_pcts) / len(avoid_pcts), 1),

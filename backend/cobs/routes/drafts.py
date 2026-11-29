@@ -292,16 +292,7 @@ async def create_draft(
         for tc in available_cubes
     ]
 
-    config = OptimizerConfig(
-        score_want=body.score_want,
-        score_avoid=body.score_avoid,
-        score_neutral=body.score_neutral,
-        early_round_bonus=body.early_round_bonus,
-        lower_standing_bonus=body.lower_standing_bonus,
-        repeat_avoid_multiplier=body.repeat_avoid_multiplier,
-        avoid_penalty_scaling=body.avoid_penalty_scaling,
-        avoid_penalty_formula=body.avoid_penalty_formula,
-    )
+    config = OptimizerConfig()
 
     # Run optimizer (use tournament seed for reproducibility)
     tournament_seed = tournament.seed or 0

@@ -2,37 +2,23 @@ import uuid
 
 from pydantic import BaseModel
 
+from cobs.schemas.optimizer import OptimizerSettings
 
-class SimulateDraftRequest(BaseModel):
+
+class SimulateDraftRequest(OptimizerSettings):
     label: str = ""
     round_number: int = 1
     # None => use the tournament seed (reproduces the real draft). An explicit
     # value overrides it for a fixed, shareable result.
     seed: int | None = None
-    score_want: float = 5.0
-    score_avoid: float = -200.0
-    score_neutral: float = 0.0
-    early_round_bonus: float = 3.0
-    lower_standing_bonus: float = 0.3
-    repeat_avoid_multiplier: float = 4.0
-    avoid_penalty_scaling: float = 1.0
-    avoid_penalty_formula: str = "linear"
 
 
-class SimulateMultiRoundRequest(BaseModel):
+class SimulateMultiRoundRequest(OptimizerSettings):
     num_rounds: int = 3
     swiss_rounds_per_draft: int = 3
     # None => use the tournament seed (reproduces the real draft + matches the
     # single sim by default). An explicit value overrides it.
     seed: int | None = None
-    score_want: float = 5.0
-    score_avoid: float = -200.0
-    score_neutral: float = 0.0
-    early_round_bonus: float = 3.0
-    lower_standing_bonus: float = 0.3
-    repeat_avoid_multiplier: float = 4.0
-    avoid_penalty_scaling: float = 1.0
-    avoid_penalty_formula: str = "linear"
 
 
 class MultiRoundPlayer(BaseModel):

@@ -660,44 +660,6 @@ class TestBounds:
         assert r.status_code == 200
         assert r.json()["timer_ends_at"] is None
 
-    # --- Draft avoid_penalty_formula ---
-
-    async def test_draft_rejects_unknown_formula(self, client: AsyncClient):
-        ah = await _admin(client)
-        t = await client.post(
-            "/test/tournament",
-            json={"num_players": 4, "num_cubes": 2, "seed": 42},
-            headers=ah,
-        )
-        tid = t.json()["tournament_id"]
-        r = await client.post(
-            f"/tournaments/{tid}/drafts",
-            json={"avoid_penalty_formula": "bogus"},
-            headers=ah,
-        )
-        assert r.status_code == 422
-        assert r.json()["detail"].startswith("avoid_penalty_formula: ")
-        drafts = await client.get(f"/tournaments/{tid}/drafts", headers=ah)
-        assert drafts.json() == []
-
-    @pytest.mark.parametrize(
-        "formula", ["linear", "arccot", "arccot_norm", "cosine", "none"]
-    )
-    async def test_draft_accepts_known_formula(self, client: AsyncClient, formula):
-        ah = await _admin(client)
-        t = await client.post(
-            "/test/tournament",
-            json={"num_players": 4, "num_cubes": 2, "seed": 42},
-            headers=ah,
-        )
-        tid = t.json()["tournament_id"]
-        r = await client.post(
-            f"/tournaments/{tid}/drafts",
-            json={"avoid_penalty_formula": formula},
-            headers=ah,
-        )
-        assert r.status_code == 201
-
     # --- Votes ---
 
     async def _vote_setup(self, client: AsyncClient) -> tuple[str, dict, list[str], str]:
