@@ -2,6 +2,7 @@ import uuid
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import case, delete, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from cobs.auth import permissions
@@ -50,9 +51,18 @@ async def _area_response(db: AsyncSession, user: User, area: Area) -> AreaRespon
     )
 
 
-def _forbid_lead_change(user: User) -> None:
-    if not permissions.is_sysadmin(user):
+def _forbid_lead_change(sysadmin: bool) -> None:
+    if not sysadmin:
         raise HTTPException(status_code=403, detail="Nur Sysadmins ernennen Bereichsleitungen")
+
+
+async def _commit_name(db: AsyncSession) -> None:
+    """Commit; a concurrent request that took the same name gives 409, not 500."""
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(status_code=409, detail="Bereich gibt es schon")
 
 
 @router.get("", response_model=list[AreaResponse])
@@ -96,7 +106,7 @@ async def create_area(
     await _check_name_free(db, body.name)
     area = Area(name=body.name)
     db.add(area)
-    await db.commit()
+    await _commit_name(db)
     return await _area_response(db, user, area)
 
 
@@ -110,7 +120,7 @@ async def update_area(
     area = await _load_area(db, area_id)
     await _check_name_free(db, body.name, own_id=area.id)
     area.name = body.name
-    await db.commit()
+    await _commit_name(db)
     return await _area_response(db, user, area)
 
 
@@ -177,23 +187,34 @@ async def set_member_role(
     db: AsyncSession = Depends(get_db),
 ):
     """Create the role or overwrite it: one role per person and area."""
+    # Read before any rollback below expires the loaded objects.
+    sysadmin = permissions.is_sysadmin(user)
     await _load_area(db, area_id)
     if body.role == AreaRoleType.LEAD:
-        _forbid_lead_change(user)
+        _forbid_lead_change(sysadmin)
     target = await db.get(User, user_id)
     if target is None:
         raise HTTPException(status_code=404, detail="User not found")
     if target.is_guest:
         raise HTTPException(status_code=400, detail="Gäste können keine Rolle bekommen")
-    row = await _role_row(db, area_id, user_id)
-    if row is None:
-        db.add(AreaRole(area_id=area_id, user_id=user_id, role=body.role))
-    else:
-        if row.role == AreaRoleType.LEAD:
-            _forbid_lead_change(user)
-        row.role = body.role
-    await db.commit()
-    return _member(target, body.role)
+    member = _member(target, body.role)
+    # Two tries: if a concurrent request inserted the row first (unique
+    # constraint), overwrite that row like any existing one.
+    for attempt in range(2):
+        row = await _role_row(db, area_id, user_id)
+        if row is None:
+            db.add(AreaRole(area_id=area_id, user_id=user_id, role=body.role))
+        else:
+            if row.role == AreaRoleType.LEAD:
+                _forbid_lead_change(sysadmin)
+            row.role = body.role
+        try:
+            await db.commit()
+            return member
+        except IntegrityError:
+            await db.rollback()
+            if attempt:
+                raise
 
 
 @router.delete("/{area_id}/members/{user_id}", status_code=204)
@@ -208,6 +229,6 @@ async def remove_member_role(
     if row is None:
         raise HTTPException(status_code=404, detail="Keine Rolle in diesem Bereich")
     if row.role == AreaRoleType.LEAD:
-        _forbid_lead_change(user)
+        _forbid_lead_change(permissions.is_sysadmin(user))
     await db.delete(row)
     await db.commit()

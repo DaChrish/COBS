@@ -42,8 +42,9 @@ async def test_search_users(client: AsyncClient, db_session: AsyncSession):
     w = await build_world(db_session)
     await _add_search_people(db_session, w)
 
-    assert [u["username"] for u in await _search(client, w, "helper", "max")] == ["maxi", "Moritz"]
-    assert [u["username"] for u in await _search(client, w, "helper", " MUST ")] == ["maxi"]
+    assert [u["username"] for u in await _search(client, w, "lead_a", "max")] == ["maxi", "Moritz"]
+    assert [u["username"] for u in await _search(client, w, "lead_a", " MUST ")] == ["maxi"]
+    assert [u["username"] for u in await _search(client, w, "helper", " MAX ")] == ["maxi"]
     r = await _raw_search(client, w, "helper", " m ")
     assert r.status_code == 422
     assert r.json()["detail"].startswith("q: ")
@@ -71,13 +72,24 @@ async def test_search_hides_real_names_from_helpers(client: AsyncClient, db_sess
     await _add_search_people(db_session, w)
 
     assert [(u["first_name"], u["last_name"]) for u in await _search(client, w, "helper", "max")] == [
-        (None, None), (None, None),
+        (None, None),
     ]
     for role in ("to_a", "lead_a", "sys"):
         hits = await _search(client, w, role, "max")
         assert [(u["first_name"], u["last_name"]) for u in hits] == [
             ("Max", "Muster"), ("Max", "Moritz"),
         ], role
+
+
+async def test_helpers_search_usernames_only(client: AsyncClient, db_session: AsyncSession):
+    w = await build_world(db_session)
+    await _add_search_people(db_session, w)
+    # "Muster" is only maxi's last name; "Max" only Moritz's first name.
+    assert await _search(client, w, "helper", "Muster") == []
+    assert [u["username"] for u in await _search(client, w, "helper", "max")] == ["maxi"]
+    for role in ("to_a", "lead_a", "sys"):
+        assert [u["username"] for u in await _search(client, w, role, "Muster")] == ["maxi"], role
+        assert [u["username"] for u in await _search(client, w, role, "max")] == ["maxi", "Moritz"], role
 
 
 async def test_search_limit_20(client: AsyncClient, db_session: AsyncSession):
@@ -141,3 +153,43 @@ async def test_sysadmin_unknown_user(client: AsyncClient, db_session: AsyncSessi
     w = await build_world(db_session)
     r = await client.put(f"/users/{uuid.uuid4()}/sysadmin", json={"is_sysadmin": True}, headers=w.headers["sys"])
     assert (r.status_code, r.json()["detail"]) == (404, "User not found")
+
+
+async def test_removed_sysadmin_cannot_strike_back(client: AsyncClient, db_session: AsyncSession):
+    w = await build_world(db_session)
+    a_headers = w.headers["sys"]
+    b_id = w.ids["U"]
+    b_old = {"Authorization": f"Bearer {create_access_token(b_id)}"}
+    r = await client.put(f"/users/{b_id}/sysadmin", json={"is_sysadmin": True}, headers=a_headers)
+    assert r.status_code == 200
+
+    r = await client.put(f"/users/{b_id}/sysadmin", json={"is_sysadmin": False}, headers=a_headers)
+    assert (r.status_code, r.json()["is_sysadmin"]) == (200, False)
+
+    b_new = {"Authorization": f"Bearer {create_access_token(b_id)}"}
+    for headers in (b_old, b_new):
+        r = await client.put(
+            f"/users/{w.ids['sys']}/sysadmin", json={"is_sysadmin": False}, headers=headers
+        )
+        assert (r.status_code, r.json()["detail"]) == (403, "Nur für Sysadmins")
+    r = await client.get("/sysadmins", headers=a_headers)
+    assert [u["username"] for u in r.json()] == ["sys"]
+
+
+async def test_last_sysadmin_cannot_drop_role_via_impersonation(
+    client: AsyncClient, db_session: AsyncSession
+):
+    w = await build_world(db_session)
+    sys_id = w.ids["sys"]
+    for target in (w.ids["U"], sys_id):
+        r = await client.post("/auth/impersonate", json={"user_id": target}, headers=w.headers["sys"])
+        assert r.status_code == 200
+        imp = {"Authorization": f"Bearer {r.json()['access_token']}"}
+        r = await client.put(f"/users/{sys_id}/sysadmin", json={"is_sysadmin": False}, headers=imp)
+        # As U: no sysadmin rights; as oneself: still the last sysadmin.
+        expected = (403, "Nur für Sysadmins") if target != sys_id else (
+            409, "Es muss mindestens einen Sysadmin geben"
+        )
+        assert (r.status_code, r.json()["detail"]) == expected
+    r = await client.get("/sysadmins", headers=w.headers["sys"])
+    assert [u["username"] for u in r.json()] == ["sys"]

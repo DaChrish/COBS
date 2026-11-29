@@ -31,7 +31,9 @@ async def would_remove_last_sysadmin(db: AsyncSession, user_id: uuid.UUID) -> bo
     Jeder künftige Weg, einen Account zu löschen oder zu entrechten, muss diese
     Funktion rufen.
     """
-    rows = await db.execute(select(User.id).where(User.is_sysadmin).with_for_update())
+    rows = await db.execute(
+        select(User.id).where(User.is_sysadmin).order_by(User.id).with_for_update()
+    )
     return [row[0] for row in rows.all()] == [user_id]
 
 

@@ -34,24 +34,22 @@ async def search_users(
 ):
     """At most 20 accounts (no guests) whose username or name contains `q`.
 
-    First and last name only for organizers; team helpers get null for both.
+    Organizers search username, first and last name and see the names. Team
+    helpers search usernames only and get null for both names.
     """
+    # Helpers search usernames only, or they could guess real names by substring.
+    show_names = await permissions.is_organizer(db, user)
+    columns = (User.username, User.first_name, User.last_name) if show_names else (User.username,)
     pattern = _like_pattern(q)
     rows = await db.scalars(
         select(User)
         .where(
             User.is_guest.is_(False),
-            or_(
-                *(
-                    func.lower(column).like(pattern, escape="\\")
-                    for column in (User.username, User.first_name, User.last_name)
-                )
-            ),
+            or_(*(func.lower(column).like(pattern, escape="\\") for column in columns)),
         )
         .order_by(func.lower(User.username))
         .limit(SEARCH_LIMIT)
     )
-    show_names = await permissions.is_organizer(db, user)
     return [
         UserSummary(
             id=found.id,

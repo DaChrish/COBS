@@ -3,6 +3,8 @@
 import uuid
 
 import pytest
+
+import cobs.routes.areas
 from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -206,3 +208,69 @@ async def test_members_order(client: AsyncClient, db_session: AsyncSession):
     ]
     assert r.json()[1]["first_name"] == "Zed"
 
+
+
+async def test_concurrent_same_area_name_gives_409(
+    client: AsyncClient, db_session: AsyncSession, monkeypatch
+):
+    # Simulates a second request that passed the name check before the first
+    # committed: the unique constraint fires on commit.
+    async def name_check_passes(*args, **kwargs):
+        return None
+
+    monkeypatch.setattr(cobs.routes.areas, "_check_name_free", name_check_passes)
+    w = await build_world(db_session)
+    r = await client.post("/areas", json={"name": "Bereich A"}, headers=w.headers["sys"])
+    assert (r.status_code, r.json()["detail"]) == (409, "Bereich gibt es schon")
+    r = await client.patch(f"/areas/{w.ids['B']}", json={"name": "Bereich A"}, headers=w.headers["sys"])
+    assert (r.status_code, r.json()["detail"]) == (409, "Bereich gibt es schon")
+
+
+async def test_concurrent_role_insert_overwrites(
+    client: AsyncClient, db_session: AsyncSession, monkeypatch
+):
+    # The first lookup misses the row a concurrent request just inserted; the
+    # insert then hits the unique constraint and the route overwrites that row.
+    original = cobs.routes.areas._role_row
+    calls = []
+
+    async def first_lookup_misses(db, area_id, user_id):
+        calls.append(1)
+        return None if len(calls) == 1 else await original(db, area_id, user_id)
+
+    monkeypatch.setattr(cobs.routes.areas, "_role_row", first_lookup_misses)
+    w = await build_world(db_session)
+    r = await client.put(
+        f"/areas/{w.ids['A']}/members/{w.ids['to_a']}", json={"role": "LEAD"}, headers=w.headers["sys"]
+    )
+    assert (r.status_code, r.json()["role"]) == (200, "LEAD")
+    assert len(calls) == 2
+    db_session.expire_all()
+    rows = (
+        await db_session.scalars(
+            select(AreaRole).where(
+                AreaRole.user_id == uuid.UUID(w.ids["to_a"]),
+                AreaRole.area_id == uuid.UUID(w.ids["A"]),
+            )
+        )
+    ).all()
+    assert [row.role for row in rows] == [AreaRoleType.LEAD]
+
+
+async def test_concurrent_role_insert_keeps_lead_rule(
+    client: AsyncClient, db_session: AsyncSession, monkeypatch
+):
+    original = cobs.routes.areas._role_row
+    calls = []
+
+    async def first_lookup_misses(db, area_id, user_id):
+        calls.append(1)
+        return None if len(calls) == 1 else await original(db, area_id, user_id)
+
+    monkeypatch.setattr(cobs.routes.areas, "_role_row", first_lookup_misses)
+    w = await build_world(db_session)
+    # lead_a tries to turn the lead lead_a into a TO; the retry sees the LEAD row.
+    r = await client.put(
+        f"/areas/{w.ids['A']}/members/{w.ids['lead_a']}", json={"role": "TO"}, headers=w.headers["lead_a"]
+    )
+    assert (r.status_code, r.json()["detail"]) == (403, "Nur Sysadmins ernennen Bereichsleitungen")
