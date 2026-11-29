@@ -153,6 +153,18 @@ describe("PodStandingsTable record column", () => {
 });
 
 describe("PodStandingsTable on a phone", () => {
+  it("keeps every header on one line and the name narrow", () => {
+    mobile.value = true;
+    const long = entry({ player_id: "x", username: "abcdefghijklmnopqrst", match_losses: 2, dropped: true });
+    renderWithProviders(<PodStandingsTable entries={[long]} />);
+
+    const headers = screen.getAllByRole("columnheader");
+    expect(headers).toHaveLength(7);
+    for (const header of headers) expect(header).toHaveStyle({ whiteSpace: "nowrap" });
+    expect(screen.getByText("abcdefghijklmnopqrst").getAttribute("style")).toContain("max-width: calc(5.625rem");
+    expect(screen.getByRole("table").getAttribute("style")).toContain("--table-horizontal-spacing: calc(0.25rem");
+  });
+
   it("lets the drop badge wrap below a long name", () => {
     mobile.value = true;
     const long = entry({ player_id: "x", username: "abcdefghijklmnopqrst", match_losses: 2, dropped: true });

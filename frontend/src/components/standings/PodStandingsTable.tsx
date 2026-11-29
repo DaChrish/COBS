@@ -25,8 +25,11 @@ export function PodStandingsTable({ entries, highlightPlayerId }: {
   const suffix = compact ? "" : "%";
   const noResults = entries.length > 0 && !entries.some(hasMatch);
 
+  // A header that wraps makes its column wider than the narrow card.
+  const head = { whiteSpace: "nowrap" } as const;
+
   const percentHeader = (label: string, tooltip: string) => (
-    <Table.Th ta="right">
+    <Table.Th ta="right" style={head}>
       <Tooltip events={{ hover: true, touch: true, focus: true }} label={tooltip} withArrow>
         <Text span size={compact ? "xs" : "sm"} style={{ cursor: "help", textDecoration: "underline dotted" }}>
           {label}{suffix}
@@ -41,10 +44,10 @@ export function PodStandingsTable({ entries, highlightPlayerId }: {
       <Table striped highlightOnHover fz={compact ? "xs" : undefined} horizontalSpacing={compact ? 4 : undefined}>
         <Table.Thead>
           <Table.Tr>
-            <Table.Th>#</Table.Th>
-            <Table.Th>{t("standings.player")}</Table.Th>
-            <Table.Th ta="right">{t("podStandings.points")}</Table.Th>
-            <Table.Th ta="right">{t("podStandings.record")}</Table.Th>
+            <Table.Th style={head}>#</Table.Th>
+            <Table.Th style={head}>{t("standings.player")}</Table.Th>
+            <Table.Th ta="right" style={head}>{t("podStandings.points")}</Table.Th>
+            <Table.Th ta="right" style={head}>{t("podStandings.record")}</Table.Th>
             {percentHeader("OMW", t("standings.omwTooltip"))}
             {percentHeader("GW", t("standings.gwTooltip"))}
             {percentHeader("OGW", t("standings.ogwTooltip"))}
@@ -62,7 +65,7 @@ export function PodStandingsTable({ entries, highlightPlayerId }: {
                 <Table.Td>{s.rank}</Table.Td>
                 <Table.Td>
                   <Group gap={4} wrap={compact ? "wrap" : "nowrap"}>
-                    <Text span inherit truncate maw={compact ? 110 : undefined}>{s.username}</Text>
+                    <Text span inherit truncate maw={compact ? 90 : undefined}>{s.username}</Text>
                     {s.dropped && <Badge color="red" size="xs">{t("podStandings.dropped")}</Badge>}
                   </Group>
                 </Table.Td>
