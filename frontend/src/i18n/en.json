@@ -236,7 +236,8 @@
     "createTestTournament": "Create Test Tournament",
     "seed": "Seed (optional)",
     "casual": "Casual (guests, no photos, one cube)",
-    "casualCube": "Cube"
+    "casualCube": "Cube",
+    "area": "Area"
   },
   "adminTournament": {
     "overview": "Overview",
@@ -298,7 +299,28 @@
     "image": "Image",
     "type": "Type",
     "casual": "Casual",
-    "guest": "Guest"
+    "guest": "Guest",
+    "noAccess": "You don't manage this tournament.",
+    "area": "Area",
+    "moveTitle": "Move tournament?",
+    "moveConfirm": "Move “{{name}}” to the area “{{area}}”? Whoever has rights only there manages it afterwards.",
+    "move": "Move",
+    "moveFailed": "Could not move the tournament",
+    "areasLoadFailed": "Could not load the areas"
+  },
+  "team": {
+    "title": "Team",
+    "remove": "Remove",
+    "add": "Add",
+    "pick": "Find a person",
+    "lastMember": "A tournament needs at least one person in its team",
+    "loadFailed": "Could not load the team",
+    "saveFailed": "Could not save the team"
+  },
+  "userPicker": {
+    "placeholder": "Username or name (2 characters or more)",
+    "nothingFound": "Nobody found",
+    "searchFailed": "Search failed"
   },
   "adminCubes": {
     "title": "Cubes",

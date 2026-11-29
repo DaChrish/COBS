@@ -3,7 +3,9 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { ApiError, apiFetch, apiFetchBlob } from "../../api/client";
 import type { BatchAnalysis, OptimizerValues } from "../../api/types";
+import type { AuthUser } from "../../hooks/useAuth";
 import de from "../../i18n/de.json";
+import { makeAuthUser } from "../../test/authUser";
 import { renderWithProviders } from "../../test/render";
 import { notifyError } from "../../utils/notify";
 import { OptimizerPlayground } from "./OptimizerPlayground";
@@ -13,6 +15,9 @@ vi.mock("../../api/client", async (importOriginal) => {
   return { ...actual, apiFetch: vi.fn(), apiFetchBlob: vi.fn() };
 });
 vi.mock("../../utils/notify", () => ({ notifyError: vi.fn(), notifySuccess: vi.fn() }));
+/** A sysadmin by default, who also gets the batch analysis. */
+let authUser: AuthUser;
+vi.mock("../../hooks/useAuth", () => ({ useAuth: () => ({ user: authUser }) }));
 
 const mockFetch = vi.mocked(apiFetch);
 const mockFetchBlob = vi.mocked(apiFetchBlob);
@@ -63,6 +68,7 @@ const defaults = {
 };
 
 beforeEach(() => {
+  authUser = makeAuthUser({ is_sysadmin: true, is_staff: true, can_create_tournaments: true });
   mockFetch.mockReset();
   mockFetchBlob.mockReset();
   mockNotifyError.mockReset();
@@ -392,5 +398,17 @@ describe("OptimizerPlayground", () => {
       `${de.optimizerConfig.defaultsLoadFailed}: ${de.errors.requestFailed.replace("{{status}}", "500")}`,
     );
     expect(alerts.length).toBeGreaterThan(0);
+  });
+
+  it("hides the batch tab for non-sysadmins", async () => {
+    authUser = makeAuthUser({ is_staff: true });
+    renderWithProviders(<OptimizerPlayground />);
+
+    expect(await screen.findByRole("tab", { name: texts.singleSimulation })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: texts.batchAnalysis })).not.toBeInTheDocument();
+    // The batch analyses are not loaded either, so no 403 is reported.
+    await waitFor(() => expect(mockFetch).toHaveBeenCalledWith("/tournaments"));
+    expect(mockFetch.mock.calls.some(([path]) => path === "/batch-analysis")).toBe(false);
+    expect(mockNotifyError).not.toHaveBeenCalled();
   });
 });

@@ -20,11 +20,12 @@ import {
 import { IconPlus, IconTestPipe, IconCube, IconX, IconAdjustments } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "../../hooks/useApi";
+import { useAuth } from "../../hooks/useAuth";
 import { useIsMobile } from "../../hooks/useIsMobile";
 import { apiFetch } from "../../api/client";
 import { notifyError } from "../../utils/notify";
 import { describeError } from "../../utils/errors";
-import type { Tournament, Cube } from "../../api/types";
+import type { Tournament, Cube, Area } from "../../api/types";
 
 /** Longest tournament name the server accepts (after trimming). */
 const MAX_TOURNAMENT_NAME = 200;
@@ -41,6 +42,11 @@ export function AdminOverview() {
   const isMobile = useIsMobile();
   const { data: tournaments, refetch } = useApi<Tournament[]>("/tournaments");
   const { data: allCubes } = useApi<Cube[]>("/cubes");
+  const { user } = useAuth();
+  const canCreate = !!user?.can_create_tournaments;
+  const isSysadmin = !!user?.is_sysadmin;
+  // Only who may create a tournament needs the areas to put it in.
+  const { data: areas, error: areasError } = useApi<Area[]>(canCreate ? "/areas" : null);
   const navigate = useNavigate();
   const [createOpen, setCreateOpen] = useState(false);
   const [testOpen, setTestOpen] = useState(false);
@@ -54,6 +60,13 @@ export function AdminOverview() {
   const [numCubes, setNumCubes] = useState(4);
   const [seed, setSeed] = useState<number | undefined>();
   const [loading, setLoading] = useState(false);
+  const [areaId, setAreaId] = useState<string | null>(null);
+
+  // A sysadmin may create in every area, everyone else only where they have a role.
+  const areaOptions = (areas ?? [])
+    .filter((a) => isSysadmin || a.my_role !== null)
+    .map((a) => ({ value: a.id, label: a.name }));
+  const chosenArea = areaId ?? (areaOptions.length === 1 ? areaOptions[0].value : null);
 
   const createTournament = async () => {
     setLoading(true);
@@ -65,6 +78,7 @@ export function AdminOverview() {
           max_rounds: maxRounds,
           cube_ids: casual ? [casualCubeId] : selectedCubeIds,
           is_casual: casual,
+          area_id: chosenArea,
         }),
       });
       setCreateOpen(false);
@@ -73,6 +87,7 @@ export function AdminOverview() {
       setCasual(false);
       setCasualCubeId(null);
       setMaxRounds(3);
+      setAreaId(null);
       navigate(`/admin/tournament/${t.id}`);
     } catch (e) {
       notifyError(describeError(e, t));
@@ -110,7 +125,7 @@ export function AdminOverview() {
     <Container size="lg">
       <Group justify="space-between" mb="lg">
         <Title order={2}>{t("admin.tournaments")}</Title>
-        <Group>
+        <Group wrap="wrap">
           <Button
             variant="subtle"
             leftSection={<IconAdjustments size={16} />}
@@ -118,26 +133,32 @@ export function AdminOverview() {
           >
             {t("admin.optimizer")}
           </Button>
-          <Button
-            variant="subtle"
-            leftSection={<IconCube size={16} />}
-            onClick={() => navigate("/admin/cubes")}
-          >
-            {t("common.cubes")}
-          </Button>
-          <Button
-            leftSection={<IconTestPipe size={16} />}
-            variant="light"
-            onClick={() => setTestOpen(true)}
-          >
-            {t("admin.testTournament")}
-          </Button>
-          <Button
-            leftSection={<IconPlus size={16} />}
-            onClick={() => setCreateOpen(true)}
-          >
-            {t("admin.newTournament")}
-          </Button>
+          {canCreate && (
+            <Button
+              variant="subtle"
+              leftSection={<IconCube size={16} />}
+              onClick={() => navigate("/admin/cubes")}
+            >
+              {t("common.cubes")}
+            </Button>
+          )}
+          {isSysadmin && (
+            <Button
+              leftSection={<IconTestPipe size={16} />}
+              variant="light"
+              onClick={() => setTestOpen(true)}
+            >
+              {t("admin.testTournament")}
+            </Button>
+          )}
+          {canCreate && (
+            <Button
+              leftSection={<IconPlus size={16} />}
+              onClick={() => setCreateOpen(true)}
+            >
+              {t("admin.newTournament")}
+            </Button>
+          )}
         </Group>
       </Group>
 
@@ -147,6 +168,7 @@ export function AdminOverview() {
             <Table.Tr>
               <Table.Th>{t("common.name")}</Table.Th>
               <Table.Th>Status</Table.Th>
+              <Table.Th>{t("admin.area")}</Table.Th>
               <Table.Th ta="right">{t("common.players")}</Table.Th>
               <Table.Th ta="right">{t("common.cubes")}</Table.Th>
               <Table.Th>{t("admin.joinCode")}</Table.Th>
@@ -163,6 +185,7 @@ export function AdminOverview() {
                 <Table.Td>
                   <Badge color={STATUS_COLORS[tr.status]}>{tr.status}</Badge>
                 </Table.Td>
+                <Table.Td>{tr.area_name}</Table.Td>
                 <Table.Td ta="right">{tr.player_count}</Table.Td>
                 <Table.Td ta="right">{tr.cube_count}</Table.Td>
                 <Table.Td ff="monospace">{tr.join_code}</Table.Td>
@@ -186,6 +209,14 @@ export function AdminOverview() {
             value={name}
             onChange={(e) => setName(e.target.value)}
             maxLength={MAX_TOURNAMENT_NAME}
+          />
+          <Select
+            label={t("admin.area")}
+            required
+            data={areaOptions}
+            value={chosenArea}
+            onChange={setAreaId}
+            error={areasError}
           />
           <Switch
             label={t("admin.casual")}
@@ -272,7 +303,7 @@ export function AdminOverview() {
           <Button
             onClick={createTournament}
             loading={loading}
-            disabled={casual && !casualCubeId}
+            disabled={(casual && !casualCubeId) || !chosenArea}
           >
             {t("common.create")}
           </Button>

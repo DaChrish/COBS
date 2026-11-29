@@ -31,7 +31,7 @@ function config(values: Partial<OptimizerValues> = {}, isDefault = false): Tourn
 function tournament(id: string, name: string, extra: Partial<Tournament> = {}): Tournament {
   return {
     id, name, status: "VOTING", join_code: "ABC", max_rounds: 3, is_test: false, is_casual: false,
-    seed: null, player_count: 8, cube_count: 1, ...extra,
+    seed: null, player_count: 8, cube_count: 1, area_id: "a1", area_name: "Berlin", ...extra,
   };
 }
 

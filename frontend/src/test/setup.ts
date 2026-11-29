@@ -43,6 +43,8 @@ afterEach(() => {
   // With globals: false, testing-library does not register its own cleanup.
   cleanup();
   localStorage.clear();
+  // E.g. "Später" in the name dialog; must not leak into the next test.
+  sessionStorage.clear();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });

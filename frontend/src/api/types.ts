@@ -9,6 +9,8 @@ export interface Tournament {
   seed: number | null;
   player_count: number;
   cube_count: number;
+  area_id: string;
+  area_name: string;
 }
 
 export interface TournamentDetail extends Tournament {
@@ -34,6 +36,31 @@ export interface AreaRoleInfo {
   area_id: string;
   area_name: string;
   role: AreaRoleType;
+}
+
+/** GET /areas: an area; `my_role` is the caller's own role there (null for a sysadmin without one). */
+export interface Area {
+  id: string;
+  name: string;
+  is_default: boolean;
+  tournament_count: number;
+  my_role: AreaRoleType | null;
+}
+
+/** An account in management lists and the user search; names are null when unset or hidden. */
+export interface UserSummary {
+  id: string;
+  username: string;
+  first_name: string | null;
+  last_name: string | null;
+}
+
+/** GET /tournaments/{id}/team: one person managing the tournament. */
+export interface TeamMember {
+  user_id: string;
+  username: string;
+  first_name: string | null;
+  last_name: string | null;
 }
 
 /** A guest on a join link's page, to find oneself again. */

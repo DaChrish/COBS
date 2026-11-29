@@ -236,7 +236,8 @@
     "createTestTournament": "Test-Turnier erstellen",
     "seed": "Seed (optional)",
     "casual": "Casual (Gäste, ohne Fotos, ein Cube)",
-    "casualCube": "Cube"
+    "casualCube": "Cube",
+    "area": "Bereich"
   },
   "adminTournament": {
     "overview": "Übersicht",
@@ -298,7 +299,28 @@
     "image": "Bild",
     "type": "Typ",
     "casual": "Casual",
-    "guest": "Gast"
+    "guest": "Gast",
+    "noAccess": "Du verwaltest dieses Turnier nicht.",
+    "area": "Bereich",
+    "moveTitle": "Turnier verschieben?",
+    "moveConfirm": "„{{name}}“ in den Bereich „{{area}}“ verschieben? Wer nur dort Rechte hat, verwaltet es danach.",
+    "move": "Verschieben",
+    "moveFailed": "Turnier konnte nicht verschoben werden",
+    "areasLoadFailed": "Bereiche konnten nicht geladen werden"
+  },
+  "team": {
+    "title": "Team",
+    "remove": "Entfernen",
+    "add": "Hinzufügen",
+    "pick": "Person suchen",
+    "lastMember": "Ein Turnier braucht mindestens eine Person im Team",
+    "loadFailed": "Team konnte nicht geladen werden",
+    "saveFailed": "Team konnte nicht gespeichert werden"
+  },
+  "userPicker": {
+    "placeholder": "Username oder Name (ab 2 Zeichen)",
+    "nothingFound": "Niemand gefunden",
+    "searchFailed": "Suche fehlgeschlagen"
   },
   "adminCubes": {
     "title": "Cubes",

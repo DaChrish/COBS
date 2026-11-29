@@ -6,8 +6,11 @@ import { I18nextProvider } from "react-i18next";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { ApiError, apiFetch } from "../../api/client";
 import type {
-  Draft, DraftPhotoStatus, Match, OptimizerValues, PodStandings, StandingsEntry, TournamentDetail, TournamentOptimizerConfig,
+  Area, Draft, DraftPhotoStatus, Match, OptimizerValues, PodStandings, StandingsEntry, TeamMember, TournamentDetail,
+  TournamentOptimizerConfig,
 } from "../../api/types";
+import type { AuthUser } from "../../hooks/useAuth";
+import { makeAuthUser } from "../../test/authUser";
 import type { WSEvent } from "../../hooks/useWebSocket";
 import i18n from "../../i18n";
 import de from "../../i18n/de.json";
@@ -19,8 +22,15 @@ vi.mock("../../api/client", async (importOriginal) => {
   return { ...actual, apiFetch: vi.fn() };
 });
 vi.mock("../../utils/notify", () => ({ notifyError: vi.fn(), notifySuccess: vi.fn() }));
+/** A TO in the tournament's team by default; no sysadmin. */
+let authUser: AuthUser;
+const TO = makeAuthUser({
+  is_staff: true, can_create_tournaments: true,
+  area_roles: [{ area_id: "a1", area_name: "Berlin", role: "TO" }],
+});
+const SYSADMIN = makeAuthUser({ is_sysadmin: true, is_staff: true, can_create_tournaments: true });
 vi.mock("../../hooks/useAuth", () => ({
-  useAuth: () => ({ token: "admin", setToken: vi.fn() }),
+  useAuth: () => ({ token: "admin", setToken: vi.fn(), user: authUser }),
 }));
 // Every mounted live event handler (page and open tab), so a test can send events.
 const eventHandlers = new Set<{ current: (event: WSEvent) => void }>();
@@ -58,7 +68,7 @@ function deferred<T>() {
 
 const tournamentBase = {
   id: "t1", name: "Cube Night", status: "DRAFTING", join_code: "X", max_rounds: 3, is_test: false,
-  seed: null, player_count: 2, cube_count: 1,
+  seed: null, player_count: 2, cube_count: 1, area_id: "a1", area_name: "Berlin",
   players: [
     { id: "tp1", user_id: "u1", username: "max", match_points: 0, game_wins: 0, game_losses: 0, dropped: false },
     { id: "tp2", user_id: "u2", username: "eva", match_points: 0, game_wins: 0, game_losses: 0, dropped: false },
@@ -106,6 +116,12 @@ const OPTIMIZER_CONFIG: TournamentOptimizerConfig = {
 
 const NO_PHOTOS: DraftPhotoStatus = { total_players: 2, pool_deck_ready: 0, returned_ready: 0, players: [] };
 
+const TEAM: TeamMember[] = [{ user_id: "u9", username: "orga", first_name: "Olga", last_name: "Orga" }];
+const AREAS: Area[] = [
+  { id: "a1", name: "Berlin", is_default: true, tournament_count: 1, my_role: null },
+  { id: "a2", name: "Hamburg", is_default: false, tournament_count: 0, my_role: null },
+];
+
 /** Server state; answers come from here unless a test holds a request. */
 let tournament: TournamentDetail;
 let drafts: Draft[];
@@ -126,6 +142,7 @@ function calls(key: string) {
 beforeEach(() => {
   mockFetch.mockReset();
   mockNotifyError.mockReset();
+  authUser = TO;
   tournament = tournamentBase;
   drafts = [];
   matches = {};
@@ -137,6 +154,8 @@ beforeEach(() => {
     if (waiting) return waiting.promise as never;
     if (init?.method && init.method !== "GET") return {} as never;
     if (path === "/tournaments/t1") return tournament as never;
+    if (path === "/tournaments/t1/team") return TEAM as never;
+    if (path === "/areas") return AREAS as never;
     if (path === "/tournaments/t1/drafts") return drafts as never;
     if (path === "/tournaments/t1/join-link") return { join_token: "tok1" } as never;
     if (path === "/tournaments/t1/optimizer-config") return OPTIMIZER_CONFIG as never;
@@ -172,10 +191,11 @@ async function openDraftsTab() {
 
 /**
  * The visible input of the status select (Mantine adds a hidden one with the same value).
- * It is the only text box in the overview table; the optimizer card below has more.
+ * It is the only text box in the overview table (for a non-sysadmin); the team and
+ * optimizer cards below have more.
  */
 function statusSelect() {
-  return within(screen.getByRole("table")).getByRole("textbox");
+  return within(screen.getAllByRole("table")[0]).getByRole("textbox");
 }
 
 function draftControl(round: number) {
@@ -989,5 +1009,106 @@ describe("AdminTournament casual", () => {
 
     expect(await screen.findByPlaceholderText(de.admin.addCube)).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: de.adminTournament.votes })).toBeInTheDocument();
+  });
+});
+
+describe("AdminTournament access", () => {
+  it("tells a non-manager they have no access", async () => {
+    const denied = hold("GET /tournaments/t1/team");
+    renderPage();
+    await act(async () => denied.reject(new ApiError(403, "Kein Zugriff auf dieses Turnier")));
+
+    expect(await screen.findByText(de.adminTournament.noAccess)).toBeInTheDocument();
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+  });
+
+  it("shows the team card in the overview", async () => {
+    renderPage();
+
+    expect(await screen.findByText("orga")).toBeInTheDocument();
+    expect(screen.getByText("Olga Orga")).toBeInTheDocument();
+    expect(screen.getByText(de.team.title)).toBeInTheDocument();
+  });
+
+  it("shows the area to a non-sysadmin without a way to move it", async () => {
+    renderPage();
+    await waitFor(() => expect(statusSelect()).toHaveValue("DRAFTING"));
+
+    const areaRow = screen.getByRole("cell", { name: de.adminTournament.area }).closest("tr")!;
+    expect(within(areaRow).getByText("Berlin")).toBeInTheDocument();
+    expect(within(areaRow).queryByRole("textbox")).not.toBeInTheDocument();
+    expect(calls("GET /areas")).toBe(0);
+  });
+
+  it("hides impersonation for non-sysadmins", async () => {
+    await openPlayersTab();
+    await waitFor(() => expect(playerRow("eva")).toBeInTheDocument());
+
+    expect(screen.queryByRole("button", { name: de.adminTournament.impersonate })).not.toBeInTheDocument();
+  });
+
+  it("offers impersonation to a sysadmin", async () => {
+    authUser = SYSADMIN;
+    await openPlayersTab();
+
+    expect(await within(playerRow("eva")).findByRole("button", { name: de.adminTournament.impersonate }))
+      .toBeInTheDocument();
+  });
+
+  it("lets a sysadmin move the tournament", async () => {
+    authUser = SYSADMIN;
+    const user = userEvent.setup();
+    renderPage();
+    const areaSelect = await screen.findByRole("textbox", { name: de.adminTournament.area });
+    await waitFor(() => expect(areaSelect).toHaveValue("Berlin"));
+
+    await user.click(areaSelect);
+    await user.click(await screen.findByRole("option", { name: "Hamburg", hidden: true }));
+    const dialog = await screen.findByRole("dialog", { name: de.adminTournament.moveTitle });
+    // Nothing is sent before the question is answered.
+    expect(calls("PATCH /tournaments/t1")).toBe(0);
+
+    await user.click(within(dialog).getByRole("button", { name: de.adminTournament.move }));
+
+    await waitFor(() => expect(calls("PATCH /tournaments/t1")).toBe(1));
+    const patch = mockFetch.mock.calls.find(([, init]) => init?.method === "PATCH")!;
+    expect(JSON.parse(String(patch[1]?.body))).toEqual({ area_id: "a2" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    // The page reloads the tournament to show the new area.
+    expect(calls("GET /tournaments/t1")).toBe(2);
+  });
+
+  it("does not move the tournament when the question is cancelled", async () => {
+    authUser = SYSADMIN;
+    const user = userEvent.setup();
+    renderPage();
+    const areaSelect = await screen.findByRole("textbox", { name: de.adminTournament.area });
+    await waitFor(() => expect(areaSelect).toHaveValue("Berlin"));
+
+    await user.click(areaSelect);
+    await user.click(await screen.findByRole("option", { name: "Hamburg", hidden: true }));
+    const dialog = await screen.findByRole("dialog", { name: de.adminTournament.moveTitle });
+    await user.click(within(dialog).getByRole("button", { name: de.common.cancel }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(calls("PATCH /tournaments/t1")).toBe(0);
+    expect(areaSelect).toHaveValue("Berlin");
+  });
+
+  it("shows a failed move in the dialog", async () => {
+    authUser = SYSADMIN;
+    const user = userEvent.setup();
+    renderPage();
+    const areaSelect = await screen.findByRole("textbox", { name: de.adminTournament.area });
+    await waitFor(() => expect(areaSelect).toHaveValue("Berlin"));
+    await user.click(areaSelect);
+    await user.click(await screen.findByRole("option", { name: "Hamburg", hidden: true }));
+    const dialog = await screen.findByRole("dialog", { name: de.adminTournament.moveTitle });
+
+    const patch = hold("PATCH /tournaments/t1");
+    await user.click(within(dialog).getByRole("button", { name: de.adminTournament.move }));
+    await act(async () => patch.reject(new ApiError(404, "Bereich nicht gefunden")));
+
+    expect(await within(dialog).findByText(de.errors.server.areaNotFound)).toBeInTheDocument();
   });
 });

@@ -51,7 +51,7 @@ import {
 } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "../../hooks/useApi";
-import { apiFetch } from "../../api/client";
+import { ApiError, apiFetch } from "../../api/client";
 import { useAuth } from "../../hooks/useAuth";
 import { useWebSocket } from "../../hooks/useWebSocket";
 import { STANDINGS_EVENTS } from "../../hooks/usePodStandings";
@@ -62,6 +62,7 @@ import { describeError, describeFailure } from "../../utils/errors";
 import { downloadFile } from "../../utils/download";
 import i18n from "../../i18n";
 import { JoinLinkCard } from "../../components/JoinLinkCard";
+import { TournamentTeamCard } from "../../components/admin/TournamentTeamCard";
 import { TournamentOptimizerCard } from "../../components/optimizer/TournamentOptimizerCard";
 import { PhotoViewer } from "../../components/PhotoViewer";
 import { LazyImage } from "../../components/LazyImage";
@@ -75,7 +76,7 @@ import { PodStandingsBrowser } from "../../components/standings/PodStandingsBrow
 import { countPhotos } from "../../components/rescue/counts";
 import { useIsMobile } from "../../hooks/useIsMobile";
 import { hasTimer } from "../../utils/timer";
-import type { TournamentDetail, Draft, Match, Pod, PlayerPhotoStatus, StandingsEntry, Cube, CubeVoteSummary } from "../../api/types";
+import type { TournamentDetail, Draft, Match, Pod, PlayerPhotoStatus, StandingsEntry, Cube, CubeVoteSummary, Area } from "../../api/types";
 
 // Button that downloads `path` to `filename` and shows a spinner while the
 // server generates the file (the full tournament export can take a while, so
@@ -155,8 +156,42 @@ function OverviewTab({
   onRefetch: Reload;
 }) {
   const { t } = useTranslation();
+  const isMobile = useIsMobile();
+  const { user } = useAuth();
+  // Moving a tournament to another area is for sysadmins only.
+  const isSysadmin = !!user?.is_sysadmin;
+  const { data: areas, error: areasError } = useApi<Area[]>(isSysadmin ? "/areas" : null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The area a sysadmin picked; the move waits for the question to be answered.
+  const [moveTarget, setMoveTarget] = useState<Area | null>(null);
+  const [moving, setMoving] = useState(false);
+  const [moveError, setMoveError] = useState<string | null>(null);
+
+  const pickArea = (areaId: string | null) => {
+    const area = areas?.find((a) => a.id === areaId);
+    if (!area || area.id === tournament.area_id) return;
+    setMoveError(null);
+    setMoveTarget(area);
+  };
+
+  const moveTournament = async () => {
+    if (!moveTarget) return;
+    setMoving(true);
+    setMoveError(null);
+    try {
+      await apiFetch(`/tournaments/${tournament.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ area_id: moveTarget.id }),
+      });
+      await awaitRefresh(onRefetch());
+      setMoveTarget(null);
+    } catch (e) {
+      setMoveError(describeFailure(e, t("adminTournament.moveFailed"), t));
+    } finally {
+      setMoving(false);
+    }
+  };
 
   const changeStatus = async (status: string | null) => {
     if (!status) return;
@@ -222,6 +257,30 @@ function OverviewTab({
             </Table.Td>
           </Table.Tr>
           <Table.Tr>
+            <Table.Td fw={500}>{t("adminTournament.area")}</Table.Td>
+            <Table.Td>
+              {isSysadmin ? (
+                <Select
+                  size="xs"
+                  w={180}
+                  aria-label={t("adminTournament.area")}
+                  value={tournament.area_id}
+                  onChange={pickArea}
+                  disabled={moving}
+                  allowDeselect={false}
+                  error={areasError}
+                  data={
+                    areas?.map((a) => ({ value: a.id, label: a.name }))
+                    // Until the areas are loaded, the current one is shown by name.
+                    ?? [{ value: tournament.area_id, label: tournament.area_name }]
+                  }
+                />
+              ) : (
+                tournament.area_name
+              )}
+            </Table.Td>
+          </Table.Tr>
+          <Table.Tr>
             <Table.Td fw={500}>{t("admin.joinCode")}</Table.Td>
             <Table.Td>
               <Group gap="xs">
@@ -247,12 +306,39 @@ function OverviewTab({
           </Table.Tr>
         </Table.Tbody>
       </Table>
+      <TournamentTeamCard tournamentId={tournament.id} />
       {/* A casual tournament has one cube and no votes: nothing for the weights to do. */}
       {!tournament.is_casual && <TournamentOptimizerCard key={tournament.id} tournamentId={tournament.id} />}
       <DownloadButton variant="light" leftSection={<IconDownload size={14} />}
         path={`/tournaments/${tournament.id}/export`} filename={`${tournament.name}.zip`}>
         {t("adminTournament.exportTournament")}
       </DownloadButton>
+      <Modal
+        opened={moveTarget !== null}
+        onClose={() => {
+          if (!moving) setMoveTarget(null);
+        }}
+        title={t("adminTournament.moveTitle")}
+        fullScreen={isMobile}
+        centered
+      >
+        <Stack gap="md">
+          <Text>
+            {t("adminTournament.moveConfirm", { name: tournament.name, area: moveTarget?.name ?? "" })}
+          </Text>
+          {moveError && (
+            <Alert color="red" icon={<IconAlertTriangle size={16} />}>{moveError}</Alert>
+          )}
+          <Group justify="flex-end" gap="sm" wrap="wrap">
+            <Button variant="default" disabled={moving} onClick={() => setMoveTarget(null)}>
+              {t("common.cancel")}
+            </Button>
+            <Button loading={moving} onClick={moveTournament}>
+              {t("adminTournament.move")}
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
     </Stack>
   );
 }
@@ -527,7 +613,9 @@ function PlayersTab({
   onRefetch: Reload;
 }) {
   const { t } = useTranslation();
-  const { token, setToken } = useAuth();
+  const { token, setToken, user } = useAuth();
+  // Acting as a player is for sysadmins only.
+  const canImpersonate = !!user?.is_sysadmin;
   const navigate = useNavigate();
   // The player the drop dialog asks about; its error is shown in the dialog.
   const [dropTarget, setDropTarget] = useState<TournamentDetail["players"][number] | null>(null);
@@ -609,7 +697,7 @@ function PlayersTab({
               <Table.Th ta="right">L</Table.Th>
               <Table.Th>Status</Table.Th>
               {!casual && <Table.Th>{t("adminTournament.votes")}</Table.Th>}
-              <Table.Th />
+              {canImpersonate && <Table.Th />}
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
@@ -659,18 +747,20 @@ function PlayersTab({
                     })()}
                   </Table.Td>
                 )}
-                <Table.Td>
-                  <Group gap="xs" justify="flex-end">
-                    <Button
-                      size="xs"
-                      variant="subtle"
-                      color="blue"
-                      onClick={() => impersonate(p.user_id)}
-                    >
-                      {t("adminTournament.impersonate")}
-                    </Button>
-                  </Group>
-                </Table.Td>
+                {canImpersonate && (
+                  <Table.Td>
+                    <Group gap="xs" justify="flex-end">
+                      <Button
+                        size="xs"
+                        variant="subtle"
+                        color="blue"
+                        onClick={() => impersonate(p.user_id)}
+                      >
+                        {t("adminTournament.impersonate")}
+                      </Button>
+                    </Group>
+                  </Table.Td>
+                )}
               </Table.Tr>
             ))}
           </Table.Tbody>
@@ -709,7 +799,7 @@ function DraftsTab({ tournamentId, isTest, tournament, onRefetch }: {
 }) {
   const { t } = useTranslation();
   const isMobile = useIsMobile();
-  const { token, setToken } = useAuth();
+  const { token, setToken, user } = useAuth();
   const navigate = useNavigate();
   const { data: drafts, loading, refetch } = useApi<Draft[]>(
     `/tournaments/${tournamentId}/drafts`
@@ -1485,7 +1575,8 @@ function DraftsTab({ tournamentId, isTest, tournament, onRefetch }: {
                 );
               })}
             </SimpleGrid>
-            {(selectedPlayer.player.pool.length === 0 || selectedPlayer.player.deck.length === 0 || selectedPlayer.player.returned.length === 0) && (
+            {/* Acting as the player to upload for them is for sysadmins only. */}
+            {user?.is_sysadmin && (selectedPlayer.player.pool.length === 0 || selectedPlayer.player.deck.length === 0 || selectedPlayer.player.returned.length === 0) && (
               <Button
                 size="xs"
                 variant="light"
@@ -1740,6 +1831,24 @@ export function AdminTournament() {
     id ? `/tournaments/${id}` : null
   );
   const [activeTab, setActiveTab] = useState<string | null>("overview");
+  // Whether the caller manages this tournament: the team answers 403 otherwise.
+  const [access, setAccess] = useState<"checking" | "granted" | "denied">("checking");
+  useEffect(() => {
+    if (!id) return;
+    let current = true;
+    setAccess("checking");
+    apiFetch(`/tournaments/${id}/team`)
+      .then(() => {
+        if (current) setAccess("granted");
+      })
+      .catch((e) => {
+        // Any other failure leaves the page usable; the team card reports it.
+        if (current) setAccess(e instanceof ApiError && e.status === 403 ? "denied" : "granted");
+      });
+    return () => {
+      current = false;
+    };
+  }, [id]);
   // Counts live events that may change the standings; the standings tab
   // reloads on each, so it needs no connection of its own.
   const [standingsSignal, setStandingsSignal] = useState(0);
@@ -1751,11 +1860,21 @@ export function AdminTournament() {
     if (STANDINGS_EVENTS.includes(event.event)) setStandingsSignal((n) => n + 1);
   });
 
-  if (loading) {
+  if (loading || (id && access === "checking")) {
     return (
       <Center mt="xl">
         <Loader />
       </Center>
+    );
+  }
+
+  if (access === "denied") {
+    return (
+      <Container>
+        <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+          {t("adminTournament.noAccess")}
+        </Alert>
+      </Container>
     );
   }
 

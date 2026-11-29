@@ -2,7 +2,10 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { apiFetch } from "../../api/client";
+import type { Area, Tournament } from "../../api/types";
+import type { AuthUser } from "../../hooks/useAuth";
 import de from "../../i18n/de.json";
+import { makeAuthUser } from "../../test/authUser";
 import { renderWithProviders } from "../../test/render";
 import { AdminOverview } from "./AdminOverview";
 
@@ -11,14 +14,38 @@ vi.mock("../../api/client", async (importOriginal) => {
   return { ...actual, apiFetch: vi.fn() };
 });
 vi.mock("../../utils/notify", () => ({ notifyError: vi.fn(), notifySuccess: vi.fn() }));
+const AREA_BERLIN: Area = { id: "a1", name: "Berlin", is_default: true, tournament_count: 1, my_role: "TO" };
+const AREA_HAMBURG: Area = { id: "a2", name: "Hamburg", is_default: false, tournament_count: 0, my_role: null };
+const TOURNAMENT = {
+  id: "t1", name: "Mittwochsdraft", status: "SETUP", join_code: "ABC", max_rounds: 3, is_test: false,
+  is_casual: false, seed: null, player_count: 4, cube_count: 1, area_id: "a1", area_name: "Berlin",
+} as Tournament;
+
+/** What GET /areas answers; null paths (not requested) are recorded too. */
+let areas: Area[];
+const requested: (string | null)[] = [];
 vi.mock("../../hooks/useApi", () => ({
-  useApi: (path: string) => ({
-    data: path === "/cubes" ? [{ id: "c1", name: "Vintage" }, { id: "c2", name: "Pauper" }] : [],
-    error: null,
-    loading: false,
-    refetch: vi.fn(),
-  }),
+  useApi: (path: string | null) => {
+    requested.push(path);
+    return {
+      data: path === "/cubes" ? [{ id: "c1", name: "Vintage" }, { id: "c2", name: "Pauper" }]
+        : path === "/areas" ? areas
+        : path === "/tournaments" ? [TOURNAMENT]
+        : path === null ? null : [],
+      error: null,
+      loading: false,
+      refetch: vi.fn(),
+    };
+  },
 }));
+
+/** A TO of Berlin by default: may create tournaments, is no sysadmin. */
+let authUser: AuthUser;
+vi.mock("../../hooks/useAuth", () => ({ useAuth: () => ({ user: authUser }) }));
+const TO = makeAuthUser({
+  is_staff: true, can_create_tournaments: true,
+  area_roles: [{ area_id: "a1", area_name: "Berlin", role: "TO" }],
+});
 
 // Phone width or not; the create dialog follows it.
 let mobile = false;
@@ -28,6 +55,9 @@ const mockFetch = vi.mocked(apiFetch);
 
 beforeEach(() => {
   mobile = false;
+  authUser = TO;
+  areas = [AREA_BERLIN];
+  requested.length = 0;
   mockFetch.mockReset();
   mockFetch.mockResolvedValue({ id: "t1" } as never);
 });
@@ -92,7 +122,7 @@ describe("AdminOverview", () => {
     const [path, init] = mockFetch.mock.calls[0];
     expect(path).toBe("/tournaments");
     expect(JSON.parse(String(init?.body))).toEqual({
-      name: "Mittwoch", max_rounds: 1, cube_ids: ["c1"], is_casual: true,
+      name: "Mittwoch", max_rounds: 1, cube_ids: ["c1"], is_casual: true, area_id: "a1",
     });
   });
 
@@ -102,5 +132,76 @@ describe("AdminOverview", () => {
     const body = JSON.parse(String(mockFetch.mock.calls[0][1]?.body));
     expect(body.is_casual).toBe(false);
     expect(body.max_rounds).toBe(3);
+  });
+
+  it("shows the area of each tournament", () => {
+    renderWithProviders(<AdminOverview />);
+
+    expect(screen.getByRole("columnheader", { name: de.admin.area })).toBeInTheDocument();
+    const row = screen.getByText("Mittwochsdraft").closest("tr")!;
+    expect(within(row).getByText("Berlin")).toBeInTheDocument();
+  });
+
+  it("hides 'Neues Turnier' for a team helper", () => {
+    authUser = makeAuthUser({ is_staff: true });
+    renderWithProviders(<AdminOverview />);
+
+    expect(screen.queryByRole("button", { name: de.admin.newTournament })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: de.common.cubes })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: de.admin.testTournament })).not.toBeInTheDocument();
+    // The optimizer is open to the whole team.
+    expect(screen.getByRole("button", { name: de.admin.optimizer })).toBeInTheDocument();
+    // Without the right to create, the areas are not loaded.
+    expect(requested).not.toContain("/areas");
+  });
+
+  it("preselects the only area and sends it", async () => {
+    await createWithName("Mittwoch");
+
+    const body = JSON.parse(String(mockFetch.mock.calls[0][1]?.body));
+    expect(body.area_id).toBe("a1");
+  });
+
+  it("offers a non-sysadmin only areas with an own role", async () => {
+    areas = [AREA_BERLIN, AREA_HAMBURG];
+    const user = userEvent.setup();
+    renderWithProviders(<AdminOverview />);
+    await user.click(screen.getByRole("button", { name: de.admin.newTournament }));
+    const dialog = await screen.findByRole("dialog");
+
+    // One area left after filtering: preselected.
+    expect(within(dialog).getByRole("textbox", { name: de.admin.area })).toHaveValue("Berlin");
+    await user.click(within(dialog).getByRole("textbox", { name: de.admin.area }));
+    expect(screen.queryByRole("option", { name: "Hamburg", hidden: true })).not.toBeInTheDocument();
+  });
+
+  it("lets a sysadmin choose among all areas before creating", async () => {
+    authUser = makeAuthUser({ is_sysadmin: true, is_staff: true, can_create_tournaments: true });
+    areas = [AREA_BERLIN, AREA_HAMBURG];
+    const user = userEvent.setup();
+    renderWithProviders(<AdminOverview />);
+    await user.click(screen.getByRole("button", { name: de.admin.newTournament }));
+    const dialog = await screen.findByRole("dialog");
+    const create = within(dialog).getByRole("button", { name: de.common.create });
+    // Two areas: nothing preselected, nothing to create yet.
+    expect(within(dialog).getByRole("textbox", { name: de.admin.area })).toHaveValue("");
+    expect(create).toBeDisabled();
+
+    await user.click(within(dialog).getByRole("textbox", { name: de.admin.area }));
+    await user.click(await screen.findByRole("option", { name: "Hamburg", hidden: true }));
+    await user.click(create);
+
+    expect(JSON.parse(String(mockFetch.mock.calls[0][1]?.body)).area_id).toBe("a2");
+  });
+
+  it("shows the test tournament button only to sysadmins", () => {
+    const { unmount } = renderWithProviders(<AdminOverview />);
+    expect(screen.queryByRole("button", { name: de.admin.testTournament })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: de.common.cubes })).toBeInTheDocument();
+    unmount();
+
+    authUser = makeAuthUser({ is_sysadmin: true, is_staff: true, can_create_tournaments: true });
+    renderWithProviders(<AdminOverview />);
+    expect(screen.getByRole("button", { name: de.admin.testTournament })).toBeInTheDocument();
   });
 });

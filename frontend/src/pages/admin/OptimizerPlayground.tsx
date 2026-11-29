@@ -36,6 +36,7 @@ import {
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useApi } from "../../hooks/useApi";
+import { useAuth } from "../../hooks/useAuth";
 import { apiFetch } from "../../api/client";
 import { describeFailure } from "../../utils/errors";
 import { notifyError } from "../../utils/notify";
@@ -51,6 +52,9 @@ import type {
 export function OptimizerPlayground() {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const { user } = useAuth();
+  // The batch analysis runs long and shares one list: sysadmins only.
+  const isSysadmin = !!user?.is_sysadmin;
   const { data: tournaments, error: tournamentsError } = useApi<Tournament[]>("/tournaments");
   const { data: optimizerDefaults, error: optimizerDefaultsError } = useApi<OptimizerValues>("/optimizer-config/defaults");
 
@@ -163,10 +167,11 @@ export function OptimizerPlayground() {
 
   // Load batch analyses on mount
   useEffect(() => {
+    if (!isSysadmin) return;
     apiFetch<BatchAnalysis[]>("/batch-analysis")
       .then(setBatchAnalyses)
       .catch((e) => notifyError(describeFailure(e, t("optimizerPlayground.batchAnalysesLoadFailed"), t)));
-  }, []);
+  }, [isSysadmin]);
 
   // Per-player all votes (only D/A) for tooltips
   const playerAllVotes = useMemo(() => {
@@ -389,7 +394,7 @@ export function OptimizerPlayground() {
       <Tabs defaultValue="single">
         <Tabs.List mb="md">
           <Tabs.Tab value="single">{t("optimizerPlayground.singleSimulation")}</Tabs.Tab>
-          <Tabs.Tab value="batch">{t("optimizerPlayground.batchAnalysis")}</Tabs.Tab>
+          {isSysadmin && <Tabs.Tab value="batch">{t("optimizerPlayground.batchAnalysis")}</Tabs.Tab>}
         </Tabs.List>
 
         {/* ===== Tab 1: Einzelsimulation ===== */}
@@ -735,7 +740,8 @@ export function OptimizerPlayground() {
           )}
         </Tabs.Panel>
 
-        {/* ===== Tab 2: Batch-Analyse ===== */}
+        {/* ===== Tab 2: Batch-Analyse (sysadmins only; the panel below is not re-indented) ===== */}
+        {isSysadmin && (
         <Tabs.Panel value="batch">
           {/* Config Section */}
           <Paper withBorder p="md" mb="md" radius="md">
@@ -1150,6 +1156,7 @@ export function OptimizerPlayground() {
             )}
           </Paper>
         </Tabs.Panel>
+        )}
       </Tabs>
 
       {applyValues && (
