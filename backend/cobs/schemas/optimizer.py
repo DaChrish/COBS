@@ -30,3 +30,9 @@ class OptimizerSettings(BaseModel):
 
     def to_config(self) -> OptimizerConfig:
         return OptimizerConfig(**self.optimizer_values())
+
+
+class OptimizerConfigResponse(BaseModel):
+    values: OptimizerSettings
+    is_default: bool
+    defaults: OptimizerSettings

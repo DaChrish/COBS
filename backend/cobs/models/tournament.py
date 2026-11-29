@@ -2,7 +2,7 @@ import enum
 import uuid
 
 import sqlalchemy as sa
-from sqlalchemy import Boolean, Enum, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Enum, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from cobs.models.base import Base, TimestampMixin, new_join_token
@@ -32,6 +32,10 @@ class Tournament(TimestampMixin, Base):
     )
     join_token: Mapped[str] = mapped_column(
         String(32), unique=True, index=True, default=new_join_token
+    )
+    # NULL = the shared optimizer defaults
+    optimizer_config: Mapped[dict | None] = mapped_column(
+        JSON(none_as_null=True), nullable=True, default=None
     )
 
     tournament_cubes: Mapped[list["TournamentCube"]] = relationship(

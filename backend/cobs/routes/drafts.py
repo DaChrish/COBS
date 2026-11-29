@@ -10,7 +10,8 @@ from sqlalchemy.orm import selectinload
 from cobs.auth.dependencies import require_admin
 from cobs.logic.ws_manager import manager
 from cobs.database import get_db
-from cobs.logic.optimizer import CubeInput, OptimizerConfig, PlayerInput, is_infeasible, optimize_pods
+from cobs.logic.optimizer import CubeInput, PlayerInput, is_infeasible, optimize_pods
+from cobs.logic.optimizer_settings import settings_for
 from cobs.logic.pdf import generate_pods_pdf
 from cobs.logic.pod_sizes import calculate_pod_sizes
 from cobs.models.cube import TournamentCube
@@ -292,7 +293,7 @@ async def create_draft(
         for tc in available_cubes
     ]
 
-    config = OptimizerConfig()
+    config = settings_for(tournament).to_config()
 
     # Run optimizer (use tournament seed for reproducibility)
     tournament_seed = tournament.seed or 0
