@@ -590,7 +590,7 @@ function PlayersTab({
                   <Group gap="xs" wrap="nowrap">
                     <Text fw={500} size="sm">{p.username}</Text>
                     {!p.dropped && (
-                      <Button size="xs" variant="subtle" color="red" onClick={() => openDrop(p)}>
+                      <Button size="sm" variant="subtle" color="red" onClick={() => openDrop(p)}>
                         {t("adminTournament.drop")}
                       </Button>
                     )}
@@ -1064,7 +1064,7 @@ function DraftsTab({ tournamentId, isTest, tournament, onRefetch }: {
                         </Badge>
                         <Menu position="bottom-end" withinPortal>
                           <Menu.Target>
-                            <ActionIcon variant="subtle" color="gray" aria-label={t("rescue.podActions")}>
+                            <ActionIcon size="lg" variant="subtle" color="gray" aria-label={t("rescue.podActions")}>
                               <IconDotsVertical size={16} />
                             </ActionIcon>
                           </Menu.Target>
@@ -1326,7 +1326,7 @@ function DraftsTab({ tournamentId, isTest, tournament, onRefetch }: {
                     {t("adminTournament.exportZip")}
                   </DownloadButton>
                   {canReset && draft.id === lastDraftId && (
-                    <Button size="xs" color="red" variant="light"
+                    <Button size="sm" color="red" variant="light"
                       onClick={() => setRescue({ kind: "draft", draftId: draft.id })}>
                       {t("rescue.resetDraft")}
                     </Button>

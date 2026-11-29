@@ -528,6 +528,12 @@ describe("AdminTournament players", () => {
     expect(calls("PATCH /tournaments/t1/players/tp1/drop")).toBe(0);
   });
 
+  it("the drop button is large enough to tap", async () => {
+    await openPlayersTab();
+    const button = await waitFor(() => within(playerRow("eva")).getByRole("button", { name: "Drop" }));
+    expect(button).toHaveAttribute("data-size", "sm");
+  });
+
   it("shows a failed drop in the dialog", async () => {
     const user = await openPlayersTab();
     await user.click(within(playerRow("max")).getByRole("button", { name: "Drop" }));
@@ -604,6 +610,15 @@ describe("AdminTournament rescue", () => {
     expect(await item(de.rescue.swapCube)).toBeInTheDocument();
     expect(noItem(de.rescue.resetRound)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: de.rescue.resetDraft })).not.toBeInTheDocument();
+  });
+
+  it("the draft reset and the pod menu are large enough to tap", async () => {
+    drafts = [draft("d1", 1)];
+    matches = { d1: [match("d1")] };
+    await openDraftsTab();
+
+    expect(await screen.findByRole("button", { name: de.rescue.resetDraft })).toHaveAttribute("data-size", "sm");
+    expect(screen.getByRole("button", { name: de.rescue.podActions })).toHaveAttribute("data-size", "lg");
   });
 
   it("offers no reset once the tournament is finished", async () => {
