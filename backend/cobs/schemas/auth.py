@@ -1,6 +1,6 @@
 import uuid
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from cobs.schemas.common import NewPassword, Username
 
@@ -25,7 +25,8 @@ class TokenResponse(BaseModel):
 class UserResponse(BaseModel):
     id: uuid.UUID
     username: str
-    is_admin: bool
+    # Compatibility name for the frontend until it reads is_sysadmin (Task 7).
+    is_admin: bool = Field(validation_alias="is_sysadmin")
     is_guest: bool = False
     guest_tournament_id: uuid.UUID | None = None
 

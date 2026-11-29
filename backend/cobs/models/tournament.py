@@ -37,6 +37,14 @@ class Tournament(TimestampMixin, Base):
     optimizer_config: Mapped[dict | None] = mapped_column(
         JSON(none_as_null=True), nullable=True, default=None
     )
+    area_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("areas.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+
+    area: Mapped["Area"] = relationship()
+    team_members: Mapped[list["TournamentTeamMember"]] = relationship(
+        back_populates="tournament", cascade="all, delete-orphan"
+    )
 
     tournament_cubes: Mapped[list["TournamentCube"]] = relationship(
         back_populates="tournament", cascade="all, delete-orphan"
@@ -73,4 +81,25 @@ class TournamentPlayer(TimestampMixin, Base):
 
     __table_args__ = (
         UniqueConstraint("tournament_id", "user_id", name="uq_tournament_user"),
+    )
+
+
+class TournamentTeamMember(TimestampMixin, Base):
+    """A user who runs one tournament (its team)."""
+
+    __tablename__ = "tournament_team_members"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tournament_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("tournaments.id", ondelete="CASCADE")
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+
+    tournament: Mapped["Tournament"] = relationship(back_populates="team_members")
+    user: Mapped["User"] = relationship()
+
+    __table_args__ = (
+        UniqueConstraint("tournament_id", "user_id", name="uq_tournament_team_user"),
     )

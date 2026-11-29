@@ -70,6 +70,6 @@ async def get_current_user(
 async def require_admin(
     user: User = Depends(get_current_user),
 ) -> User:
-    if not user.is_admin:
+    if not user.is_sysadmin:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin required")
     return user

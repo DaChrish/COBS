@@ -77,8 +77,8 @@ async def register(body: RegisterRequest, db: AsyncSession = Depends(get_db)):
     await db.commit()
     await db.refresh(user)
 
-    token = create_access_token(str(user.id), is_admin=user.is_admin)
-    return TokenResponse(access_token=token, user_id=user.id, is_admin=user.is_admin)
+    token = create_access_token(str(user.id), is_sysadmin=user.is_sysadmin)
+    return TokenResponse(access_token=token, user_id=user.id, is_admin=user.is_sysadmin)
 
 
 @router.post("/login", response_model=TokenResponse)
@@ -88,8 +88,8 @@ async def login(body: LoginRequest, db: AsyncSession = Depends(get_db)):
     if not user or not verify_password(body.password, user.password_hash):
         raise HTTPException(status_code=401, detail="Invalid credentials")
 
-    token = create_access_token(str(user.id), is_admin=user.is_admin)
-    return TokenResponse(access_token=token, user_id=user.id, is_admin=user.is_admin)
+    token = create_access_token(str(user.id), is_sysadmin=user.is_sysadmin)
+    return TokenResponse(access_token=token, user_id=user.id, is_admin=user.is_sysadmin)
 
 
 @router.get("/me", response_model=UserResponse)
@@ -103,7 +103,7 @@ async def setup_admin(
     db: AsyncSession = Depends(get_db),
 ):
     """Create the first admin account. Only works if no admin exists yet."""
-    result = await db.execute(select(User).where(User.is_admin.is_(True)))
+    result = await db.execute(select(User).where(User.is_sysadmin.is_(True)))
     if result.scalar_one_or_none():
         raise HTTPException(status_code=409, detail="Admin already exists")
     if await username_taken(db, body.username):
@@ -112,13 +112,13 @@ async def setup_admin(
     user = User(
         username=body.username,
         password_hash=hash_password(body.password),
-        is_admin=True,
+        is_sysadmin=True,
     )
     db.add(user)
     await db.commit()
     await db.refresh(user)
 
-    token = create_access_token(str(user.id), is_admin=True)
+    token = create_access_token(str(user.id), is_sysadmin=True)
     return TokenResponse(access_token=token, user_id=user.id, is_admin=True)
 
 
@@ -135,7 +135,7 @@ async def impersonate(
 
     imp_token = create_access_token(
         str(admin.id),
-        is_admin=True,
+        is_sysadmin=True,
         impersonating=str(target.id),
         expire_minutes=240,  # 4 hours
     )

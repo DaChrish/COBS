@@ -19,7 +19,11 @@ class Cube(TimestampMixin, Base):
     image_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     artist: Mapped[str | None] = mapped_column(String(200), nullable=True)
     max_players: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
 
+    owner: Mapped["User | None"] = relationship()
     tournament_cubes: Mapped[list["TournamentCube"]] = relationship(
         back_populates="cube", passive_deletes=True
     )

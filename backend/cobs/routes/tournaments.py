@@ -12,6 +12,7 @@ from sqlalchemy.orm import selectinload
 from cobs.auth.dependencies import get_current_user, require_admin
 from cobs.auth.jwt import create_access_token, hash_password, verify_password
 from cobs.database import get_db
+from cobs.logic.areas import get_default_area
 from cobs.logic.players import (
     add_player_to_tournament,
     broadcast_player_joined,
@@ -95,6 +96,7 @@ async def create_tournament(
         max_rounds=body.max_rounds,
         join_code=_generate_join_code(),
         is_casual=body.is_casual,
+        area_id=(await get_default_area(db)).id,
     )
     db.add(tournament)
     await db.flush()
@@ -420,7 +422,7 @@ async def drop_player(
     if not tp:
         raise HTTPException(status_code=404, detail="Player not found")
 
-    if tp.user_id != user.id and not user.is_admin:
+    if tp.user_id != user.id and not user.is_sysadmin:
         raise HTTPException(status_code=403, detail="Not allowed")
 
     tp.dropped = True
