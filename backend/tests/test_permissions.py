@@ -37,6 +37,7 @@ ORGANIZERS = frozenset({"sys", "lead_a", "lead_b", "to_team", "to_a"})
 STAFF = ORGANIZERS | {"helper"}
 CUBE_EDITORS = ORGANIZERS | {"owner"}
 SYS = frozenset({"sys"})
+AREA_A_LEADS = frozenset({"sys", "lead_a"})
 
 
 @dataclass(frozen=True)
@@ -105,6 +106,10 @@ MATRIX: list[Row] = [
     Row("r29", "PUT", "/tournaments/{tournament_id}/optimizer-config", T, MANAGERS,
         json=OPTIMIZER),
     Row("r30", "DELETE", "/tournaments/{tournament_id}/optimizer-config", T, MANAGERS),
+    Row("r31", "GET", "/tournaments/{tournament_id}/team", T, MANAGERS),
+    Row("r32", "POST", "/tournaments/{tournament_id}/team", T, MANAGERS, json={"user_id": "{U}"}),
+    Row("r33", "DELETE", "/tournaments/{tournament_id}/team/{user_id}",
+        {"tournament_id": "T", "user_id": "helper"}, MANAGERS),
     Row("r34", "PATCH", "/tournaments/{tournament_id}/players/{tp_id}/drop",
         {"tournament_id": "T", "tp_id": "TP_P"}, MANAGERS | {"player"}),
     # The player drops someone else (the guest's seat): only managers and the guest.
@@ -130,6 +135,22 @@ MATRIX: list[Row] = [
     Row("r51", "POST", "/test/tournament", {}, SYS, json={"num_players": 2, "num_cubes": 1}),
     Row("r52", "POST", "/test/tournaments/{tournament_id}/simulate-results", T, SYS, json={}),
     Row("r53", "POST", "/test/tournaments/{tournament_id}/simulate-photos", T, SYS, json={}),
+    Row("r54", "GET", "/areas", {}, STAFF),
+    Row("r55", "POST", "/areas", {}, SYS, json={"name": "Neu"}),
+    Row("r56", "PATCH", "/areas/{area_id}", {"area_id": "A"}, SYS, json={"name": "Neu"}),
+    Row("r57", "DELETE", "/areas/{area_id}", {"area_id": "B"}, SYS),
+    Row("r58", "GET", "/areas/{area_id}/members", {"area_id": "A"}, AREA_A_LEADS),
+    Row("r59", "PUT", "/areas/{area_id}/members/{user_id}", {"area_id": "A", "user_id": "U"},
+        AREA_A_LEADS, json={"role": "TO"}),
+    Row("r60", "PUT", "/areas/{area_id}/members/{user_id}", {"area_id": "A", "user_id": "U"},
+        SYS, json={"role": "LEAD"}),
+    Row("r61", "DELETE", "/areas/{area_id}/members/{user_id}", {"area_id": "A", "user_id": "to_a"},
+        AREA_A_LEADS),
+    Row("r62", "DELETE", "/areas/{area_id}/members/{user_id}",
+        {"area_id": "A", "user_id": "lead_a"}, SYS),
+    Row("r63", "GET", "/sysadmins", {}, SYS),
+    Row("r64", "PUT", "/users/{user_id}/sysadmin", {"user_id": "U"}, SYS, json={"is_sysadmin": True}),
+    Row("r65", "GET", "/users", {}, STAFF, query={"q": "nu"}),
 ]
 
 # Dependencies that grant or deny access; a route using one must be in MATRIX.
@@ -269,6 +290,10 @@ async def test_matrix(client: AsyncClient, db_session: AsyncSession, row: Row, r
         ("r41", "player", "Kein Recht, diesen Cube zu bearbeiten"),
         ("r45", "lead_a", "Nur für Sysadmins"),
         ("r34b", "player", "Not allowed"),
+        ("r58", "lead_b", "Kein Zugriff auf diesen Bereich"),
+        ("r60", "lead_a", "Nur Sysadmins ernennen Bereichsleitungen"),
+        ("r62", "lead_a", "Nur Sysadmins ernennen Bereichsleitungen"),
+        ("r65", "owner", "Kein Zugriff auf die Verwaltung"),
     ],
 )
 async def test_matrix_denial_detail(
@@ -289,6 +314,10 @@ def _dependency_calls(dependant: Dependant) -> set:
 
 
 def test_matrix_covers_every_guarded_route():
+    # Finds routes whose dependency tree contains one of GUARDS. It does not see a
+    # guard called from a helper function inside the route body, nor an inline check
+    # in the route body that is not listed in INLINE_CHECKED: such routes must be
+    # added to MATRIX by hand.
     # FastAPI wraps included routers; iter_route_contexts yields their routes with
     # the full path and the effective dependencies.
     app = create_app()
@@ -338,3 +367,5 @@ async def test_former_admin_keeps_every_route(client: AsyncClient, db_session: A
     assert len(responses) == 47
     denied = {k: r.status_code for k, r in responses.items() if r.status_code in (401, 403)}
     assert not denied
+    crashed = {k: r.text for k, r in responses.items() if r.status_code == 500}
+    assert not crashed

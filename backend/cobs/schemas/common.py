@@ -11,3 +11,4 @@ NewPassword = Annotated[str, StringConstraints(min_length=8, max_length=200)]
 # Display names are trimmed before validation, like usernames.
 TournamentName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 CubeName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+AreaName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]

@@ -21,6 +21,20 @@ def is_sysadmin(user: User) -> bool:
     return bool(user.is_sysadmin) and not user.is_guest
 
 
+async def would_remove_last_sysadmin(db: AsyncSession, user_id: uuid.UUID) -> bool:
+    """True if taking the sysadmin role from `user_id` would leave no sysadmin.
+
+    Locks the sysadmin rows (SELECT ... FOR UPDATE) before counting, so two
+    sysadmins removing each other at the same time cannot both succeed. SQLite
+    ignores the lock; it applies on PostgreSQL.
+
+    Jeder künftige Weg, einen Account zu löschen oder zu entrechten, muss diese
+    Funktion rufen.
+    """
+    rows = await db.execute(select(User.id).where(User.is_sysadmin).with_for_update())
+    return [row[0] for row in rows.all()] == [user_id]
+
+
 async def area_roles_of(db: AsyncSession, user: User) -> dict[uuid.UUID, AreaRoleType]:
     if user.is_guest:
         return {}
