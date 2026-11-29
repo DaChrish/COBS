@@ -10,10 +10,12 @@ from cobs.auth.jwt import create_access_token, hash_password, verify_password
 from cobs.database import get_db
 from cobs.models.user import User
 from cobs.schemas.auth import (
+    AdminSetupRequest,
     AreaRoleInfo,
     ChangePasswordRequest,
     ImpersonateRequest,
     LoginRequest,
+    ProfileUpdate,
     RegisterRequest,
     TokenResponse,
     UserResponse,
@@ -74,6 +76,8 @@ async def register(body: RegisterRequest, db: AsyncSession = Depends(get_db)):
     user = User(
         username=body.username,
         password_hash=hash_password(body.password),
+        first_name=body.first_name,
+        last_name=body.last_name,
     )
     db.add(user)
     await db.commit()
@@ -121,9 +125,22 @@ async def me(user: User = Depends(get_current_user), db: AsyncSession = Depends(
     return await build_user_response(db, user)
 
 
+@router.put("/profile", response_model=UserResponse)
+async def update_profile(
+    body: ProfileUpdate,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Set the own first and last name. Guests are refused by the guest scope."""
+    user.first_name = body.first_name
+    user.last_name = body.last_name
+    await db.commit()
+    return await build_user_response(db, user)
+
+
 @router.post("/admin/setup", response_model=TokenResponse, status_code=201)
 async def setup_admin(
-    body: RegisterRequest,
+    body: AdminSetupRequest,
     db: AsyncSession = Depends(get_db),
 ):
     """Create the first admin account. Only works if no admin exists yet."""
@@ -136,6 +153,8 @@ async def setup_admin(
     user = User(
         username=body.username,
         password_hash=hash_password(body.password),
+        first_name=body.first_name,
+        last_name=body.last_name,
         is_sysadmin=True,
     )
     db.add(user)

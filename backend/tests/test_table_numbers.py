@@ -6,7 +6,7 @@ Players sit down by this number, so it must not change during a round.
 import pytest
 from httpx import AsyncClient
 
-from tests.conftest import PW
+from tests.conftest import NAMES, PW
 
 pytestmark = pytest.mark.asyncio
 
@@ -37,7 +37,7 @@ async def _setup(client: AsyncClient, num_players: int):
     for i in range(num_players):
         j = await client.post(
             "/tournaments/join",
-            json={"join_code": code, "username": f"p{i}", "password": PW},
+            json={"join_code": code, "username": f"p{i}", "password": PW, **NAMES},
         )
         tokens[f"p{i}"] = {"Authorization": f"Bearer {j.json()['access_token']}"}
 

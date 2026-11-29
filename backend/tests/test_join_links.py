@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from cobs.models.user import User
 from tests.casual_helpers import add_account_players, admin_headers, make_casual, make_cube
-from tests.conftest import PW
+from tests.conftest import NAMES, PW
 
 pytestmark = pytest.mark.asyncio
 
@@ -68,7 +68,7 @@ async def _guest(client: AsyncClient, token: str, name: str) -> tuple[str, dict]
 
 
 async def _register(client: AsyncClient, name: str) -> dict:
-    r = await client.post("/auth/register", json={"username": name, "password": PW})
+    r = await client.post("/auth/register", json={"username": name, "password": PW, **NAMES})
     assert r.status_code == 201, r.text
     return _bearer(r.json()["access_token"])
 
@@ -244,7 +244,7 @@ class TestRotation:
             client.post(f"/join-links/{old}/guests", json={"username": "Neu"}),
             client.post(f"/join-links/{old}/guests/{anna_tp}/session"),
             client.post(
-                f"/join-links/{old}/account", json={"username": "Konto", "password": PW}
+                f"/join-links/{old}/account", json={"username": "Konto", "password": PW, **NAMES}
             ),
         ]
         for call in calls:
@@ -290,7 +290,7 @@ class TestAccounts:
     async def test_account_joins_via_link(self, client: AsyncClient):
         _, tid, token = await _casual(client)
         r = await client.post(
-            f"/join-links/{token}/account", json={"username": " Neu ", "password": PW}
+            f"/join-links/{token}/account", json={"username": " Neu ", "password": PW, **NAMES}
         )
         assert r.status_code == 200, r.text
         me = (await client.get("/auth/me", headers=_bearer(r.json()["access_token"]))).json()
@@ -320,7 +320,7 @@ class TestAccounts:
         token = await _token(client, ah, tid)
         await _register(client, "Konto")
         r = await client.post(
-            f"/join-links/{token}/account", json={"username": "Konto", "password": PW}
+            f"/join-links/{token}/account", json={"username": "Konto", "password": PW, **NAMES}
         )
         assert r.status_code == 200, r.text
         players = (await client.get(f"/tournaments/{tid}")).json()["players"]
@@ -331,7 +331,7 @@ class TestAccounts:
         await _guest(client, token, "Tom")
         await _register(client, "Tom")
         r = await client.post(
-            f"/join-links/{token}/account", json={"username": "Tom", "password": PW}
+            f"/join-links/{token}/account", json={"username": "Tom", "password": PW, **NAMES}
         )
         assert r.status_code == 409 and r.json()["detail"] == NAME_TAKEN
         players = (await client.get(f"/tournaments/{tid}")).json()["players"]
@@ -343,7 +343,7 @@ class TestAccounts:
         await _close_by_draft(client, ah, tid)
 
         r = await client.post(
-            f"/join-links/{token}/account", json={"username": "Spieler 1", "password": PW}
+            f"/join-links/{token}/account", json={"username": "Spieler 1", "password": PW, **NAMES}
         )
         assert r.status_code == 200, r.text
         r = await client.post(
@@ -355,7 +355,7 @@ class TestAccounts:
         r = await client.post(f"/join-links/{token}/me", headers=late)
         assert r.status_code == 400 and r.json()["detail"] == CLOSED
         r = await client.post(
-            f"/join-links/{token}/account", json={"username": "Spät", "password": PW}
+            f"/join-links/{token}/account", json={"username": "Spät", "password": PW, **NAMES}
         )
         assert r.status_code == 400 and r.json()["detail"] == CLOSED
         assert len((await client.get(f"/tournaments/{tid}")).json()["players"]) == 8
@@ -377,7 +377,7 @@ class TestAccounts:
         await add_account_players(client, tid, 8)
         await _close_by_draft(client, ah, tid)
         r = await client.post(
-            f"/join-links/{token}/account", json={"username": "Neu", "password": PW}
+            f"/join-links/{token}/account", json={"username": "Neu", "password": PW, **NAMES}
         )
         assert r.status_code == 400 and r.json()["detail"] == CLOSED
         login = await client.post("/auth/login", json={"username": "Neu", "password": PW})
@@ -386,7 +386,7 @@ class TestAccounts:
         _, _, token_b = await _casual(client, "Other")
         await _guest(client, token_b, "Tom")
         r = await client.post(
-            f"/join-links/{token_b}/account", json={"username": "tom", "password": PW}
+            f"/join-links/{token_b}/account", json={"username": "tom", "password": PW, **NAMES}
         )
         assert r.status_code == 409 and r.json()["detail"] == NAME_TAKEN
         login = await client.post("/auth/login", json={"username": "tom", "password": PW})
@@ -405,7 +405,7 @@ class TestJoinCodePaths:
 
         r = await client.post(
             "/tournaments/join",
-            json={"join_code": code.lower(), "username": "Nachzügler", "password": PW},
+            json={"join_code": code.lower(), "username": "Nachzügler", "password": PW, **NAMES},
         )
         assert r.status_code == 200, r.text
         ph = await _register(client, "Konto")
@@ -424,7 +424,7 @@ class TestJoinCodePaths:
 
         r = await client.post(
             "/tournaments/join",
-            json={"join_code": code, "username": "Neu", "password": PW},
+            json={"join_code": code, "username": "Neu", "password": PW, **NAMES},
         )
         assert r.status_code == 400 and r.json()["detail"] == CLOSED
         login = await client.post("/auth/login", json={"username": "Neu", "password": PW})
@@ -432,7 +432,7 @@ class TestJoinCodePaths:
 
         r = await client.post(
             "/tournaments/join",
-            json={"join_code": code, "username": "Spieler 1", "password": PW},
+            json={"join_code": code, "username": "Spieler 1", "password": PW, **NAMES},
         )
         assert r.status_code == 200, r.text
 
@@ -450,7 +450,7 @@ class TestJoinCodePaths:
         code = (await client.get(f"/tournaments/{tid}")).json()["join_code"]
         r = await client.post(
             "/tournaments/join",
-            json={"join_code": code, "username": "Tom", "password": PW},
+            json={"join_code": code, "username": "Tom", "password": PW, **NAMES},
         )
         assert r.status_code == 409 and r.json()["detail"] == NAME_TAKEN
         login = await client.post("/auth/login", json={"username": "Tom", "password": PW})
@@ -477,7 +477,7 @@ class TestBroadcast:
         assert joined() == [{"tournament_player_id": anna_tp}]
 
         r = await client.post(
-            f"/join-links/{token}/account", json={"username": "Konto", "password": PW}
+            f"/join-links/{token}/account", json={"username": "Konto", "password": PW, **NAMES}
         )
         assert joined()[1:] == [{"tournament_player_id": await tp_of(r.json()["user_id"])}]
 
@@ -487,7 +487,8 @@ class TestBroadcast:
         assert joined()[2:] == [{"tournament_player_id": await tp_of(me_id)}]
 
         r = await client.post(
-            "/tournaments/join", json={"join_code": code, "username": "Code", "password": PW}
+            "/tournaments/join",
+            json={"join_code": code, "username": "Code", "password": PW, **NAMES},
         )
         assert joined()[3:] == [{"tournament_player_id": await tp_of(r.json()["user_id"])}]
 
@@ -500,10 +501,11 @@ class TestBroadcast:
         await client.post(f"/join-links/{token}/guests/{anna_tp}/session")
         await client.post(f"/join-links/{token}/me", headers=ph)
         await client.post(
-            f"/join-links/{token}/account", json={"username": "Konto", "password": PW}
+            f"/join-links/{token}/account", json={"username": "Konto", "password": PW, **NAMES}
         )
         await client.post(
-            "/tournaments/join", json={"join_code": code, "username": "Code", "password": PW}
+            "/tournaments/join",
+            json={"join_code": code, "username": "Code", "password": PW, **NAMES},
         )
         await client.post("/tournaments/join-by-code", json={"join_code": code}, headers=ch)
         assert len(joined()) == 5

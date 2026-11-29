@@ -3,7 +3,7 @@ import uuid
 from pydantic import BaseModel
 
 from cobs.models.tournament import TournamentStatus
-from cobs.schemas.common import Username
+from cobs.schemas.common import PersonName, Username
 
 
 class JoinLinkGuest(BaseModel):
@@ -27,6 +27,9 @@ class GuestJoinRequest(BaseModel):
 class AccountJoinRequest(BaseModel):
     username: str
     password: str
+    # Required only when the account is new; ignored for existing accounts.
+    first_name: PersonName | None = None
+    last_name: PersonName | None = None
 
 
 class JoinLinkToken(BaseModel):

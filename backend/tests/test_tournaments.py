@@ -1,7 +1,7 @@
 import pytest
 from httpx import AsyncClient
 
-from tests.conftest import PW
+from tests.conftest import NAMES, PW
 
 pytestmark = pytest.mark.asyncio
 
@@ -65,7 +65,7 @@ async def test_join_tournament(client: AsyncClient):
 
     join_resp = await client.post(
         "/tournaments/join",
-        json={"join_code": join_code, "username": "newplayer", "password": PW},
+        json={"join_code": join_code, "username": "newplayer", "password": PW, **NAMES},
     )
     assert join_resp.status_code == 200
     assert join_resp.json()["access_token"]
@@ -88,7 +88,7 @@ async def test_join_creates_neutral_votes(client: AsyncClient):
 
     await client.post(
         "/tournaments/join",
-        json={"join_code": join_code, "username": "voter", "password": PW},
+        json={"join_code": join_code, "username": "voter", "password": PW, **NAMES},
     )
 
     detail = await client.get(f"/tournaments/{t_resp.json()['id']}")
@@ -98,7 +98,7 @@ async def test_join_creates_neutral_votes(client: AsyncClient):
 async def test_join_invalid_code(client: AsyncClient):
     resp = await client.post(
         "/tournaments/join",
-        json={"join_code": "BADCODE1", "username": "x", "password": PW},
+        json={"join_code": "BADCODE1", "username": "x", "password": PW, **NAMES},
     )
     assert resp.status_code == 404
 
@@ -114,11 +114,11 @@ async def test_join_idempotent(client: AsyncClient):
 
     await client.post(
         "/tournaments/join",
-        json={"join_code": code, "username": "same", "password": PW},
+        json={"join_code": code, "username": "same", "password": PW, **NAMES},
     )
     resp = await client.post(
         "/tournaments/join",
-        json={"join_code": code, "username": "same", "password": PW},
+        json={"join_code": code, "username": "same", "password": PW, **NAMES},
     )
     assert resp.status_code == 200
 
@@ -152,7 +152,7 @@ async def test_drop_player(client: AsyncClient):
 
     join_resp = await client.post(
         "/tournaments/join",
-        json={"join_code": code, "username": "dropper", "password": PW},
+        json={"join_code": code, "username": "dropper", "password": PW, **NAMES},
     )
     player_token = join_resp.json()["access_token"]
 

@@ -156,7 +156,9 @@ async def join_with_account(
 ):
     """Like /tournaments/join: find or create the account, then join."""
     tournament = await _load(token, db)
-    user = await resolve_account(db, body.username, body.password)
+    user = await resolve_account(
+        db, body.username, body.password, body.first_name, body.last_name
+    )
     user_id = user.id
     await _join_account(db, tournament, user)
     return TokenResponse(

@@ -314,9 +314,17 @@ async def update_tournament(
     )
 
 
-async def resolve_account(db: AsyncSession, username: str, password: str) -> User:
+async def resolve_account(
+    db: AsyncSession,
+    username: str,
+    password: str,
+    first_name: str | None,
+    last_name: str | None,
+) -> User:
     """Find the account by login name and check the password, or create it.
 
+    A new account needs both names; for an existing one they are ignored, so
+    accounts from before names were required can still join.
     Only flushes; the caller commits once joining succeeded."""
     user = await find_user_by_login_name(db, username)
 
@@ -331,6 +339,15 @@ async def resolve_account(db: AsyncSession, username: str, password: str) -> Use
         raise HTTPException(status_code=422, detail="username: 1 bis 50 Zeichen")
     if len(password) < 8:
         raise HTTPException(status_code=422, detail="password: mindestens 8 Zeichen")
+    missing = [
+        field
+        for field, value in (("first_name", first_name), ("last_name", last_name))
+        if value is None
+    ]
+    if missing:
+        raise HTTPException(
+            status_code=422, detail="; ".join(f"{f}: Field required" for f in missing)
+        )
     # The name belongs to an account we could not pick unambiguously
     # (e.g. legacy "Max " and " Max"): never create a second one.
     if await username_taken(db, username):
@@ -338,6 +355,8 @@ async def resolve_account(db: AsyncSession, username: str, password: str) -> Use
     user = User(
         username=username,
         password_hash=hash_password(password),
+        first_name=first_name,
+        last_name=last_name,
     )
     db.add(user)
     await db.flush()
@@ -373,7 +392,9 @@ async def join_tournament(
     if tournament.status == TournamentStatus.FINISHED:
         raise HTTPException(status_code=400, detail="Tournament is finished")
 
-    user = await resolve_account(db, body.username, body.password)
+    user = await resolve_account(
+        db, body.username, body.password, body.first_name, body.last_name
+    )
     await _check_casual_registration(db, tournament, user)
     tp, created = await add_player_to_tournament(db, tournament, user)
     tournament_id, user_id = tournament.id, user.id

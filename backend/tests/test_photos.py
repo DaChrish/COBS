@@ -5,7 +5,7 @@ import pytest
 from httpx import AsyncClient
 from PIL import Image
 
-from tests.conftest import PW
+from tests.conftest import NAMES, PW
 
 pytestmark = pytest.mark.asyncio
 
@@ -33,7 +33,7 @@ async def _setup_draft(client: AsyncClient):
     for i in range(4):
         j = await client.post(
             "/tournaments/join",
-            json={"join_code": code, "username": f"photoplayer{i}", "password": PW},
+            json={"join_code": code, "username": f"photoplayer{i}", "password": PW, **NAMES},
         )
         tokens.append(j.json()["access_token"])
 

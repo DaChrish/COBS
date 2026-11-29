@@ -23,7 +23,7 @@ from cobs.models.cube import Cube
 from cobs.models.tournament import TournamentTeamMember
 from cobs.models.user import User
 from tests.casual_helpers import admin_headers
-from tests.conftest import PW
+from tests.conftest import NAMES, PW
 from tests.roles_world import ROLES, build_world
 
 pytestmark = pytest.mark.asyncio
@@ -236,7 +236,7 @@ async def test_former_admin_keeps_admin_routes_and_impersonation(client: AsyncCl
     assert (await client.get(f"/tournaments/{tid}", headers=ah)).status_code == 200
     assert (await client.get("/tournaments", headers=ah)).status_code == 200
 
-    reg = await client.post("/auth/register", json={"username": "spieler", "password": PW})
+    reg = await client.post("/auth/register", json={"username": "spieler", "password": PW, **NAMES})
     imp = await client.post(
         "/auth/impersonate", json={"user_id": reg.json()["user_id"]}, headers=ah
     )

@@ -11,7 +11,7 @@ from cobs.auth.jwt import hash_password
 from cobs.models.tournament import Tournament
 from cobs.models.user import User
 from tests.casual_helpers import add_account_players, admin_headers, make_casual, make_cube
-from tests.conftest import PW
+from tests.conftest import NAMES, PW
 
 pytestmark = pytest.mark.asyncio
 
@@ -98,7 +98,7 @@ class TestGuestModel:
         await db_session.commit()
 
         reg = await client.post(
-            "/auth/register", json={"username": "Tom", "password": PW}
+            "/auth/register", json={"username": "Tom", "password": PW, **NAMES}
         )
         assert reg.status_code == 201
         account_id = reg.json()["user_id"]

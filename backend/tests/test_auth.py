@@ -1,14 +1,14 @@
 import pytest
 from httpx import AsyncClient
 
-from tests.conftest import PW
+from tests.conftest import NAMES, PW
 
 pytestmark = pytest.mark.asyncio
 
 
 async def test_register(client: AsyncClient):
     resp = await client.post(
-        "/auth/register", json={"username": "alice", "password": PW}
+        "/auth/register", json={"username": "alice", "password": PW, **NAMES}
     )
     assert resp.status_code == 201
     data = resp.json()
@@ -21,15 +21,15 @@ async def test_register(client: AsyncClient):
 
 
 async def test_register_duplicate(client: AsyncClient):
-    await client.post("/auth/register", json={"username": "bob", "password": PW})
+    await client.post("/auth/register", json={"username": "bob", "password": PW, **NAMES})
     resp = await client.post(
-        "/auth/register", json={"username": "bob", "password": PW}
+        "/auth/register", json={"username": "bob", "password": PW, **NAMES}
     )
     assert resp.status_code == 409
 
 
 async def test_login(client: AsyncClient):
-    await client.post("/auth/register", json={"username": "carol", "password": PW})
+    await client.post("/auth/register", json={"username": "carol", "password": PW, **NAMES})
     resp = await client.post(
         "/auth/login", json={"username": "carol", "password": PW}
     )
@@ -38,7 +38,7 @@ async def test_login(client: AsyncClient):
 
 
 async def test_login_wrong_password(client: AsyncClient):
-    await client.post("/auth/register", json={"username": "dave", "password": PW})
+    await client.post("/auth/register", json={"username": "dave", "password": PW, **NAMES})
     resp = await client.post(
         "/auth/login", json={"username": "dave", "password": "wrong"}
     )
@@ -47,7 +47,7 @@ async def test_login_wrong_password(client: AsyncClient):
 
 async def test_me(client: AsyncClient):
     reg = await client.post(
-        "/auth/register", json={"username": "eve", "password": PW}
+        "/auth/register", json={"username": "eve", "password": PW, **NAMES}
     )
     token = reg.json()["access_token"]
     resp = await client.get("/auth/me", headers={"Authorization": f"Bearer {token}"})
@@ -90,7 +90,7 @@ async def test_impersonate(client: AsyncClient):
 
     # Create player
     player_resp = await client.post(
-        "/auth/register", json={"username": "player1", "password": PW}
+        "/auth/register", json={"username": "player1", "password": PW, **NAMES}
     )
     player_id = player_resp.json()["user_id"]
 

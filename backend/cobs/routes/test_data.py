@@ -94,7 +94,12 @@ async def create_test_tournament(
         )
         user = existing_user.scalar_one_or_none()
         if not user:
-            user = User(username=username, password_hash=password_hash)
+            user = User(
+                username=username,
+                password_hash=password_hash,
+                first_name="Spieler",
+                last_name=str(i + 1),
+            )
             db.add(user)
             await db.flush()
 

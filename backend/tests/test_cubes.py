@@ -1,7 +1,7 @@
 import pytest
 from httpx import AsyncClient
 
-from tests.conftest import PW
+from tests.conftest import NAMES, PW
 
 pytestmark = pytest.mark.asyncio
 
@@ -79,7 +79,7 @@ async def test_delete_cube(client: AsyncClient):
 
 async def test_create_cube_requires_admin(client: AsyncClient):
     player_resp = await client.post(
-        "/auth/register", json={"username": "player", "password": PW}
+        "/auth/register", json={"username": "player", "password": PW, **NAMES}
     )
     token = player_resp.json()["access_token"]
     resp = await client.post(

@@ -5,7 +5,7 @@ from httpx import AsyncClient
 
 from cobs.logic.ws_manager import manager
 from cobs.routes import timer as timer_routes
-from tests.conftest import PW
+from tests.conftest import NAMES, PW
 
 pytestmark = pytest.mark.asyncio
 
@@ -32,7 +32,7 @@ async def _setup_pod(client: AsyncClient):
     for i in range(4):
         await client.post(
             "/tournaments/join",
-            json={"join_code": code, "username": f"timerp{i}", "password": PW},
+            json={"join_code": code, "username": f"timerp{i}", "password": PW, **NAMES},
         )
 
     draft = await client.post(f"/tournaments/{tid}/drafts", headers=ah)

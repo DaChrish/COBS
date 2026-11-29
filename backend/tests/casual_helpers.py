@@ -2,7 +2,7 @@
 
 from httpx import AsyncClient
 
-from tests.conftest import PW
+from tests.conftest import NAMES, PW
 
 
 async def admin_headers(client: AsyncClient) -> dict:
@@ -44,7 +44,12 @@ async def add_account_players(client: AsyncClient, tid: str, n: int) -> list[str
     for i in range(1, n + 1):
         resp = await client.post(
             "/tournaments/join",
-            json={"join_code": detail["join_code"], "username": f"Spieler {i}", "password": PW},
+            json={
+                "join_code": detail["join_code"],
+                "username": f"Spieler {i}",
+                "password": PW,
+                **NAMES,
+            },
         )
         assert resp.status_code == 200, resp.text
         user_ids.append(resp.json()["user_id"])

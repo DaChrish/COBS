@@ -4,7 +4,7 @@ from typing import Annotated
 from pydantic import BaseModel, Field, field_validator
 
 from cobs.models.tournament import TournamentStatus
-from cobs.schemas.common import TournamentName
+from cobs.schemas.common import PersonName, TournamentName
 
 MaxRounds = Annotated[int, Field(ge=1, le=10)]
 
@@ -87,3 +87,6 @@ class JoinTournamentRequest(BaseModel):
     join_code: str
     username: str
     password: str
+    # Required only when the account is new; ignored for existing accounts.
+    first_name: PersonName | None = None
+    last_name: PersonName | None = None

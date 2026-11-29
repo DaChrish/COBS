@@ -1,7 +1,7 @@
 import pytest
 from httpx import AsyncClient
 
-from tests.conftest import PW
+from tests.conftest import NAMES, PW
 
 pytestmark = pytest.mark.asyncio
 
@@ -31,7 +31,7 @@ async def _full_setup(client: AsyncClient, num_players: int = 8):
     for i in range(num_players):
         j = await client.post(
             "/tournaments/join",
-            json={"join_code": code, "username": f"p{i}", "password": PW},
+            json={"join_code": code, "username": f"p{i}", "password": PW, **NAMES},
         )
         player_tokens.append(j.json()["access_token"])
 
@@ -239,7 +239,7 @@ async def _other_tournament(client: AsyncClient, ah: dict) -> tuple[str, str]:
     for i in range(4):
         j = await client.post(
             "/tournaments/join",
-            json={"join_code": code, "username": f"other{i}", "password": PW},
+            json={"join_code": code, "username": f"other{i}", "password": PW, **NAMES},
         )
         assert j.status_code in (200, 201), j.text
     d = await client.post(f"/tournaments/{tid}/drafts", headers=ah)

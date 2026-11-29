@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from cobs.auth.jwt import hash_password
 from cobs.models.tournament import TournamentPlayer
 from cobs.models.user import User
-from tests.conftest import PW
+from tests.conftest import NAMES, PW
 
 pytestmark = pytest.mark.asyncio
 
@@ -33,30 +33,32 @@ async def _join_code(client: AsyncClient) -> str:
 
 class TestAuthValidation:
     async def test_register_trims_username(self, client: AsyncClient):
-        r = await client.post("/auth/register", json={"username": "  Max  ", "password": PW})
+        r = await client.post(
+            "/auth/register", json={"username": "  Max  ", "password": PW, **NAMES}
+        )
         assert r.status_code == 201
         me = await client.get("/auth/me", headers=_h(r))
         assert me.json()["username"] == "Max"
 
     async def test_register_trimmed_duplicate_is_conflict(self, client: AsyncClient):
-        await client.post("/auth/register", json={"username": "Max", "password": PW})
-        r = await client.post("/auth/register", json={"username": "Max ", "password": PW})
+        await client.post("/auth/register", json={"username": "Max", "password": PW, **NAMES})
+        r = await client.post("/auth/register", json={"username": "Max ", "password": PW, **NAMES})
         assert r.status_code == 409
 
     @pytest.mark.parametrize("name", ["", "   ", "x" * 51])
     async def test_register_rejects_bad_username(self, client: AsyncClient, name):
-        r = await client.post("/auth/register", json={"username": name, "password": PW})
+        r = await client.post("/auth/register", json={"username": name, "password": PW, **NAMES})
         assert r.status_code == 422
         assert isinstance(r.json()["detail"], str)
 
     @pytest.mark.parametrize("pw", ["", "1234567"])
     async def test_register_rejects_short_password(self, client: AsyncClient, pw):
-        r = await client.post("/auth/register", json={"username": "Max", "password": pw})
+        r = await client.post("/auth/register", json={"username": "Max", "password": pw, **NAMES})
         assert r.status_code == 422
         assert "password" in r.json()["detail"]
 
     async def test_register_errors_joined_into_one_string(self, client: AsyncClient):
-        r = await client.post("/auth/register", json={"username": "", "password": "x"})
+        r = await client.post("/auth/register", json={"username": "", "password": "x", **NAMES})
         assert r.status_code == 422
         detail = r.json()["detail"]
         assert isinstance(detail, str)
@@ -71,7 +73,7 @@ class TestAuthValidation:
         assert "password" in r.json()["detail"]
 
     async def test_login_trims_username(self, client: AsyncClient):
-        await client.post("/auth/register", json={"username": "Max", "password": PW})
+        await client.post("/auth/register", json={"username": "Max", "password": PW, **NAMES})
         r = await client.post("/auth/login", json={"username": " Max ", "password": PW})
         assert r.status_code == 200
 
@@ -86,7 +88,7 @@ class TestAuthValidation:
         code = await _join_code(client)
         r = await client.post(
             "/tournaments/join",
-            json={"join_code": code, "username": "  Max ", "password": PW},
+            json={"join_code": code, "username": "  Max ", "password": PW, **NAMES},
         )
         assert r.status_code == 200
         me = await client.get("/auth/me", headers=_h(r))
@@ -105,7 +107,7 @@ class TestAuthValidation:
         code = await _join_code(client)
         r = await client.post(
             "/tournaments/join",
-            json={"join_code": code, "username": "   ", "password": PW},
+            json={"join_code": code, "username": "   ", "password": PW, **NAMES},
         )
         assert r.status_code == 422
         assert "username" in r.json()["detail"]
@@ -127,7 +129,7 @@ class TestPaddedLegacyNames:
         self, client: AsyncClient, db_session: AsyncSession
     ):
         await _add_legacy_user(db_session, "Max ", "pw")
-        r = await client.post("/auth/register", json={"username": "Max", "password": PW})
+        r = await client.post("/auth/register", json={"username": "Max", "password": PW, **NAMES})
         assert r.status_code == 409
 
     async def test_admin_setup_rejected_when_padded_legacy_name_exists(
@@ -143,7 +145,7 @@ class TestPaddedLegacyNames:
         self, client: AsyncClient, db_session: AsyncSession
     ):
         await _add_legacy_user(db_session, "Max ", "pw")
-        await client.post("/auth/register", json={"username": "Max", "password": PW})
+        await client.post("/auth/register", json={"username": "Max", "password": PW, **NAMES})
         r = await client.post("/auth/login", json={"username": "Max ", "password": "pw"})
         assert r.status_code == 200
 
@@ -154,7 +156,7 @@ class TestPaddedLegacyNames:
         code = await _join_code(client)
         r = await client.post(
             "/tournaments/join",
-            json={"join_code": code, "username": "Max", "password": PW},
+            json={"join_code": code, "username": "Max", "password": PW, **NAMES},
         )
         assert r.status_code == 401
         rows = await db_session.execute(
@@ -170,7 +172,7 @@ class TestPaddedLegacyNames:
         code = await _join_code(client)
         r = await client.post(
             "/tournaments/join",
-            json={"join_code": code, "username": "Max", "password": PW},
+            json={"join_code": code, "username": "Max", "password": PW, **NAMES},
         )
         assert r.status_code == 401
         rows = await db_session.execute(
@@ -221,7 +223,7 @@ async def _login(client: AsyncClient, password: str) -> int:
 
 class TestChangePassword:
     async def test_requires_current_password(self, client: AsyncClient):
-        reg = await client.post("/auth/register", json={"username": "Max", "password": PW})
+        reg = await client.post("/auth/register", json={"username": "Max", "password": PW, **NAMES})
         r = await client.post(
             "/auth/change-password", json={"new_password": NEW_PW}, headers=_h(reg)
         )
@@ -230,7 +232,7 @@ class TestChangePassword:
         assert await _login(client, PW) == 200
 
     async def test_wrong_current_password_rejected(self, client: AsyncClient):
-        reg = await client.post("/auth/register", json={"username": "Max", "password": PW})
+        reg = await client.post("/auth/register", json={"username": "Max", "password": PW, **NAMES})
         r = await client.post(
             "/auth/change-password",
             json={"current_password": "wrong-pw-123", "new_password": NEW_PW},
@@ -242,7 +244,7 @@ class TestChangePassword:
         assert await _login(client, NEW_PW) == 401
 
     async def test_changes_password(self, client: AsyncClient):
-        reg = await client.post("/auth/register", json={"username": "Max", "password": PW})
+        reg = await client.post("/auth/register", json={"username": "Max", "password": PW, **NAMES})
         r = await client.post(
             "/auth/change-password",
             json={"current_password": PW, "new_password": NEW_PW},
@@ -254,7 +256,7 @@ class TestChangePassword:
         assert await _login(client, PW) == 401
 
     async def test_new_password_too_short(self, client: AsyncClient):
-        reg = await client.post("/auth/register", json={"username": "Max", "password": PW})
+        reg = await client.post("/auth/register", json={"username": "Max", "password": PW, **NAMES})
         r = await client.post(
             "/auth/change-password",
             json={"current_password": PW, "new_password": "1234567"},
@@ -270,7 +272,7 @@ class TestChangePassword:
         admin = await client.post(
             "/auth/admin/setup", json={"username": "admin", "password": PW}
         )
-        reg = await client.post("/auth/register", json={"username": "Max", "password": PW})
+        reg = await client.post("/auth/register", json={"username": "Max", "password": PW, **NAMES})
         imp = await client.post(
             "/auth/impersonate",
             json={"user_id": reg.json()["user_id"]},

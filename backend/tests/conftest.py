@@ -15,6 +15,9 @@ TEST_DATABASE_URL = "sqlite+aiosqlite:///:memory:"
 # Default password for test accounts; satisfies the 8-character minimum.
 PW = "pw-12345"
 
+# Names for test accounts that are created new (required since Paket 6).
+NAMES = {"first_name": "Vor", "last_name": "Nach"}
+
 engine = create_async_engine(TEST_DATABASE_URL, echo=False)
 TestSession = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 

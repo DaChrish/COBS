@@ -3,7 +3,7 @@ import uuid
 from pydantic import BaseModel
 
 from cobs.models.area import AreaRoleType
-from cobs.schemas.common import NewPassword, Username
+from cobs.schemas.common import NewPassword, PersonName, Username
 
 
 class LoginRequest(BaseModel):
@@ -14,6 +14,22 @@ class LoginRequest(BaseModel):
 class RegisterRequest(BaseModel):
     username: Username
     password: NewPassword
+    first_name: PersonName
+    last_name: PersonName
+
+
+class AdminSetupRequest(BaseModel):
+    """The first admin may set the names later via PUT /auth/profile."""
+
+    username: Username
+    password: NewPassword
+    first_name: PersonName | None = None
+    last_name: PersonName | None = None
+
+
+class ProfileUpdate(BaseModel):
+    first_name: PersonName
+    last_name: PersonName
 
 
 class TokenResponse(BaseModel):

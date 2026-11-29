@@ -1,7 +1,7 @@
 import pytest
 from httpx import AsyncClient
 
-from tests.conftest import PW
+from tests.conftest import NAMES, PW
 
 pytestmark = pytest.mark.asyncio
 
@@ -34,7 +34,7 @@ async def _setup_tournament_with_players(client: AsyncClient, num_players: int =
     for i in range(num_players):
         j = await client.post(
             "/tournaments/join",
-            json={"join_code": code, "username": f"player{i}", "password": PW},
+            json={"join_code": code, "username": f"player{i}", "password": PW, **NAMES},
         )
         player_tokens.append(j.json()["access_token"])
 
@@ -95,7 +95,7 @@ async def test_cannot_exceed_max_rounds(client: AsyncClient):
     for i in range(2):
         await client.post(
             "/tournaments/join",
-            json={"join_code": code, "username": f"p{i}", "password": PW},
+            json={"join_code": code, "username": f"p{i}", "password": PW, **NAMES},
         )
 
     # First draft OK
