@@ -110,6 +110,32 @@ describe("describeError", () => {
     expect(describeError(new ApiError(502, null), t)).toBe(en.errors.serverUnavailable);
   });
 
+  it.each([
+    ["Link ungültig", "invalidJoinLink"],
+    ["Anmeldung ist geschlossen", "registrationClosed"],
+    ["Gäste nur in Casual-Turnieren", "guestsOnlyCasual"],
+    ["Name ist in diesem Turnier schon vergeben", "nameTakenInTournament"],
+    ["Name gehört zu einem Account. Bitte mit Passwort beitreten.", "nameIsAccount"],
+    ["Gast nicht gefunden", "guestNotFound"],
+    ["Gäste haben nur Zugriff auf ihr Turnier", "guestOutsideTournament"],
+    ["Casual-Turnier hat schon einen Cube", "casualHasCube"],
+    ["Casual-Turnier hat kein Voting", "casualNoVoting"],
+    ["Casual-Turnier ohne Fotos", "casualNoPhotos"],
+    ["Zu viele Spieler für einen Cube (höchstens 11)", "casualTooManyPlayers"],
+  ] as const)("translates the casual and guest message %s", async (detail, key) => {
+    expect(describeError(new ApiError(400, detail), t)).toBe(de.errors.server[key]);
+    await i18n.changeLanguage("en");
+    expect(describeError(new ApiError(400, detail), t)).toBe(en.errors.server[key]);
+    expect(en.errors.server[key]).not.toBe(de.errors.server[key]);
+  });
+
+  it("translates the casual cube rule with the field label", async () => {
+    const err = new ApiError(422, "cube_ids: Casual-Turnier braucht genau einen Cube");
+    expect(describeError(err, t)).toBe(`${de.errors.fields.cubes}: ${de.errors.validation.casualOneCube}`);
+    await i18n.changeLanguage("en");
+    expect(describeError(err, t)).toBe(`${en.errors.fields.cubes}: ${en.errors.validation.casualOneCube}`);
+  });
+
   it("still translates the five admin messages", () => {
     expect(translateServerMessage("Missing POOL/DECK photos for 3 player(s). Use skip_photo_check to override.", t))
       .toBe(i18n.t("translateError.missingPoolDeck", { count: 3 }));

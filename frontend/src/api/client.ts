@@ -3,7 +3,9 @@ import { isPublicPath } from "../routes";
 const API_BASE = "/api";
 
 /** Paths where a 401 means "wrong input", not "session expired". */
-const AUTH_INPUT_PATHS = ["/auth/login", "/tournaments/join"];
+function isAuthInputPath(path: string): boolean {
+  return path === "/auth/login" || path === "/tournaments/join" || /^\/join-links\/[^/]+\/account$/.test(path);
+}
 
 export class ApiError extends Error {
   status: number;
@@ -58,7 +60,7 @@ async function request<T>(
   const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
 
   if (!res.ok) {
-    if (res.status === 401 && token && !AUTH_INPUT_PATHS.includes(path)) {
+    if (res.status === 401 && token && !isAuthInputPath(path)) {
       if (navigation.leaving) {
         // An earlier 401 already started the navigation (and may have restored
         // the admin token). Never settle, so no caller reacts to this one.

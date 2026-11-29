@@ -13,6 +13,9 @@ interface AuthUser {
   id: string;
   username: string;
   is_admin: boolean;
+  /** A guest (name only) of one casual tournament; has no account page. */
+  is_guest: boolean;
+  guest_tournament_id: string | null;
 }
 
 interface AuthContextType {

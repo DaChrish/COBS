@@ -64,6 +64,17 @@ const SERVER_MESSAGES: Rule[] = [
   { pattern: /^Es gibt schon einen späteren Draft$/, key: "errors.server.laterDraftExists" },
   { pattern: /^Nur der letzte Draft kann zurückgesetzt werden$/, key: "errors.server.onlyLastDraft" },
   { pattern: /^Pod hat noch keine Runde$/, key: "errors.server.podHasNoRound" },
+  { pattern: /^Link ungültig$/, key: "errors.server.invalidJoinLink" },
+  { pattern: /^Anmeldung ist geschlossen$/, key: "errors.server.registrationClosed" },
+  { pattern: /^Gäste nur in Casual-Turnieren$/, key: "errors.server.guestsOnlyCasual" },
+  { pattern: /^Name ist in diesem Turnier schon vergeben$/, key: "errors.server.nameTakenInTournament" },
+  { pattern: /^Name gehört zu einem Account\. Bitte mit Passwort beitreten\.$/, key: "errors.server.nameIsAccount" },
+  { pattern: /^Gast nicht gefunden$/, key: "errors.server.guestNotFound" },
+  { pattern: /^Gäste haben nur Zugriff auf ihr Turnier$/, key: "errors.server.guestOutsideTournament" },
+  { pattern: /^Casual-Turnier hat schon einen Cube$/, key: "errors.server.casualHasCube" },
+  { pattern: /^Casual-Turnier hat kein Voting$/, key: "errors.server.casualNoVoting" },
+  { pattern: /^Casual-Turnier ohne Fotos$/, key: "errors.server.casualNoPhotos" },
+  { pattern: /^Zu viele Spieler für einen Cube \(höchstens 11\)$/, key: "errors.server.casualTooManyPlayers" },
   // Formerly translateError on the admin page; matched anywhere, any case.
   { pattern: /missing pool\/deck photo/i, key: "translateError.missingPoolDeck", values: playerCount },
   { pattern: /missing returned photo/i, key: "translateError.missingReturned", values: playerCount },
@@ -89,6 +100,7 @@ const VALIDATION_MESSAGES: Rule[] = [
     values: (m) => ({ min: m[1], max: m[2] }) },
   { pattern: /^darf nicht leer sein$/, key: "errors.validation.notEmpty" },
   { pattern: /^darf nicht 0 sein$/, key: "errors.validation.notZero" },
+  { pattern: /^Casual-Turnier braucht genau einen Cube$/, key: "errors.validation.casualOneCube" },
 ];
 
 /** Field names in validation messages → the label the form shows. */
@@ -101,6 +113,7 @@ const FIELD_LABELS: Record<string, string> = {
   max_rounds: "errors.fields.maxRounds",
   minutes: "errors.fields.minutes",
   max_players: "errors.fields.maxPlayers",
+  cube_ids: "errors.fields.cubes",
 };
 
 function lookup(rules: Rule[], message: string, t: TFunction): string | null {

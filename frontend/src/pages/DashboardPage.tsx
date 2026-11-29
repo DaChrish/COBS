@@ -1,8 +1,9 @@
 import { Container, Title, Text, Card, Group, Badge, Stack, Button, Center, Loader } from "@mantine/core";
 import { IconPlus } from "@tabler/icons-react";
-import { useNavigate } from "react-router-dom";
+import { Navigate, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useApi } from "../hooks/useApi";
+import { useAuth } from "../hooks/useAuth";
 import type { TournamentDetail } from "../api/types";
 
 const STATUS_COLORS: Record<string, string> = {
@@ -13,6 +14,13 @@ const STATUS_COLORS: Record<string, string> = {
 };
 
 export function DashboardPage() {
+  const { user } = useAuth();
+  // A guest belongs to exactly one tournament and may not list any others.
+  if (user?.is_guest) return <Navigate to={`/tournament/${user.guest_tournament_id}`} replace />;
+  return <MyTournaments />;
+}
+
+function MyTournaments() {
   const { t } = useTranslation();
   const { data, loading } = useApi<TournamentDetail[]>("/tournaments/mine");
 

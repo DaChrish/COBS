@@ -5,6 +5,7 @@ export interface Tournament {
   join_code: string;
   max_rounds: number;
   is_test: boolean;
+  is_casual: boolean;
   seed: number | null;
   player_count: number;
   cube_count: number;
@@ -23,6 +24,23 @@ export interface TournamentPlayer {
   game_wins: number;
   game_losses: number;
   dropped: boolean;
+  is_guest: boolean;
+}
+
+/** A guest on a join link's page, to find oneself again. */
+export interface JoinLinkGuest {
+  tournament_player_id: string;
+  username: string;
+}
+
+/** GET /join-links/{token}: what the public join link page shows. */
+export interface JoinLinkInfo {
+  tournament_id: string;
+  tournament_name: string;
+  status: Tournament["status"];
+  is_casual: boolean;
+  registration_open: boolean;
+  guests: JoinLinkGuest[];
 }
 
 export interface TournamentCube {

@@ -134,6 +134,15 @@ describe("HubPage live events", () => {
 
     expect(tournamentRefetch()).toHaveBeenCalledTimes(1);
   });
+
+  it("refetches the tournament when a player joins", () => {
+    renderPage();
+
+    send("player_joined");
+
+    expect(tournamentRefetch()).toHaveBeenCalledTimes(1);
+    expect(draftsRefetch()).not.toHaveBeenCalled();
+  });
 });
 
 describe("HubPage self-drop", () => {

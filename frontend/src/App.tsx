@@ -5,6 +5,7 @@ import { AuthGuard } from "./components/AuthGuard";
 import { AdminGuard } from "./components/AdminGuard";
 import { LoginPage } from "./pages/LoginPage";
 import { JoinPage } from "./pages/JoinPage";
+import { JoinLinkPage } from "./pages/JoinLinkPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { AccountPage } from "./pages/AccountPage";
 import { HubPage } from "./pages/tournament/HubPage";
@@ -25,6 +26,7 @@ export function App() {
       <Routes>
         <Route path={PUBLIC_ROUTES.login} element={<LoginPage />} />
         <Route path={PUBLIC_ROUTES.join} element={<JoinPage />} />
+        <Route path={PUBLIC_ROUTES.joinLink} element={<JoinLinkPage />} />
         <Route path={PUBLIC_ROUTES.cubeGallery} element={<CubeGalleryPage />} />
         <Route element={<Layout />}>
           <Route path="/" element={<AuthGuard><DashboardPage /></AuthGuard>} />

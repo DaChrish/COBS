@@ -8,6 +8,7 @@ import { matchPath } from "react-router-dom";
 export const PUBLIC_ROUTES = {
   login: "/login",
   join: "/join",
+  joinLink: "/join/:token",
   cubeGallery: "/cube/:tournamentId/:cubeId",
 } as const;
 

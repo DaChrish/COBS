@@ -30,7 +30,7 @@ export function HubPage() {
       "round_reset", "draft_reset", "pod_changed"].includes(event.event)) {
       refetchDrafts();
     }
-    if (["status_changed", "player_dropped", "reconnected"].includes(event.event)) {
+    if (["status_changed", "player_dropped", "player_joined", "reconnected"].includes(event.event)) {
       refetchTournament();
     }
   });

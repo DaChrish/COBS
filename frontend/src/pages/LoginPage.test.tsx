@@ -39,6 +39,13 @@ describe("LoginPage", () => {
     expect(body).toEqual({ username: " Max ", password: "geheim" });
   });
 
+  it("tells guests to scan the link again", () => {
+    renderPage();
+    expect(screen.getByText(
+      "Gast in einer Casual-Runde? Scanne den Beitritts-Link erneut und wähle deinen Namen."
+    )).toBeInTheDocument();
+  });
+
   it("limits the username to 50 characters", () => {
     renderPage();
     expect(screen.getByLabelText(de.login.username, { exact: false })).toHaveAttribute("maxlength", "50");

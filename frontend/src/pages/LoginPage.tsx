@@ -52,6 +52,7 @@ export function LoginPage() {
               {t("login.joinPrompt")} <Text component="a" href="/join" c="blue" inherit>{t("login.joinLink")}</Text>
             </Text>
           </Group>
+          <Text size="sm" c="dimmed" ta="center" mt="sm">{t("login.guestHint")}</Text>
         </Paper>
       </Container>
     </Center>

@@ -170,7 +170,32 @@ describe("apiFetch", () => {
     expect(nav.assign).not.toHaveBeenCalled();
   });
 
-  it.each(["/join", "/login", "/cube/1/2"])(
+  it("401 on a join link's account form leaves the session alone", async () => {
+    const nav = spyNavigation();
+    window.history.pushState({}, "", "/tournament/t1");
+    localStorage.setItem("token", "still-valid");
+    stubFetch(jsonResponse({ detail: "Invalid password" }, 401));
+    const err = await apiFetch("/join-links/tok1/account", { method: "POST" }).catch((e: unknown) => e);
+    expect((err as ApiError).status).toBe(401);
+    expect(localStorage.getItem("token")).toBe("still-valid");
+    expect(nav.assign).not.toHaveBeenCalled();
+    expect(nav.reload).not.toHaveBeenCalled();
+  });
+
+  it.each(["/join-links/tok1/me", "/join-links/tok1/account/x", "/x/join-links/tok1/account"])(
+    "401 on %s is still an expired session",
+    async (path) => {
+      const nav = spyNavigation();
+      window.history.pushState({}, "", "/tournament/t1");
+      localStorage.setItem("token", "expired");
+      stubFetch(jsonResponse({ detail: "Invalid token" }, 401));
+      void apiFetch(path, { method: "POST" });
+      await vi.waitFor(() => expect(nav.assign).toHaveBeenCalledWith("/login"));
+      expect(localStorage.getItem("token")).toBeNull();
+    }
+  );
+
+  it.each(["/join", "/join/tok1", "/login", "/cube/1/2"])(
     "401 on a public route drops the token and stays on the page (%s)",
     async (route) => {
       const nav = spyNavigation();

@@ -41,7 +41,8 @@
     "loginButton": "Login",
     "joinPrompt": "Join a tournament?",
     "joinLink": "Join",
-    "loginFailed": "Login failed"
+    "loginFailed": "Login failed",
+    "guestHint": "Guest in a casual round? Scan the join link again and pick your name."
   },
   "join": {
     "title": "Join Tournament",
@@ -55,6 +56,22 @@
     "passwordDescription": "A new account will be created if needed, which requires a password of at least 8 characters; existing accounts use their current password.",
     "alreadyHaveAccount": "Already have an account?",
     "loginLink": "Login"
+  },
+  "joinLink": {
+    "invalid": "This link is invalid. Ask the organizer for the current link.",
+    "finished": "The tournament is over.",
+    "casualHint": "Casual · no photos",
+    "continueAs": "Continue as {{name}}",
+    "joinAs": "Join as {{name}}",
+    "yourName": "Your name",
+    "joinAsGuest": "Play as a guest",
+    "alreadyIn": "I'm already in",
+    "ownNameOnly": "Only tap your own name.",
+    "haveAccount": "I have an account",
+    "joinWithAccount": "Join with account",
+    "closed": "Registration is closed. You can only find your name again.",
+    "failed": "Joining failed",
+    "loadFailed": "Could not load the link"
   },
   "dashboard": {
     "myTournaments": "My Tournaments",
@@ -441,7 +458,18 @@
       "draftHasPhotos_other": "This draft now has {{count}} photos and cannot be reset.",
       "laterDraftExists": "There is already a later draft. Resetting only works in the latest draft.",
       "onlyLastDraft": "Only the latest draft can be reset.",
-      "podHasNoRound": "This pod has no round yet."
+      "podHasNoRound": "This pod has no round yet.",
+      "invalidJoinLink": "This link is invalid. Ask the organizer for the current link.",
+      "registrationClosed": "Registration is closed.",
+      "guestsOnlyCasual": "Guests can only play in casual tournaments.",
+      "nameTakenInTournament": "This name is already taken in this tournament. Pick another one.",
+      "nameIsAccount": "This name belongs to an account. Please join with your password.",
+      "guestNotFound": "This guest does not exist in this tournament.",
+      "guestOutsideTournament": "As a guest you only have access to your tournament.",
+      "casualHasCube": "A casual tournament already has its cube.",
+      "casualNoVoting": "A casual tournament has no voting.",
+      "casualNoPhotos": "A casual tournament has no photos.",
+      "casualTooManyPlayers": "Too many players for one cube (at most 11)."
     },
     "validation": {
       "minLength_one": "at least {{count}} character",
@@ -453,7 +481,8 @@
       "required": "required",
       "lengthRange": "{{min}} to {{max}} characters",
       "notEmpty": "must not be empty",
-      "notZero": "must not be 0"
+      "notZero": "must not be 0",
+      "casualOneCube": "a casual tournament needs exactly one cube"
     },
     "fields": {
       "password": "Password",
@@ -462,7 +491,8 @@
       "name": "Name",
       "maxRounds": "Rounds",
       "minutes": "Minutes",
-      "maxPlayers": "Max. players"
+      "maxPlayers": "Max. players",
+      "cubes": "Cubes"
     }
   }
 }

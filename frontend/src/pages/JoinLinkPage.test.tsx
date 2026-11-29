@@ -1,0 +1,220 @@
+import { MantineProvider } from "@mantine/core";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { I18nextProvider } from "react-i18next";
+import { MemoryRouter, Route, Routes, useParams } from "react-router-dom";
+import { ApiError, apiFetch } from "../api/client";
+import type { JoinLinkInfo } from "../api/types";
+import de from "../i18n/de.json";
+import i18n from "../i18n";
+import { JoinLinkPage } from "./JoinLinkPage";
+
+vi.mock("../api/client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../api/client")>();
+  return { ...actual, apiFetch: vi.fn() };
+});
+const mockFetch = vi.mocked(apiFetch);
+
+let authUser: Record<string, unknown> | null = null;
+const setToken = vi.fn();
+vi.mock("../hooks/useAuth", () => ({
+  useAuth: () => ({ user: authUser, setToken, loading: false }),
+}));
+
+const casualInfo: JoinLinkInfo = {
+  tournament_id: "t1",
+  tournament_name: "Cube Night",
+  status: "SETUP",
+  is_casual: true,
+  registration_open: true,
+  guests: [{ tournament_player_id: "tp1", username: "Anna" }],
+};
+let info: JoinLinkInfo | Error;
+/** Answers for POSTs by path; anything else fails the test. */
+let posts: Record<string, unknown | Error>;
+
+function TournamentStub() {
+  const { id } = useParams();
+  return <p>Turnier {id}</p>;
+}
+
+function renderPage() {
+  return render(
+    <I18nextProvider i18n={i18n}>
+      <MantineProvider>
+        <MemoryRouter initialEntries={["/join/tok1"]}>
+          <Routes>
+            <Route path="/join/:token" element={<JoinLinkPage />} />
+            <Route path="/tournament/:id" element={<TournamentStub />} />
+          </Routes>
+        </MemoryRouter>
+      </MantineProvider>
+    </I18nextProvider>
+  );
+}
+
+function postBody(path: string) {
+  const call = mockFetch.mock.calls.find(([p]) => p === path);
+  expect(call?.[1]?.method).toBe("POST");
+  return call?.[1]?.body ? JSON.parse(call[1].body as string) : undefined;
+}
+
+beforeEach(() => {
+  authUser = null;
+  info = casualInfo;
+  posts = {};
+  setToken.mockReset();
+  setToken.mockResolvedValue(undefined);
+  mockFetch.mockReset();
+  mockFetch.mockImplementation(async (path: string, options?: RequestInit) => {
+    const answer = options?.method === "POST" ? posts[path] : path === "/join-links/tok1" ? info : undefined;
+    if (answer === undefined) throw new Error(`unexpected request ${options?.method ?? "GET"} ${path}`);
+    if (answer instanceof Error) throw answer;
+    return answer as never;
+  });
+});
+
+describe("JoinLinkPage", () => {
+  it("shows the tournament with its casual hint", async () => {
+    renderPage();
+    expect(await screen.findByText("Cube Night")).toBeInTheDocument();
+    expect(screen.getByText("Casual · ohne Fotos")).toBeInTheDocument();
+    expect(screen.getByText("SETUP")).toBeInTheDocument();
+  });
+
+  it("joins as a guest and opens the tournament", async () => {
+    posts["/join-links/tok1/guests"] = { access_token: "guest-tok", user_id: "g1", is_admin: false };
+    renderPage();
+
+    await userEvent.type(await screen.findByLabelText("Dein Name", { exact: false }), "Anna");
+    await userEvent.click(screen.getByRole("button", { name: "Als Gast mitspielen" }));
+
+    expect(await screen.findByText("Turnier t1")).toBeInTheDocument();
+    expect(postBody("/join-links/tok1/guests")).toEqual({ username: "Anna" });
+    expect(setToken).toHaveBeenCalledWith("guest-tok");
+  });
+
+  it("lets a guest pick their name again", async () => {
+    posts["/join-links/tok1/guests/tp1/session"] = { access_token: "again", user_id: "g1", is_admin: false };
+    renderPage();
+
+    expect(await screen.findByText("Ich bin schon dabei")).toBeInTheDocument();
+    expect(screen.getByText("Tippe nur auf deinen eigenen Namen.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Anna" }));
+
+    expect(await screen.findByText("Turnier t1")).toBeInTheDocument();
+    postBody("/join-links/tok1/guests/tp1/session");
+    expect(setToken).toHaveBeenCalledWith("again");
+  });
+
+  it("hides the name field when registration is closed", async () => {
+    info = { ...casualInfo, registration_open: false };
+    renderPage();
+
+    expect(await screen.findByText(
+      "Die Anmeldung ist geschlossen. Du kannst nur deinen Namen wiederfinden."
+    )).toBeInTheDocument();
+    expect(screen.queryByLabelText("Dein Name", { exact: false })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Als Gast mitspielen" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Anna" })).toBeInTheDocument();
+  });
+
+  it("shows the invalid link text on 404", async () => {
+    info = new ApiError(404, "Link ungültig");
+    renderPage();
+    expect(await screen.findByText(
+      "Dieser Link ist ungültig. Frag den Turnierleiter nach dem aktuellen Link."
+    )).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Als Gast mitspielen" })).toBeNull();
+  });
+
+  it("shows the finished text on 410", async () => {
+    info = new ApiError(410, "Turnier ist beendet");
+    renderPage();
+    expect(await screen.findByText("Das Turnier ist beendet.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Als Gast mitspielen" })).toBeNull();
+  });
+
+  it("names the failed load when the server cannot be reached", async () => {
+    info = new TypeError("Failed to fetch");
+    renderPage();
+    expect(await screen.findByText(`${de.joinLink.loadFailed}: ${de.errors.noConnection}`)).toBeInTheDocument();
+  });
+
+  it("joins a logged-in account with one tap", async () => {
+    authUser = { id: "u1", username: "Chris", is_admin: false, is_guest: false, guest_tournament_id: null };
+    posts["/join-links/tok1/me"] = { tournament_id: "t1" };
+    renderPage();
+
+    await userEvent.click(await screen.findByRole("button", { name: "Als Chris beitreten" }));
+
+    expect(await screen.findByText("Turnier t1")).toBeInTheDocument();
+    expect(postBody("/join-links/tok1/me")).toBeUndefined();
+    expect(setToken).not.toHaveBeenCalled();
+    // An account does not get the guest name field.
+    expect(screen.queryByLabelText("Dein Name", { exact: false })).toBeNull();
+  });
+
+  it("offers 'Weiter als' to a guest of this tournament", async () => {
+    authUser = { id: "g1", username: "Anna", is_admin: false, is_guest: true, guest_tournament_id: "t1" };
+    renderPage();
+
+    await userEvent.click(await screen.findByRole("button", { name: "Weiter als Anna" }));
+
+    expect(await screen.findByText("Turnier t1")).toBeInTheDocument();
+    expect(mockFetch.mock.calls.filter(([, o]) => o?.method === "POST")).toEqual([]);
+    expect(setToken).not.toHaveBeenCalled();
+  });
+
+  it("treats a guest of another tournament as logged out", async () => {
+    authUser = { id: "g2", username: "Bert", is_admin: false, is_guest: true, guest_tournament_id: "t9" };
+    renderPage();
+
+    expect(await screen.findByLabelText("Dein Name", { exact: false })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Bert/ })).toBeNull();
+  });
+
+  it("shows the server's collision text", async () => {
+    posts["/join-links/tok1/guests"] = new ApiError(409, "Name ist in diesem Turnier schon vergeben");
+    renderPage();
+
+    await userEvent.type(await screen.findByLabelText("Dein Name", { exact: false }), "anna");
+    await userEvent.click(screen.getByRole("button", { name: "Als Gast mitspielen" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(de.errors.server.nameTakenInTournament);
+    expect(setToken).not.toHaveBeenCalled();
+  });
+
+  it("joins with an account from the folded section", async () => {
+    posts["/join-links/tok1/account"] = { access_token: "acc-tok", user_id: "u1", is_admin: false };
+    renderPage();
+
+    await userEvent.click(await screen.findByRole("button", { name: "Ich habe einen Account" }));
+    await userEvent.type(screen.getByLabelText(de.join.username, { exact: false }), " Chris ");
+    await userEvent.type(screen.getByLabelText(de.join.password, { exact: false }), "geheim123");
+    await userEvent.click(screen.getByRole("button", { name: "Mit Account beitreten" }));
+
+    expect(await screen.findByText("Turnier t1")).toBeInTheDocument();
+    expect(postBody("/join-links/tok1/account")).toEqual({ username: " Chris ", password: "geheim123" });
+    expect(setToken).toHaveBeenCalledWith("acc-tok");
+  });
+
+  it("non-casual link shows only the account form", async () => {
+    info = { ...casualInfo, is_casual: false, guests: [] };
+    renderPage();
+
+    expect(await screen.findByRole("button", { name: "Mit Account beitreten" })).toBeVisible();
+    expect(screen.getByLabelText(de.join.username, { exact: false })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Als Gast mitspielen" })).toBeNull();
+    expect(screen.queryByLabelText("Dein Name", { exact: false })).toBeNull();
+    expect(screen.queryByText("Casual · ohne Fotos")).toBeNull();
+    expect(screen.queryByText("Ich bin schon dabei")).toBeNull();
+  });
+
+  it("uses full-width buttons", async () => {
+    renderPage();
+    const button = await screen.findByRole("button", { name: "Als Gast mitspielen" });
+    expect(button).toHaveAttribute("data-block");
+  });
+});

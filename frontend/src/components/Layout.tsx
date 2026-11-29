@@ -40,9 +40,11 @@ export function Layout() {
                   </Button>
                 </Menu.Target>
                 <Menu.Dropdown>
-                  <Menu.Item leftSection={<IconSettings size={14} />} onClick={() => navigate("/account")}>
-                    {t("layout.account")}
-                  </Menu.Item>
+                  {!user.is_guest && (
+                    <Menu.Item leftSection={<IconSettings size={14} />} onClick={() => navigate("/account")}>
+                      {t("layout.account")}
+                    </Menu.Item>
+                  )}
                   {user.is_admin && (
                     <Menu.Item onClick={() => navigate("/admin")}>{t("layout.admin")}</Menu.Item>
                   )}

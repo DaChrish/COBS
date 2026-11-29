@@ -41,7 +41,8 @@
     "loginButton": "Login",
     "joinPrompt": "Turnier beitreten?",
     "joinLink": "Join",
-    "loginFailed": "Login fehlgeschlagen"
+    "loginFailed": "Login fehlgeschlagen",
+    "guestHint": "Gast in einer Casual-Runde? Scanne den Beitritts-Link erneut und wähle deinen Namen."
   },
   "join": {
     "title": "Turnier beitreten",
@@ -55,6 +56,22 @@
     "passwordDescription": "Neuer Account wird erstellt falls nötig, dafür braucht das Passwort mindestens 8 Zeichen; bestehende Accounts verwenden ihr bisheriges Passwort.",
     "alreadyHaveAccount": "Schon einen Account?",
     "loginLink": "Login"
+  },
+  "joinLink": {
+    "invalid": "Dieser Link ist ungültig. Frag den Turnierleiter nach dem aktuellen Link.",
+    "finished": "Das Turnier ist beendet.",
+    "casualHint": "Casual · ohne Fotos",
+    "continueAs": "Weiter als {{name}}",
+    "joinAs": "Als {{name}} beitreten",
+    "yourName": "Dein Name",
+    "joinAsGuest": "Als Gast mitspielen",
+    "alreadyIn": "Ich bin schon dabei",
+    "ownNameOnly": "Tippe nur auf deinen eigenen Namen.",
+    "haveAccount": "Ich habe einen Account",
+    "joinWithAccount": "Mit Account beitreten",
+    "closed": "Die Anmeldung ist geschlossen. Du kannst nur deinen Namen wiederfinden.",
+    "failed": "Beitreten fehlgeschlagen",
+    "loadFailed": "Link konnte nicht geladen werden"
   },
   "dashboard": {
     "myTournaments": "Meine Turniere",
@@ -441,7 +458,18 @@
       "draftHasPhotos_other": "Dieser Draft hat inzwischen {{count}} Fotos und kann nicht zurückgesetzt werden.",
       "laterDraftExists": "Es gibt schon einen späteren Draft. Zurücksetzen geht nur im letzten Draft.",
       "onlyLastDraft": "Nur der letzte Draft kann zurückgesetzt werden.",
-      "podHasNoRound": "Dieser Pod hat noch keine Runde."
+      "podHasNoRound": "Dieser Pod hat noch keine Runde.",
+      "invalidJoinLink": "Dieser Link ist ungültig. Frag den Turnierleiter nach dem aktuellen Link.",
+      "registrationClosed": "Die Anmeldung ist geschlossen.",
+      "guestsOnlyCasual": "Als Gast kann man nur in Casual-Turnieren mitspielen.",
+      "nameTakenInTournament": "Dieser Name ist in diesem Turnier schon vergeben. Wähle einen anderen.",
+      "nameIsAccount": "Dieser Name gehört zu einem Account. Bitte mit Passwort beitreten.",
+      "guestNotFound": "Diesen Gast gibt es in diesem Turnier nicht.",
+      "guestOutsideTournament": "Als Gast hast du nur Zugriff auf dein Turnier.",
+      "casualHasCube": "Ein Casual-Turnier hat schon seinen Cube.",
+      "casualNoVoting": "Ein Casual-Turnier hat kein Voting.",
+      "casualNoPhotos": "In einem Casual-Turnier gibt es keine Fotos.",
+      "casualTooManyPlayers": "Zu viele Spieler für einen Cube (höchstens 11)."
     },
     "validation": {
       "minLength_one": "mindestens {{count}} Zeichen",
@@ -453,7 +481,8 @@
       "required": "fehlt",
       "lengthRange": "{{min}} bis {{max}} Zeichen",
       "notEmpty": "darf nicht leer sein",
-      "notZero": "darf nicht 0 sein"
+      "notZero": "darf nicht 0 sein",
+      "casualOneCube": "Ein Casual-Turnier braucht genau einen Cube"
     },
     "fields": {
       "password": "Passwort",
@@ -462,7 +491,8 @@
       "name": "Name",
       "maxRounds": "Rundenzahl",
       "minutes": "Minuten",
-      "maxPlayers": "Max. Spieler"
+      "maxPlayers": "Max. Spieler",
+      "cubes": "Cubes"
     }
   }
 }
