@@ -171,6 +171,14 @@
     "gwTooltip": "Game Win % — Your individual game win rate (2-0 better than 2-1)",
     "ogwTooltip": "Opponent Game Win % — Average individual game win rate of your opponents"
   },
+  "podStandings": {
+    "title": "Pod table",
+    "record": "W-L-D",
+    "points": "Pts",
+    "dropped": "Drop",
+    "noResults": "No results in this pod yet.",
+    "loadFailed": "Pod table could not be loaded"
+  },
   "admin": {
     "tournaments": "Tournaments",
     "optimizer": "Optimizer",

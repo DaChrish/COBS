@@ -171,6 +171,14 @@
     "gwTooltip": "Game Win % — Deine Einzelspiel-Siegquote (2-0 besser als 2-1)",
     "ogwTooltip": "Opponent Game Win % — Durchschnittliche Einzelspiel-Siegquote deiner Gegner"
   },
+  "podStandings": {
+    "title": "Pod-Tabelle",
+    "record": "S-U-N",
+    "points": "Pkt.",
+    "dropped": "Drop",
+    "noResults": "Noch keine Ergebnisse in diesem Pod.",
+    "loadFailed": "Pod-Tabelle konnte nicht geladen werden"
+  },
   "admin": {
     "tournaments": "Turniere",
     "optimizer": "Optimizer",

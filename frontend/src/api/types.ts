@@ -150,6 +150,18 @@ export interface StandingsEntry {
   dropped: boolean;
 }
 
+/** A row of a pod's table; players with identical values share a rank. */
+export interface PodStandingsEntry extends StandingsEntry {
+  rank: number;
+}
+
+export interface PodStandings {
+  pod_id: string;
+  pod_number: number;
+  cube_name: string;
+  entries: PodStandingsEntry[];
+}
+
 export interface PhotoItem {
   id: string;
   url: string;
