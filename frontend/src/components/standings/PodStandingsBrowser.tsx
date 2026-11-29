@@ -3,6 +3,7 @@ import { Alert, Badge, Card, Center, Group, Loader, SegmentedControl, Select, St
 import { IconAlertCircle } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import type { Draft } from "../../api/types";
+import { useIsMobile } from "../../hooks/useIsMobile";
 import { usePodStandings } from "../../hooks/usePodStandings";
 import { PodStandingsTable } from "./PodStandingsTable";
 
@@ -21,6 +22,7 @@ export function PodStandingsBrowser({ tournamentId, drafts, highlightPlayerId, r
   refreshKey: string;
 }) {
   const { t } = useTranslation();
+  const compact = useIsMobile();
   const [selected, setSelected] = useState<string | null>(null);
 
   const sorted = [...drafts].sort((a, b) => a.round_number - b.round_number);
@@ -56,7 +58,7 @@ export function PodStandingsBrowser({ tournamentId, drafts, highlightPlayerId, r
       )}
       {loading && <Center><Loader size="sm" /></Center>}
       {ordered.map((pod) => (
-        <Card key={pod.pod_id} withBorder padding="sm">
+        <Card key={pod.pod_id} withBorder padding={compact ? "xs" : "sm"}>
           <Group gap="xs" mb="xs">
             <Text fw={500}>{t("podStandings.pod", { n: pod.pod_number, cube: pod.cube_name })}</Text>
             {isMine(pod.entries) && <Badge size="sm" variant="light">{t("podStandings.yourPod")}</Badge>}

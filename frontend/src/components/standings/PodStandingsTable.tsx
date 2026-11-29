@@ -61,7 +61,7 @@ export function PodStandingsTable({ entries, highlightPlayerId }: {
               <Table.Tr key={s.player_id} style={Object.keys(style).length > 0 ? style : undefined}>
                 <Table.Td>{s.rank}</Table.Td>
                 <Table.Td>
-                  <Group gap={4} wrap="nowrap">
+                  <Group gap={4} wrap={compact ? "wrap" : "nowrap"}>
                     <Text span inherit truncate maw={compact ? 110 : undefined}>{s.username}</Text>
                     {s.dropped && <Badge color="red" size="xs">{t("podStandings.dropped")}</Badge>}
                   </Group>

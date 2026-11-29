@@ -12,6 +12,8 @@ vi.mock("../../api/client", async (importOriginal) => {
 });
 
 const mockFetch = vi.mocked(apiFetch);
+const mobile = vi.hoisted(() => ({ value: false }));
+vi.mock("../../hooks/useIsMobile", () => ({ useIsMobile: () => mobile.value }));
 
 function draft(id: string, round: number): Draft {
   return { id, round_number: round, status: "ACTIVE", pods: [] };
@@ -46,6 +48,7 @@ function podHeadings() {
 }
 
 beforeEach(() => {
+  mobile.value = false;
   mockFetch.mockReset();
   mockFetch.mockResolvedValue(PODS as never);
 });
@@ -125,5 +128,17 @@ describe("PodStandingsBrowser", () => {
     expect(screen.queryByRole("radio")).not.toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: de.hub.drafts })).toHaveValue("Draft 5");
     expect(standingsCalls("d5")).toBe(1);
+  });
+
+  it("uses a smaller card padding on a phone", async () => {
+    const { unmount } = renderWithProviders(tree([draft("d1", 1)]));
+    const wide = (await screen.findByText("Pod 1 · Vintage")).closest(".mantine-Card-root") as HTMLElement;
+    expect(wide.getAttribute("style")).toContain("--card-padding: var(--mantine-spacing-sm)");
+    unmount();
+
+    mobile.value = true;
+    renderWithProviders(tree([draft("d1", 1)]));
+    const narrow = (await screen.findByText("Pod 1 · Vintage")).closest(".mantine-Card-root") as HTMLElement;
+    expect(narrow.getAttribute("style")).toContain("--card-padding: var(--mantine-spacing-xs)");
   });
 });

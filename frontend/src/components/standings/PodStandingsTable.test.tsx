@@ -1,6 +1,7 @@
-import { screen, within } from "@testing-library/react";
+import { act, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PodStandingsEntry } from "../../api/types";
+import i18n from "../../i18n";
 import { renderWithProviders } from "../../test/render";
 import { formatPercent, PodStandingsTable } from "./PodStandingsTable";
 
@@ -49,7 +50,7 @@ describe("PodStandingsTable", () => {
 
     expect(cells(row("max"))).toEqual(["1", "max", "6", "2-0-0", "66.7%", "100.0%", "33.3%"]);
     expect(screen.getByText("Pkt.")).toBeInTheDocument();
-    expect(screen.getByText("S-U-N")).toBeInTheDocument();
+    expect(screen.getByText("S-N-U")).toBeInTheDocument();
     expect(screen.getByText("OMW%")).toBeInTheDocument();
   });
 
@@ -121,6 +122,46 @@ describe("PodStandingsTable", () => {
     expect(screen.queryByText("66.7%")).not.toBeInTheDocument();
     expect(screen.getByText("OMW")).toBeInTheDocument();
     expect(screen.queryByText("OMW%")).not.toBeInTheDocument();
+  });
+});
+
+describe("PodStandingsTable record column", () => {
+  const EVA = entry({ player_id: "eva", username: "eva", rank: 2, match_wins: 1, match_losses: 2, match_points: 3 });
+
+  /** The record header and eva's record, read from the same column. */
+  function recordColumn() {
+    const headers = screen.getAllByRole("columnheader").map((h) => h.textContent);
+    const index = headers.findIndex((h) => /^[SW]-/.test(h ?? ""));
+    return { header: headers[index], value: cells(row("eva"))[index] };
+  }
+
+  it("names wins, losses and draws in the order of the values (de)", () => {
+    renderWithProviders(<PodStandingsTable entries={[EVA]} />);
+
+    // 1 win, 2 losses, 0 draws: Siege-Niederlagen-Unentschieden.
+    expect(recordColumn()).toEqual({ header: "S-N-U", value: "1-2-0" });
+  });
+
+  it("names wins, losses and draws in the order of the values (en)", async () => {
+    await act(async () => {
+      await i18n.changeLanguage("en");
+    });
+    renderWithProviders(<PodStandingsTable entries={[EVA]} />);
+
+    expect(recordColumn()).toEqual({ header: "W-L-D", value: "1-2-0" });
+  });
+});
+
+describe("PodStandingsTable on a phone", () => {
+  it("lets the drop badge wrap below a long name", () => {
+    mobile.value = true;
+    const long = entry({ player_id: "x", username: "abcdefghijklmnopqrst", match_losses: 2, dropped: true });
+    renderWithProviders(<PodStandingsTable entries={[long]} />);
+
+    const name = screen.getByText("abcdefghijklmnopqrst");
+    const group = name.closest(".mantine-Group-root") as HTMLElement;
+    expect(group.getAttribute("style")).toContain("--group-wrap: wrap");
+    expect(within(group).getByText("Drop")).toBeInTheDocument();
   });
 });
 
