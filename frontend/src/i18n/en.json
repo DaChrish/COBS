@@ -394,6 +394,7 @@
       "matchFinalized": "The result of this match is already final.",
       "notInMatch": "This is not your match.",
       "photoNotFound": "This photo no longer exists.",
+      "draftNotFound": "Draft not found",
       "currentPasswordWrong": "The current password is wrong.",
       "resultTwoTwo": "A 2-2 result is not possible.",
       "cubeNotInTournament": "This cube is not part of this tournament.",

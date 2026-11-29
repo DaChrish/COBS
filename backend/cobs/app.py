@@ -42,6 +42,7 @@ def create_app() -> FastAPI:
     app.include_router(matches.router)
     app.include_router(rescue.router)
     app.include_router(standings.router)
+    app.include_router(standings.pod_router)
     app.include_router(photos.router)
     app.include_router(timer.router)
     app.include_router(websocket.router)

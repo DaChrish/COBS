@@ -44,6 +44,10 @@ describe("describeError", () => {
       .toBe(de.errors.server.invalidCredentials);
   });
 
+  it("translates 'Draft not found'", () => {
+    expect(describeError(new ApiError(404, "Draft not found"), t)).toBe("Draft nicht gefunden");
+  });
+
   it("translates a validation message and its field name", () => {
     expect(describeError(new ApiError(422, "password: String should have at least 8 characters"), t))
       .toBe("Passwort: mindestens 8 Zeichen");

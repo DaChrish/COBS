@@ -16,3 +16,14 @@ class StandingsEntryResponse(BaseModel):
     gw_percent: float
     ogw_percent: float
     dropped: bool
+
+
+class PodStandingsEntryResponse(StandingsEntryResponse):
+    rank: int
+
+
+class PodStandingsResponse(BaseModel):
+    pod_id: uuid.UUID
+    pod_number: int
+    cube_name: str
+    entries: list[PodStandingsEntryResponse]

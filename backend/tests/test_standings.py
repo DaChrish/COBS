@@ -1,4 +1,4 @@
-from cobs.logic.standings import calculate_points, calculate_standings
+from cobs.logic.standings import StandingsEntry, assign_ranks, calculate_points, calculate_standings
 from cobs.logic.swiss import MatchResult
 
 
@@ -51,3 +51,20 @@ def test_omw_minimum_33():
         assert s.omw_percent >= 0.33
         assert s.gw_percent >= 0.33
         assert s.ogw_percent >= 0.33
+
+
+def _entry(pid: str, pts: int, omw: float) -> StandingsEntry:
+    return StandingsEntry(player_id=pid, match_points=pts, omw_percent=omw, gw_percent=0.5, ogw_percent=0.5)
+
+
+def test_assign_ranks_shares_full_ties():
+    entries = [_entry("a", 6, 0.5), _entry("b", 3, 0.5), _entry("c", 3, 0.5), _entry("d", 0, 0.5)]
+    assert assign_ranks(entries) == [1, 2, 2, 4]
+
+
+def test_assign_ranks_tiebreaker_separates():
+    assert assign_ranks([_entry("a", 3, 0.6), _entry("b", 3, 0.5)]) == [1, 2]
+
+
+def test_assign_ranks_empty():
+    assert assign_ranks([]) == []

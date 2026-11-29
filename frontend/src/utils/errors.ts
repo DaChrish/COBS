@@ -33,6 +33,7 @@ const SERVER_MESSAGES: Rule[] = [
   { pattern: /^Match already finalized$/, key: "errors.server.matchFinalized" },
   { pattern: /^Not in this match$/, key: "errors.server.notInMatch" },
   { pattern: /^Photo not found$/, key: "errors.server.photoNotFound" },
+  { pattern: /^Draft not found$/, key: "errors.server.draftNotFound" },
   { pattern: /^Aktuelles Passwort ist falsch$/, key: "errors.server.currentPasswordWrong" },
   { pattern: /^Ergebnis 2-2 ist nicht möglich$/, key: "errors.server.resultTwoTwo" },
   { pattern: /^Cube gehört nicht zu diesem Turnier$/, key: "errors.server.cubeNotInTournament" },

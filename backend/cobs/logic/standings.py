@@ -130,3 +130,18 @@ def calculate_standings(
         reverse=True,
     )
     return entries
+
+
+def assign_ranks(entries: list[StandingsEntry]) -> list[int]:
+    """Places for entries in calculate_standings order; full ties share a place."""
+    ranks: list[int] = []
+    for i, e in enumerate(entries):
+        prev = entries[i - 1] if i else None
+        if prev is not None and (
+            (e.match_points, e.omw_percent, e.gw_percent, e.ogw_percent)
+            == (prev.match_points, prev.omw_percent, prev.gw_percent, prev.ogw_percent)
+        ):
+            ranks.append(ranks[-1])
+        else:
+            ranks.append(i + 1)
+    return ranks
