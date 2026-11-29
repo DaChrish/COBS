@@ -524,11 +524,6 @@ function PlayersTab({
     return map;
   }, [voteSummary]);
 
-  // A drop from another window (or by the player themselves) shows up here at once.
-  useWebSocket(tournament.id, (event) => {
-    if (["player_dropped", "reconnected"].includes(event.event)) onRefetch();
-  });
-
   const openDrop = (player: TournamentDetail["players"][number]) => {
     setDropError(null);
     setDropTarget(player);
@@ -1648,6 +1643,11 @@ export function AdminTournament() {
     id ? `/tournaments/${id}` : null
   );
   const [activeTab, setActiveTab] = useState<string | null>("overview");
+  // A drop from another window (or by the player themselves) reloads the
+  // players here, whichever tab is open: the tabs only get the data from here.
+  useWebSocket(id, (event) => {
+    if (["player_dropped", "reconnected"].includes(event.event)) refetch();
+  });
 
   if (loading) {
     return (

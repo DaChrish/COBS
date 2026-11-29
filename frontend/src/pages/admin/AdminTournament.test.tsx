@@ -20,13 +20,26 @@ vi.mock("../../utils/notify", () => ({ notifyError: vi.fn(), notifySuccess: vi.f
 vi.mock("../../hooks/useAuth", () => ({
   useAuth: () => ({ token: "admin", setToken: vi.fn() }),
 }));
-// The live event handler of the mounted tab, so a test can send events.
-let sendEvent: (event: WSEvent) => void = () => {};
-vi.mock("../../hooks/useWebSocket", () => ({
-  useWebSocket: (_id: string | undefined, onEvent: (event: WSEvent) => void) => {
-    sendEvent = onEvent;
-  },
-}));
+// Every mounted live event handler (page and open tab), so a test can send events.
+const eventHandlers = new Set<{ current: (event: WSEvent) => void }>();
+const sendEvent = (event: WSEvent) => {
+  for (const handler of [...eventHandlers]) handler.current(event);
+};
+vi.mock("../../hooks/useWebSocket", async () => {
+  const { useEffect, useRef } = await import("react");
+  return {
+    useWebSocket: (_id: string | undefined, onEvent: (event: WSEvent) => void) => {
+      const handler = useRef(onEvent);
+      handler.current = onEvent;
+      useEffect(() => {
+        eventHandlers.add(handler);
+        return () => {
+          eventHandlers.delete(handler);
+        };
+      }, []);
+    },
+  };
+});
 
 const mockFetch = vi.mocked(apiFetch);
 const mockNotifyError = vi.mocked(notifyError);
@@ -99,7 +112,7 @@ beforeEach(() => {
   drafts = [];
   matches = {};
   held = {};
-  sendEvent = () => {};
+  eventHandlers.clear();
   mockFetch.mockImplementation(async (path: string, init?: RequestInit) => {
     const key = `${init?.method ?? "GET"} ${path}`;
     const waiting = held[key]?.shift();
@@ -506,6 +519,25 @@ describe("AdminTournament players", () => {
 
     await act(async () => sendEvent({ event: "reconnected", data: {} }));
     await waitFor(() => expect(calls("GET /tournaments/t1")).toBe(before + 2));
+  });
+
+  it("a drop while another tab is open shows up in the players tab", async () => {
+    const user = await openDraftsTab();
+    await screen.findByRole("button", { name: de.adminTournament.generateDraft });
+    const before = calls("GET /tournaments/t1");
+
+    tournament = {
+      ...tournamentBase,
+      players: tournamentBase.players.map((p) => (p.id === "tp2" ? { ...p, dropped: true } : p)),
+    };
+    await act(async () => sendEvent({ event: "player_dropped", data: { tournament_player_id: "tp2" } }));
+    await waitFor(() => expect(calls("GET /tournaments/t1")).toBe(before + 1));
+
+    await user.click(screen.getByRole("tab", { name: new RegExp(`^${de.adminTournament.players}`) }));
+    const row = await waitFor(() => playerRow("eva"));
+    expect(within(row).getByText("Dropped")).toBeInTheDocument();
+    expect(within(row).queryByRole("button", { name: "Drop" })).not.toBeInTheDocument();
+    expect(within(playerRow("max")).getByRole("button", { name: "Drop" })).toBeInTheDocument();
   });
 });
 
