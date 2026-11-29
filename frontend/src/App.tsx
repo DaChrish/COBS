@@ -18,6 +18,7 @@ import { AdminOverview } from "./pages/admin/AdminOverview";
 import { AdminTournament } from "./pages/admin/AdminTournament";
 import { AdminCubes } from "./pages/admin/AdminCubes";
 import { OptimizerPlayground } from "./pages/admin/OptimizerPlayground";
+import { AdminAreas } from "./pages/admin/AdminAreas";
 import { PUBLIC_ROUTES } from "./routes";
 
 export function App() {
@@ -40,6 +41,7 @@ export function App() {
           <Route path="/admin/tournament/:id" element={<AdminGuard><AdminTournament /></AdminGuard>} />
           <Route path="/admin/cubes" element={<AdminGuard need="organizer"><AdminCubes /></AdminGuard>} />
           <Route path="/admin/optimizer" element={<AdminGuard><OptimizerPlayground /></AdminGuard>} />
+          <Route path="/admin/areas" element={<AdminGuard need="areas"><AdminAreas /></AdminGuard>} />
         </Route>
       </Routes>
     </AuthProvider>

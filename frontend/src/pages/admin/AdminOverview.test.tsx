@@ -14,6 +14,11 @@ vi.mock("../../api/client", async (importOriginal) => {
   return { ...actual, apiFetch: vi.fn() };
 });
 vi.mock("../../utils/notify", () => ({ notifyError: vi.fn(), notifySuccess: vi.fn() }));
+const mockNavigate = vi.fn();
+vi.mock("react-router-dom", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("react-router-dom")>();
+  return { ...actual, useNavigate: () => mockNavigate };
+});
 const AREA_BERLIN: Area = { id: "a1", name: "Berlin", is_default: true, tournament_count: 1, my_role: "TO" };
 const AREA_HAMBURG: Area = { id: "a2", name: "Hamburg", is_default: false, tournament_count: 0, my_role: null };
 const TOURNAMENT = {
@@ -41,7 +46,10 @@ vi.mock("../../hooks/useApi", () => ({
 
 /** A TO of Berlin by default: may create tournaments, is no sysadmin. */
 let authUser: AuthUser;
-vi.mock("../../hooks/useAuth", () => ({ useAuth: () => ({ user: authUser }) }));
+vi.mock("../../hooks/useAuth", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../hooks/useAuth")>();
+  return { ...actual, useAuth: () => ({ user: authUser }) };
+});
 const TO = makeAuthUser({
   is_staff: true, can_create_tournaments: true,
   area_roles: [{ area_id: "a1", area_name: "Berlin", role: "TO" }],
@@ -59,6 +67,7 @@ beforeEach(() => {
   areas = [AREA_BERLIN];
   requested.length = 0;
   mockFetch.mockReset();
+  mockNavigate.mockReset();
   mockFetch.mockResolvedValue({ id: "t1" } as never);
 });
 
@@ -192,6 +201,26 @@ describe("AdminOverview", () => {
     await user.click(create);
 
     expect(JSON.parse(String(mockFetch.mock.calls[0][1]?.body)).area_id).toBe("a2");
+  });
+
+  it("shows 'Bereiche & Rollen' only to leads and sysadmins", async () => {
+    const { unmount } = renderWithProviders(<AdminOverview />);
+    // A TO runs no area.
+    expect(screen.queryByRole("button", { name: de.admin.areas })).not.toBeInTheDocument();
+    unmount();
+
+    authUser = makeAuthUser({
+      is_staff: true, can_create_tournaments: true,
+      area_roles: [{ area_id: "a1", area_name: "Berlin", role: "LEAD" }],
+    });
+    const second = renderWithProviders(<AdminOverview />);
+    expect(screen.getByRole("button", { name: de.admin.areas })).toBeInTheDocument();
+    second.unmount();
+
+    authUser = makeAuthUser({ is_sysadmin: true, is_staff: true, can_create_tournaments: true });
+    renderWithProviders(<AdminOverview />);
+    await userEvent.setup().click(screen.getByRole("button", { name: de.admin.areas }));
+    expect(mockNavigate).toHaveBeenCalledWith("/admin/areas");
   });
 
   it("shows the test tournament button only to sysadmins", () => {

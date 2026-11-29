@@ -237,7 +237,8 @@
     "seed": "Seed (optional)",
     "casual": "Casual (Gäste, ohne Fotos, ein Cube)",
     "casualCube": "Cube",
-    "area": "Bereich"
+    "area": "Bereich",
+    "areas": "Bereiche & Rollen"
   },
   "adminTournament": {
     "overview": "Übersicht",
@@ -316,6 +317,34 @@
     "lastMember": "Ein Turnier braucht mindestens eine Person im Team",
     "loadFailed": "Team konnte nicht geladen werden",
     "saveFailed": "Team konnte nicht gespeichert werden"
+  },
+  "areas": {
+    "title": "Bereiche & Rollen",
+    "sysadmins": "Sysadmins",
+    "areas": "Bereiche",
+    "newArea": "Neuer Bereich",
+    "rename": "Umbenennen",
+    "renameTitle": "Bereich umbenennen",
+    "isDefault": "Standard",
+    "tournamentCount_one": "{{count}} Turnier",
+    "tournamentCount_other": "{{count}} Turniere",
+    "deleteTitle": "Bereich löschen?",
+    "deleteConfirm": "Bereich <strong>{{name}}</strong> löschen?",
+    "deleteLocked": "Löschen geht nur bei Bereichen ohne Turniere und nie beim Standard-Bereich.",
+    "noMembers": "Noch niemand hat hier eine Rolle.",
+    "role": "Rolle",
+    "roleLEAD": "Bereichsleitung",
+    "roleTO": "TO",
+    "pick": "Person suchen",
+    "appoint": "Ernennen",
+    "add": "Hinzufügen",
+    "remove": "Entfernen",
+    "lastSysadmin": "Es muss mindestens einen Sysadmin geben.",
+    "removeSysadminTitle": "Sysadmin entfernen?",
+    "removeSysadminConfirm": "<strong>{{name}}</strong> verliert die Sysadmin-Rolle.",
+    "removeMemberTitle": "Rolle entfernen?",
+    "removeMemberConfirm": "<strong>{{name}}</strong> verliert die Rolle im Bereich {{area}}.",
+    "saveFailed": "Änderung konnte nicht gespeichert werden"
   },
   "userPicker": {
     "placeholder": "Username oder Name (ab 2 Zeichen)",

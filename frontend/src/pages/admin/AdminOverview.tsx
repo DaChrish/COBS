@@ -17,10 +17,10 @@ import {
   ActionIcon,
   Text,
 } from "@mantine/core";
-import { IconPlus, IconTestPipe, IconCube, IconX, IconAdjustments } from "@tabler/icons-react";
+import { IconPlus, IconTestPipe, IconCube, IconX, IconAdjustments, IconSitemap } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "../../hooks/useApi";
-import { useAuth } from "../../hooks/useAuth";
+import { meets, useAuth } from "../../hooks/useAuth";
 import { useIsMobile } from "../../hooks/useIsMobile";
 import { apiFetch } from "../../api/client";
 import { notifyError } from "../../utils/notify";
@@ -133,6 +133,15 @@ export function AdminOverview() {
           >
             {t("admin.optimizer")}
           </Button>
+          {user && meets(user, "areas") && (
+            <Button
+              variant="subtle"
+              leftSection={<IconSitemap size={16} />}
+              onClick={() => navigate("/admin/areas")}
+            >
+              {t("admin.areas")}
+            </Button>
+          )}
           {canCreate && (
             <Button
               variant="subtle"

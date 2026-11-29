@@ -237,7 +237,8 @@
     "seed": "Seed (optional)",
     "casual": "Casual (guests, no photos, one cube)",
     "casualCube": "Cube",
-    "area": "Area"
+    "area": "Area",
+    "areas": "Areas & roles"
   },
   "adminTournament": {
     "overview": "Overview",
@@ -316,6 +317,34 @@
     "lastMember": "A tournament needs at least one person in its team",
     "loadFailed": "Could not load the team",
     "saveFailed": "Could not save the team"
+  },
+  "areas": {
+    "title": "Areas & roles",
+    "sysadmins": "Sysadmins",
+    "areas": "Areas",
+    "newArea": "New area",
+    "rename": "Rename",
+    "renameTitle": "Rename area",
+    "isDefault": "Default",
+    "tournamentCount_one": "{{count}} tournament",
+    "tournamentCount_other": "{{count}} tournaments",
+    "deleteTitle": "Delete area?",
+    "deleteConfirm": "Delete the area <strong>{{name}}</strong>?",
+    "deleteLocked": "Only areas without tournaments can be deleted, never the default area.",
+    "noMembers": "Nobody has a role here yet.",
+    "role": "Role",
+    "roleLEAD": "Area lead",
+    "roleTO": "TO",
+    "pick": "Find a person",
+    "appoint": "Appoint",
+    "add": "Add",
+    "remove": "Remove",
+    "lastSysadmin": "There must be at least one sysadmin.",
+    "removeSysadminTitle": "Remove sysadmin?",
+    "removeSysadminConfirm": "<strong>{{name}}</strong> loses the sysadmin role.",
+    "removeMemberTitle": "Remove role?",
+    "removeMemberConfirm": "<strong>{{name}}</strong> loses the role in the area {{area}}.",
+    "saveFailed": "The change could not be saved"
   },
   "userPicker": {
     "placeholder": "Username or name (2 characters or more)",

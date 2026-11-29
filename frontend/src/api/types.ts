@@ -63,6 +63,12 @@ export interface TeamMember {
   last_name: string | null;
 }
 
+/** GET /areas/{id}/members: a person with a role in an area (`user_id` like the server, not `id`). */
+export type AreaMember = Omit<UserSummary, "id"> & {
+  user_id: string;
+  role: AreaRoleType;
+};
+
 /** A guest on a join link's page, to find oneself again. */
 export interface JoinLinkGuest {
   tournament_player_id: string;
