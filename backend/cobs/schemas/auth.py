@@ -26,6 +26,8 @@ class UserResponse(BaseModel):
     id: uuid.UUID
     username: str
     is_admin: bool
+    is_guest: bool = False
+    guest_tournament_id: uuid.UUID | None = None
 
     model_config = {"from_attributes": True}
 
