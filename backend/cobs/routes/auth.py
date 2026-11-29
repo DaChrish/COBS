@@ -5,10 +5,12 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from cobs.auth.dependencies import get_current_user, require_admin
+from cobs.auth.permissions import describe_access
 from cobs.auth.jwt import create_access_token, hash_password, verify_password
 from cobs.database import get_db
 from cobs.models.user import User
 from cobs.schemas.auth import (
+    AreaRoleInfo,
     ChangePasswordRequest,
     ImpersonateRequest,
     LoginRequest,
@@ -77,8 +79,8 @@ async def register(body: RegisterRequest, db: AsyncSession = Depends(get_db)):
     await db.commit()
     await db.refresh(user)
 
-    token = create_access_token(str(user.id), is_sysadmin=user.is_sysadmin)
-    return TokenResponse(access_token=token, user_id=user.id, is_admin=user.is_sysadmin)
+    token = create_access_token(str(user.id))
+    return TokenResponse(access_token=token, user_id=user.id)
 
 
 @router.post("/login", response_model=TokenResponse)
@@ -88,13 +90,35 @@ async def login(body: LoginRequest, db: AsyncSession = Depends(get_db)):
     if not user or not verify_password(body.password, user.password_hash):
         raise HTTPException(status_code=401, detail="Invalid credentials")
 
-    token = create_access_token(str(user.id), is_sysadmin=user.is_sysadmin)
-    return TokenResponse(access_token=token, user_id=user.id, is_admin=user.is_sysadmin)
+    token = create_access_token(str(user.id))
+    return TokenResponse(access_token=token, user_id=user.id)
+
+
+async def build_user_response(db: AsyncSession, user: User) -> UserResponse:
+    """The user's account data plus their rights, read from the database."""
+    access = await describe_access(db, user)
+    return UserResponse(
+        id=user.id,
+        username=user.username,
+        first_name=user.first_name,
+        last_name=user.last_name,
+        is_sysadmin=access.is_sysadmin,
+        is_guest=user.is_guest,
+        guest_tournament_id=user.guest_tournament_id,
+        profile_complete=user.is_guest or bool(user.first_name and user.last_name),
+        is_staff=access.is_staff,
+        can_create_tournaments=access.can_create_tournaments,
+        area_roles=[
+            AreaRoleInfo(area_id=area_id, area_name=name, role=role)
+            for area_id, name, role in access.area_roles
+        ],
+        is_admin=access.is_sysadmin,
+    )
 
 
 @router.get("/me", response_model=UserResponse)
-async def me(user: User = Depends(get_current_user)):
-    return user
+async def me(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    return await build_user_response(db, user)
 
 
 @router.post("/admin/setup", response_model=TokenResponse, status_code=201)
@@ -118,8 +142,8 @@ async def setup_admin(
     await db.commit()
     await db.refresh(user)
 
-    token = create_access_token(str(user.id), is_sysadmin=True)
-    return TokenResponse(access_token=token, user_id=user.id, is_admin=True)
+    token = create_access_token(str(user.id))
+    return TokenResponse(access_token=token, user_id=user.id)
 
 
 @router.post("/impersonate", response_model=TokenResponse)
@@ -135,14 +159,11 @@ async def impersonate(
 
     imp_token = create_access_token(
         str(admin.id),
-        is_sysadmin=True,
         impersonating=str(target.id),
         expire_minutes=240,  # 4 hours
     )
 
-    return TokenResponse(
-        access_token=imp_token, user_id=target.id, is_admin=False
-    )
+    return TokenResponse(access_token=imp_token, user_id=target.id)
 
 
 @router.post("/change-password")

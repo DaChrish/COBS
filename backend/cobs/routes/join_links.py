@@ -117,7 +117,7 @@ async def join_as_guest(
 
     await broadcast_player_joined(tournament_id, tp)
     return TokenResponse(
-        access_token=create_access_token(str(guest_id)), user_id=guest_id, is_admin=False
+        access_token=create_access_token(str(guest_id)), user_id=guest_id
     )
 
 
@@ -144,7 +144,7 @@ async def guest_session(
     if not guest:
         raise HTTPException(status_code=404, detail="Gast nicht gefunden")
     return TokenResponse(
-        access_token=create_access_token(str(guest.id)), user_id=guest.id, is_admin=False
+        access_token=create_access_token(str(guest.id)), user_id=guest.id
     )
 
 
@@ -160,7 +160,7 @@ async def join_with_account(
     user_id = user.id
     await _join_account(db, tournament, user)
     return TokenResponse(
-        access_token=create_access_token(str(user_id)), user_id=user_id, is_admin=False
+        access_token=create_access_token(str(user_id)), user_id=user_id
     )
 
 

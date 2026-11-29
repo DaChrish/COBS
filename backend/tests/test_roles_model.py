@@ -108,7 +108,6 @@ async def test_setup_admin_is_sysadmin(client: AsyncClient, db_session):
         "/auth/admin/setup", json={"username": "admin", "password": PW}
     )
     assert setup.status_code == 201
-    assert setup.json()["is_admin"] is True
 
     user = await db_session.scalar(select(User).where(User.username == "admin"))
     assert user.is_sysadmin is True
@@ -120,4 +119,7 @@ async def test_setup_admin_is_sysadmin(client: AsyncClient, db_session):
     login = await client.post(
         "/auth/login", json={"username": "admin", "password": PW}
     )
-    assert login.json()["is_admin"] is True
+    login_me = await client.get(
+        "/auth/me", headers={"Authorization": f"Bearer {login.json()['access_token']}"}
+    )
+    assert login_me.json()["is_admin"] is True

@@ -18,7 +18,6 @@ def verify_password(plain: str, hashed: str) -> bool:
 
 def create_access_token(
     user_id: str,
-    is_sysadmin: bool = False,
     impersonating: str | None = None,
     expire_minutes: int | None = None,
 ) -> str:
@@ -27,7 +26,6 @@ def create_access_token(
     )
     payload: dict = {
         "sub": user_id,
-        "admin": is_sysadmin,
         "exp": expire,
     }
     if impersonating:

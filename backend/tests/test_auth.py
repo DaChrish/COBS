@@ -13,7 +13,11 @@ async def test_register(client: AsyncClient):
     assert resp.status_code == 201
     data = resp.json()
     assert data["access_token"]
-    assert data["is_admin"] is False
+    assert "is_admin" not in data
+    me = await client.get(
+        "/auth/me", headers={"Authorization": f"Bearer {data['access_token']}"}
+    )
+    assert me.json()["is_sysadmin"] is False
 
 
 async def test_register_duplicate(client: AsyncClient):
@@ -61,7 +65,10 @@ async def test_admin_setup(client: AsyncClient):
         "/auth/admin/setup", json={"username": "admin", "password": "admin123"}
     )
     assert resp.status_code == 201
-    assert resp.json()["is_admin"] is True
+    me = await client.get(
+        "/auth/me", headers={"Authorization": f"Bearer {resp.json()['access_token']}"}
+    )
+    assert me.json()["is_sysadmin"] is True
 
 
 async def test_admin_setup_only_once(client: AsyncClient):

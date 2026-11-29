@@ -342,7 +342,7 @@ async def join_tournament(
     if created:
         await broadcast_player_joined(tournament_id, tp)
     token = create_access_token(str(user_id))
-    return TokenResponse(access_token=token, user_id=user_id, is_admin=False)
+    return TokenResponse(access_token=token, user_id=user_id)
 
 
 class JoinByCodeRequest(PydanticBaseModel):

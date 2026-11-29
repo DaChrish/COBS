@@ -121,9 +121,9 @@ class TestGuests:
         _, tid, token = await _casual(client)
         r = await client.post(f"/join-links/{token}/guests", json={"username": "  Anna "})
         assert r.status_code == 201, r.text
-        assert r.json()["is_admin"] is False
         me = await client.get("/auth/me", headers=_bearer(r.json()["access_token"]))
         assert me.status_code == 200
+        assert me.json()["is_admin"] is False
         assert me.json()["username"] == "Anna" and me.json()["is_guest"] is True
         assert me.json()["guest_tournament_id"] == tid
 

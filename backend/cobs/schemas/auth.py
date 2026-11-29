@@ -1,7 +1,8 @@
 import uuid
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
+from cobs.models.area import AreaRoleType
 from cobs.schemas.common import NewPassword, Username
 
 
@@ -19,18 +20,29 @@ class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
     user_id: uuid.UUID
-    is_admin: bool
+
+
+class AreaRoleInfo(BaseModel):
+    area_id: uuid.UUID
+    area_name: str
+    role: AreaRoleType
 
 
 class UserResponse(BaseModel):
     id: uuid.UUID
     username: str
-    # Compatibility name for the frontend until it reads is_sysadmin (Task 7).
-    is_admin: bool = Field(validation_alias="is_sysadmin")
+    first_name: str | None = None
+    last_name: str | None = None
+    is_sysadmin: bool
     is_guest: bool = False
     guest_tournament_id: uuid.UUID | None = None
-
-    model_config = {"from_attributes": True}
+    # Both names set, or a guest (guests are never asked for names).
+    profile_complete: bool
+    is_staff: bool
+    can_create_tournaments: bool
+    area_roles: list[AreaRoleInfo]
+    # Compatibility name for the frontend until it reads is_sysadmin (Task 7).
+    is_admin: bool
 
 
 class ChangePasswordRequest(BaseModel):
