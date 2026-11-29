@@ -73,6 +73,7 @@ export function ResetDraftModal({ tournamentId, draft, draftMatches, photoCount,
           ) : (
             <>
               <Text>{t("rescue.resetDraftText", { round: draft.round_number })}</Text>
+              <Text>{t("rescue.resetDraftSamePods")}</Text>
               {reported > 0 && (
                 <Alert color="red" icon={<IconAlertCircle size={20} />}>
                   {t("rescue.resetRoundReported", { count: reported })}

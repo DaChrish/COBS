@@ -355,6 +355,7 @@
     "resetRoundReported_other": "{{count}} Ergebnisse sind schon gemeldet und gehen verloren.",
     "resetDraftTitle": "Draft zurücksetzen?",
     "resetDraftText": "Draft {{round}} wird mit allen Pods und Matches gelöscht. Danach kannst du ihn neu erzeugen.",
+    "resetDraftSamePods": "Ein neu erzeugter Draft teilt die Pods gleich ein, solange sich Spieler, Ergebnisse und Votes nicht ändern. Einen falschen Cube korrigierst du mit „Cube tauschen“.",
     "resetDraftPhotos_one": "Dieser Draft hat {{count}} Foto und kann nicht zurückgesetzt werden. Spieler können eigene Fotos löschen.",
     "resetDraftPhotos_other": "Dieser Draft hat {{count}} Fotos und kann nicht zurückgesetzt werden. Spieler können eigene Fotos löschen.",
     "swapTitle": "Cube für Pod {{pod}} tauschen (jetzt {{cube}})",

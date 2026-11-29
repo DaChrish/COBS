@@ -139,6 +139,15 @@ describe("ResetDraftModal", () => {
     expect(screen.queryByRole("button", { name: "Zurücksetzen" })).not.toBeInTheDocument();
   });
 
+  it("draft reset explains that a new draft gets the same pods", () => {
+    renderDraft(0);
+
+    expect(screen.getByText(
+      "Ein neu erzeugter Draft teilt die Pods gleich ein, solange sich Spieler, Ergebnisse und Votes nicht ändern. "
+      + "Einen falschen Cube korrigierst du mit „Cube tauschen“.",
+    )).toBeInTheDocument();
+  });
+
   it("draft reset sends force for reported results", async () => {
     const { onDone, user } = renderDraft(0, [match({ reported: true }), match()]);
 

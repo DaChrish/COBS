@@ -355,6 +355,7 @@
     "resetRoundReported_other": "{{count}} results have already been reported and will be lost.",
     "resetDraftTitle": "Reset the draft?",
     "resetDraftText": "Draft {{round}} will be deleted with all its pods and matches. Afterwards you can generate it again.",
+    "resetDraftSamePods": "A newly generated draft splits the pods the same way as long as players, results and votes stay the same. To fix a wrong cube, use “Swap cube”.",
     "resetDraftPhotos_one": "This draft has {{count}} photo and cannot be reset. Players can delete their own photos.",
     "resetDraftPhotos_other": "This draft has {{count}} photos and cannot be reset. Players can delete their own photos.",
     "swapTitle": "Swap the cube of pod {{pod}} (now {{cube}})",
