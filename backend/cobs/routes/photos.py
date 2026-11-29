@@ -14,7 +14,7 @@ from cobs.config import settings
 from cobs.database import get_db
 from cobs.models.draft import Draft, Pod, PodPlayer
 from cobs.models.photo import DraftPhoto, PhotoType
-from cobs.models.tournament import TournamentPlayer
+from cobs.models.tournament import Tournament, TournamentPlayer
 from cobs.models.user import User
 from cobs.schemas.photo import (
     DraftPhotoStatusResponse,
@@ -45,6 +45,10 @@ async def upload_photo(
     )
     if not draft_result.scalar_one_or_none():
         raise HTTPException(status_code=404, detail="Draft not found")
+
+    tournament = await db.get(Tournament, tournament_id)
+    if not tournament.photos_required:
+        raise HTTPException(status_code=400, detail="Casual-Turnier ohne Fotos")
 
     # Find tournament player
     tp_result = await db.execute(

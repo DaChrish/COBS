@@ -135,7 +135,7 @@ async def generate_pairings(
     pods = pods_result.scalars().all()
 
     # Check for POOL+DECK photos of active players (only before first swiss round)
-    if not body.skip_photo_check:
+    if await _photos_required(tournament_id, db) and not body.skip_photo_check:
         existing_matches_check = await db.execute(
             select(Match).join(Pod).where(Pod.draft_id == draft_id)
         )
@@ -302,7 +302,7 @@ async def generate_pod_pairings(
     active = _active_pod_players(pod)
 
     # Check for POOL+DECK photos of active players (only before first swiss round for this pod)
-    if not body.skip_photo_check:
+    if await _photos_required(tournament_id, db) and not body.skip_photo_check:
         existing_pod_matches = await db.execute(
             select(Match).where(Match.pod_id == pod_id)
         )
@@ -482,7 +482,7 @@ async def report_match(
         raise HTTPException(status_code=403, detail="Not a participant")
 
     # Check RETURNED photo requirement on swiss round 3
-    if match.swiss_round >= 3:
+    if match.swiss_round >= 3 and await _photos_required(draft_obj.tournament_id, db):
         returned_check = await db.execute(
             select(DraftPhoto).where(
                 DraftPhoto.draft_id == pod.draft_id,
@@ -626,6 +626,11 @@ async def _is_match_editable(match: Match, db: AsyncSession) -> bool:
         return False
 
     return True
+
+
+async def _photos_required(tournament_id: uuid.UUID, db: AsyncSession) -> bool:
+    tournament = await db.get(Tournament, tournament_id)
+    return tournament.photos_required
 
 
 async def _get_draft(draft_id: uuid.UUID, tournament_id: uuid.UUID, db: AsyncSession) -> Draft:

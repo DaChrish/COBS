@@ -62,6 +62,7 @@ async def list_tournaments(
                 join_code=t.join_code,
                 max_rounds=t.max_rounds,
                 is_test=t.is_test,
+                is_casual=t.is_casual,
                 seed=t.seed,
                 player_count=player_count or 0,
                 cube_count=cube_count or 0,
@@ -76,10 +77,16 @@ async def create_tournament(
     admin: User = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):
+    if body.is_casual and len(body.cube_ids) != 1:
+        raise HTTPException(
+            status_code=422, detail="cube_ids: Casual-Turnier braucht genau einen Cube"
+        )
+
     tournament = Tournament(
         name=body.name,
         max_rounds=body.max_rounds,
         join_code=_generate_join_code(),
+        is_casual=body.is_casual,
     )
     db.add(tournament)
     await db.flush()
@@ -102,6 +109,7 @@ async def create_tournament(
         join_code=tournament.join_code,
         max_rounds=tournament.max_rounds,
         is_test=tournament.is_test,
+        is_casual=tournament.is_casual,
         seed=tournament.seed,
         player_count=0,
         cube_count=len(body.cube_ids),
@@ -132,7 +140,7 @@ async def my_tournaments(
         )
         responses.append(TournamentResponse(
             id=t.id, name=t.name, status=t.status, join_code=t.join_code,
-            max_rounds=t.max_rounds, is_test=t.is_test, seed=t.seed,
+            max_rounds=t.max_rounds, is_test=t.is_test, is_casual=t.is_casual, seed=t.seed,
             player_count=player_count or 0, cube_count=cube_count or 0,
         ))
     return responses
@@ -164,6 +172,7 @@ async def get_tournament(
             game_wins=tp.game_wins,
             game_losses=tp.game_losses,
             dropped=tp.dropped,
+            is_guest=tp.user.is_guest,
         )
         for tp in tournament.players
     ]
@@ -189,6 +198,7 @@ async def get_tournament(
         join_code=tournament.join_code,
         max_rounds=tournament.max_rounds,
         is_test=tournament.is_test,
+        is_casual=tournament.is_casual,
         seed=tournament.seed,
         player_count=len(players),
         cube_count=len(cubes),
@@ -210,6 +220,9 @@ async def update_tournament(
     tournament = result.scalar_one_or_none()
     if not tournament:
         raise HTTPException(status_code=404, detail="Tournament not found")
+
+    if tournament.is_casual and body.status == TournamentStatus.VOTING:
+        raise HTTPException(status_code=400, detail="Casual-Turnier hat kein Voting")
 
     if body.max_rounds is not None:
         draft_count = await db.scalar(
@@ -244,6 +257,7 @@ async def update_tournament(
         join_code=tournament.join_code,
         max_rounds=tournament.max_rounds,
         is_test=tournament.is_test,
+        is_casual=tournament.is_casual,
         seed=tournament.seed,
         player_count=player_count or 0,
         cube_count=cube_count or 0,
@@ -414,7 +428,8 @@ async def add_cube_to_tournament(
     db: AsyncSession = Depends(get_db),
 ):
     result = await db.execute(select(Tournament).where(Tournament.id == tournament_id))
-    if not result.scalar_one_or_none():
+    tournament = result.scalar_one_or_none()
+    if not tournament:
         raise HTTPException(status_code=404, detail="Tournament not found")
 
     cube_result = await db.execute(select(Cube).where(Cube.id == body.cube_id))
@@ -431,8 +446,30 @@ async def add_cube_to_tournament(
     if existing.scalar_one_or_none():
         raise HTTPException(status_code=409, detail="Cube already in tournament")
 
+    if tournament.is_casual:
+        cube_count = await db.scalar(
+            select(func.count()).where(TournamentCube.tournament_id == tournament_id)
+        )
+        if cube_count:
+            raise HTTPException(status_code=400, detail="Casual-Turnier hat schon einen Cube")
+
     tc = TournamentCube(tournament_id=tournament_id, cube_id=body.cube_id, max_players=cube.max_players)
     db.add(tc)
+
+    if tournament.is_casual:
+        # A casual tournament has no voting: players who joined before this
+        # cube (e.g. after a swap) get a NEUTRAL vote like at join time.
+        await db.flush()
+        tp_result = await db.execute(
+            select(TournamentPlayer).where(TournamentPlayer.tournament_id == tournament_id)
+        )
+        for tp in tp_result.scalars().all():
+            db.add(CubeVote(
+                tournament_player_id=tp.id,
+                tournament_cube_id=tc.id,
+                vote=VoteType.NEUTRAL,
+            ))
+
     await db.commit()
     return {"ok": True}
 

@@ -140,7 +140,11 @@ async def create_draft(
     if not tournament:
         raise HTTPException(status_code=404, detail="Tournament not found")
 
-    if tournament.status not in (TournamentStatus.VOTING, TournamentStatus.DRAFTING):
+    allowed_status = {TournamentStatus.VOTING, TournamentStatus.DRAFTING}
+    if tournament.is_casual:
+        # Casual tournaments skip voting: the draft starts right from SETUP.
+        allowed_status.add(TournamentStatus.SETUP)
+    if tournament.status not in allowed_status:
         raise HTTPException(status_code=400, detail="Tournament not in VOTING or DRAFTING status")
 
     # Determine round number
@@ -153,7 +157,7 @@ async def create_draft(
     round_number = (last_draft.round_number + 1) if last_draft else 1
 
     # Check RETURNED photos from previous draft
-    if last_draft and not body.skip_photo_check:
+    if last_draft and tournament.photos_required and not body.skip_photo_check:
         pp_result = await db.execute(
             select(PodPlayer).join(Pod).where(Pod.draft_id == last_draft.id)
         )
@@ -254,6 +258,10 @@ async def create_draft(
 
     # Build optimizer inputs
     pod_sizes = calculate_pod_sizes(len(tournament_players))
+    if tournament.is_casual and len(pod_sizes) > 1:
+        raise HTTPException(
+            status_code=400, detail="Zu viele Spieler für einen Cube (höchstens 11)"
+        )
 
     optimizer_players = []
     tp_by_id: dict[str, TournamentPlayer] = {}

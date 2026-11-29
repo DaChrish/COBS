@@ -203,9 +203,11 @@ async def reset_draft(
         tournament = (
             await db.execute(select(Tournament).where(Tournament.id == tournament_id))
         ).scalar_one()
-        if tournament.status != TournamentStatus.VOTING:
-            new_status = TournamentStatus.VOTING.value
-        tournament.status = TournamentStatus.VOTING
+        # Casual tournaments have no voting phase: back to registration.
+        target = TournamentStatus.SETUP if tournament.is_casual else TournamentStatus.VOTING
+        if tournament.status != target:
+            new_status = target.value
+        tournament.status = target
     await db.commit()
 
     await manager.broadcast(str(tournament_id), "draft_reset", {"draft_id": draft_id_str})

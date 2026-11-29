@@ -13,6 +13,7 @@ class TournamentCreate(BaseModel):
     name: TournamentName
     max_rounds: MaxRounds = 3
     cube_ids: list[uuid.UUID] = []
+    is_casual: bool = False
 
 
 class TournamentUpdate(BaseModel):
@@ -37,6 +38,7 @@ class TournamentResponse(BaseModel):
     join_code: str
     max_rounds: int
     is_test: bool = False
+    is_casual: bool = False
     seed: int | None = None
     player_count: int = 0
     cube_count: int = 0
@@ -57,6 +59,7 @@ class TournamentPlayerResponse(BaseModel):
     game_wins: int
     game_losses: int
     dropped: bool
+    is_guest: bool = False
 
     model_config = {"from_attributes": True}
 
