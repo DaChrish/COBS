@@ -25,7 +25,11 @@ export function ApplyOptimizerConfigModal({ opened, values, tournaments, initial
 }) {
   const { t } = useTranslation();
   const isMobile = useIsMobile();
-  const [target, setTarget] = useState<string | null>(initialTournamentId);
+  // Only a tournament on offer can be preselected (casual ones are not).
+  const initialTarget = tournaments.some((tm) => tm.id === initialTournamentId && !tm.is_casual)
+    ? initialTournamentId
+    : null;
+  const [target, setTarget] = useState<string | null>(initialTarget);
   const [current, setCurrent] = useState<TournamentOptimizerConfig | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -34,10 +38,10 @@ export function ApplyOptimizerConfigModal({ opened, values, tournaments, initial
   // Each opening starts from the tournament the caller suggests.
   useEffect(() => {
     if (opened) {
-      setTarget(initialTournamentId);
+      setTarget(initialTarget);
       setSaveError(null);
     }
-  }, [opened, initialTournamentId]);
+  }, [opened, initialTarget]);
 
   useEffect(() => {
     setCurrent(null);

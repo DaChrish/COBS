@@ -271,6 +271,33 @@ describe("OptimizerPlayground", () => {
     expect(screen.getByRole("button", { name: de.optimizerConfig.applyButton })).toBeEnabled();
   });
 
+  it("keeps simulating locked after the tournament's values failed to load", async () => {
+    serve({ ...defaults, "/tournaments/t1/optimizer-config": new TypeError("Failed to fetch") });
+    const user = userEvent.setup();
+    renderWithProviders(<OptimizerPlayground />);
+    await selectTournament(user);
+    await waitFor(() => expect(mockNotifyError).toHaveBeenCalled());
+
+    const simulate = screen.getByRole("button", { name: texts.simulate });
+    expect(simulate).toBeDisabled();
+    expect(screen.getByRole("button", { name: texts.multiRun })).toBeDisabled();
+    expect(screen.getByRole("button", { name: de.optimizerConfig.applyButton })).toBeDisabled();
+
+    // Another tournament that loads frees them
+    await selectTournament(user, "Turnier B");
+    await waitFor(() => expect(simulate).toBeEnabled());
+
+    // Back to the failing one: locked again, until reset to the defaults
+    await selectTournament(user, "Turnier A");
+    await waitFor(() => expect(mockFetch.mock.calls.filter(([p]) => p === "/tournaments/t1/optimizer-config")).toHaveLength(2));
+    await waitFor(() => expect(simulate).toBeDisabled());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(simulate).toBeDisabled();
+    await user.click(screen.getAllByRole("button", { name: texts.reset })[0]);
+    expect(simulate).toBeEnabled();
+    expect(screen.getByRole("button", { name: texts.multiRun })).toBeEnabled();
+  });
+
   it("opens the apply dialog with the selected tournament and the current fields", async () => {
     const user = userEvent.setup();
     renderWithProviders(<OptimizerPlayground />);

@@ -185,6 +185,17 @@ describe("ApplyOptimizerConfigModal", () => {
     expect(confirmButton()).toBeDisabled();
   });
 
+  it("does not preselect a casual tournament", async () => {
+    renderModal({
+      tournaments: [tournament("t1", "Turnier A"), tournament("t3", "Spieleabend", { is_casual: true })],
+      initialTournamentId: "t3",
+    });
+
+    expect(await screen.findByRole("textbox", { name: texts.applyTarget })).toHaveValue("");
+    expect(confirmButton()).toBeDisabled();
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
   it("marks finished tournaments", async () => {
     const { user } = renderModal({
       tournaments: [tournament("t1", "Turnier A"), tournament("t2", "Turnier B", { status: "FINISHED" })],

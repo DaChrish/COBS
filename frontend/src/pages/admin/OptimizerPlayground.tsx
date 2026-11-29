@@ -120,22 +120,32 @@ export function OptimizerPlayground() {
   // The tournament whose values have come in (or failed); until then the
   // fields may still hold another tournament's values.
   const [configLoadedFor, setConfigLoadedFor] = useState<string | null>(null);
+  // The tournament whose values failed to load; its fields stay locked until
+  // a reset to the defaults or another tournament.
+  const [configFailedFor, setConfigFailedFor] = useState<string | null>(null);
 
   useEffect(() => {
     if (!selectedTournament) return;
     const tournamentId = selectedTournament;
     apiFetch<TournamentOptimizerConfig>(`/tournaments/${tournamentId}/optimizer-config`)
       .then((res) => {
-        if (currentTournament.current === tournamentId) setSingleForm(toForm(res.values));
+        if (currentTournament.current === tournamentId) {
+          setSingleForm(toForm(res.values));
+          setConfigFailedFor(null);
+        }
       })
-      .catch((e) => notifyError(describeFailure(e, t("optimizerConfig.loadFailed"), t)))
+      .catch((e) => {
+        notifyError(describeFailure(e, t("optimizerConfig.loadFailed"), t));
+        if (currentTournament.current === tournamentId) setConfigFailedFor(tournamentId);
+      })
       .finally(() => {
         if (currentTournament.current === tournamentId) setConfigLoadedFor(tournamentId);
       });
   }, [selectedTournament]);
 
   const configLoading = !!selectedTournament && configLoadedFor !== selectedTournament;
-  const singleValues = singleForm && !configLoading ? toValues(singleForm) : null;
+  const configFailed = !!selectedTournament && configFailedFor === selectedTournament;
+  const singleValues = singleForm && !configLoading && !configFailed ? toValues(singleForm) : null;
   const batchValues = batchForm && toValues(batchForm);
   // Which tab's values the apply dialog shows, or null while it is closed
   const [applyFrom, setApplyFrom] = useState<"single" | "batch" | null>(null);
@@ -172,7 +182,10 @@ export function OptimizerPlayground() {
   }, [voteSummary]);
 
   const resetDefaults = () => {
-    if (optimizerDefaults) setSingleForm(toForm(optimizerDefaults));
+    if (optimizerDefaults) {
+      setSingleForm(toForm(optimizerDefaults));
+      setConfigFailedFor(null);
+    }
     setSimUseTournamentSeed(true);
     setSimSeed(1);
   };
