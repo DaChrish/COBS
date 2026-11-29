@@ -339,6 +339,28 @@
     "stepMinutes_one": "{{step}} Minute",
     "stepMinutes_other": "{{step}} Minuten"
   },
+  "rescue": {
+    "podActions": "Aktionen für den Pod",
+    "swapCube": "Cube tauschen",
+    "resetRound": "Letzte Runde zurücksetzen",
+    "resetDraft": "Draft zurücksetzen",
+    "reset": "Zurücksetzen",
+    "close": "Schließen",
+    "resetRoundTitle": "Letzte Runde zurücksetzen?",
+    "resetRoundText": "Runde {{round}} von Pod {{pod}} wird gelöscht. Danach kannst du neu paaren.",
+    "resetRoundReported_one": "{{count}} Ergebnis ist schon gemeldet und geht verloren.",
+    "resetRoundReported_other": "{{count}} Ergebnisse sind schon gemeldet und gehen verloren.",
+    "resetDraftTitle": "Draft zurücksetzen?",
+    "resetDraftText": "Draft {{round}} wird mit allen Pods und Matches gelöscht. Danach kannst du ihn neu erzeugen.",
+    "resetDraftPhotos_one": "Dieser Draft hat {{count}} Foto und kann nicht zurückgesetzt werden. Spieler können eigene Fotos löschen.",
+    "resetDraftPhotos_other": "Dieser Draft hat {{count}} Fotos und kann nicht zurückgesetzt werden. Spieler können eigene Fotos löschen.",
+    "swapTitle": "Cube für Pod {{pod}} tauschen (jetzt {{cube}})",
+    "newCube": "Neuer Cube",
+    "cubeInPod": "(Pod {{pod}}, wird getauscht)",
+    "cubePlayed": "(schon gespielt)",
+    "swapNote": "Pod {{other}} bekommt dafür {{cube}}.",
+    "swap": "Tauschen"
+  },
   "translateError": {
     "missingPoolDeck": "POOL/DECK Fotos fehlen bei {{count}} Spieler(n). Bitte Fotos hochladen lassen.",
     "missingReturned": "RETURNED Fotos fehlen bei {{count}} Spieler(n) der vorherigen Runde.",
@@ -384,7 +406,16 @@
       "noTimer": "Für diesen Pod ist kein Timer gesetzt.",
       "timerAlreadyPaused": "Der Timer ist schon pausiert.",
       "timerNotPaused": "Der Timer ist nicht pausiert.",
-      "byeHasNoResult": "Ein Bye hat kein Ergebnis, das man ändern kann."
+      "byeHasNoResult": "Ein Bye hat kein Ergebnis, das man ändern kann.",
+      "roundHasResults_one": "In Runde {{round}} ist inzwischen {{count}} Ergebnis gemeldet. Prüfe die Zahlen und bestätige erneut.",
+      "roundHasResults_other": "In Runde {{round}} sind inzwischen {{count}} Ergebnisse gemeldet. Prüfe die Zahlen und bestätige erneut.",
+      "draftHasResults_one": "In diesem Draft ist inzwischen {{count}} Ergebnis gemeldet. Prüfe die Zahlen und bestätige erneut.",
+      "draftHasResults_other": "In diesem Draft sind inzwischen {{count}} Ergebnisse gemeldet. Prüfe die Zahlen und bestätige erneut.",
+      "draftHasPhotos_one": "Dieser Draft hat inzwischen {{count}} Foto und kann nicht zurückgesetzt werden.",
+      "draftHasPhotos_other": "Dieser Draft hat inzwischen {{count}} Fotos und kann nicht zurückgesetzt werden.",
+      "laterDraftExists": "Es gibt schon einen späteren Draft. Zurücksetzen geht nur im letzten Draft.",
+      "onlyLastDraft": "Nur der letzte Draft kann zurückgesetzt werden.",
+      "podHasNoRound": "Dieser Pod hat noch keine Runde."
     },
     "validation": {
       "minLength_one": "mindestens {{count}} Zeichen",

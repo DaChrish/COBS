@@ -22,6 +22,8 @@ export function useDraftDetails(
   matchesByDraft: Record<string, Match[]>;
   reloadDraft(draftId: string): Promise<void>;
   reloadAllDrafts(): Promise<void>;
+  /** Drops a deleted draft's details; returns the draft that is active again, if known. */
+  forgetDraft(draftId: string): string | null;
   handleEvent(event: WSEvent): void;
 } {
   const [photoStatus, setPhotoStatus] = useState<Record<string, DraftPhotoStatus>>({});
@@ -67,6 +69,24 @@ export function useDraftDetails(
     await Promise.all((draftsRef.current ?? []).map((d) => reloadDraft(d.id)));
   }, [reloadDraft]);
 
+  const forgetDraft = useCallback((draftId: string) => {
+    // A reload still on its way must not bring the deleted draft back.
+    latestReload.current[draftId] = (latestReload.current[draftId] ?? 0) + 1;
+    failing.current.delete(draftId);
+    requested.current.ids.delete(draftId);
+    const without = <T,>(prev: Record<string, T>) => {
+      if (!(draftId in prev)) return prev;
+      const next = { ...prev };
+      delete next[draftId];
+      return next;
+    };
+    setPhotoStatus(without);
+    setMatchesByDraft(without);
+    const remaining = (draftsRef.current ?? []).filter((d) => d.id !== draftId);
+    if (remaining.length === 0) return null;
+    return remaining.reduce((a, b) => (b.round_number > a.round_number ? b : a)).id;
+  }, []);
+
   // Load details when the set of draft ids changes, not on every new array.
   const idsKey = drafts ? drafts.map((d) => d.id).join(",") : "";
   useEffect(() => {
@@ -95,6 +115,17 @@ export function useDraftDetails(
         if (known) void reloadDraft(draftId);
         refetchDrafts();
         break;
+      case "round_reset":
+      case "pod_changed":
+        if (known) void reloadDraft(draftId);
+        refetchDrafts();
+        break;
+      case "draft_reset": {
+        const reactivated = draftId !== null ? forgetDraft(draftId) : null;
+        refetchDrafts();
+        if (reactivated) void reloadDraft(reactivated);
+        break;
+      }
       case "timer_update":
       case "draft_created":
       case "status_changed":
@@ -105,7 +136,7 @@ export function useDraftDetails(
         void reloadAllDrafts();
         break;
     }
-  }, [reloadDraft, reloadAllDrafts, refetchDrafts]);
+  }, [reloadDraft, reloadAllDrafts, refetchDrafts, forgetDraft]);
 
-  return { photoStatus, matchesByDraft, reloadDraft, reloadAllDrafts, handleEvent };
+  return { photoStatus, matchesByDraft, reloadDraft, reloadAllDrafts, forgetDraft, handleEvent };
 }

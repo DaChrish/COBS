@@ -508,3 +508,67 @@ describe("AdminTournament players", () => {
     await waitFor(() => expect(calls("GET /tournaments/t1")).toBe(before + 2));
   });
 });
+
+describe("AdminTournament rescue", () => {
+  // jsdom has no layout, so Mantine hides the menu dropdown as if its target
+  // were off screen; its items are only found with `hidden: true`.
+  const item = (name: string) => screen.findByRole("menuitem", { name, hidden: true });
+  const noItem = (name: string) => screen.queryByRole("menuitem", { name, hidden: true });
+
+  it("offers the round reset on the latest draft", async () => {
+    drafts = [draft("d1", 1), draft("d2", 2)];
+    matches = { d1: [match("d1")], d2: [match("d2")] };
+    const user = await openDraftsTab();
+
+    await user.click(await screen.findByRole("button", { name: de.rescue.podActions }));
+    expect(await item(de.rescue.resetRound)).toBeInTheDocument();
+    expect(await item(de.rescue.swapCube)).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: de.rescue.resetDraft })).toHaveLength(1);
+  });
+
+  it("offers only the cube swap on an earlier draft", async () => {
+    drafts = [draft("d1", 1), draft("d2", 2)];
+    matches = { d1: [match("d1")], d2: [match("d2")] };
+    const user = await openDraftsTab();
+    // Close the latest draft and open the earlier one.
+    await user.click(draftControl(2));
+    await user.click(draftControl(1));
+    await waitFor(() => expect(screen.getAllByRole("button", { name: de.rescue.podActions })).toHaveLength(1));
+
+    await user.click(screen.getByRole("button", { name: de.rescue.podActions }));
+    expect(await item(de.rescue.swapCube)).toBeInTheDocument();
+    expect(noItem(de.rescue.resetRound)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: de.rescue.resetDraft })).not.toBeInTheDocument();
+  });
+
+  it("offers no reset once the tournament is finished", async () => {
+    tournament = { ...tournamentBase, status: "FINISHED" } as TournamentDetail;
+    drafts = [draft("d1", 1)];
+    matches = { d1: [match("d1")] };
+    const user = await openDraftsTab();
+
+    await user.click(await screen.findByRole("button", { name: de.rescue.podActions }));
+    expect(await item(de.rescue.swapCube)).toBeInTheDocument();
+    expect(noItem(de.rescue.resetRound)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: de.rescue.resetDraft })).not.toBeInTheDocument();
+  });
+
+  it("resets the latest draft and reloads the draft that is active again", async () => {
+    drafts = [draft("d1", 1), draft("d2", 2)];
+    matches = { d1: [match("d1")], d2: [match("d2")] };
+    const user = await openDraftsTab();
+
+    await user.click(await screen.findByRole("button", { name: de.rescue.resetDraft }));
+    const dialog = await screen.findByRole("dialog", { name: de.rescue.resetDraftTitle });
+    const d1Loads = calls("GET /tournaments/t1/drafts/d1/matches");
+    drafts = [draft("d1", 1)];
+    await user.click(within(dialog).getByRole("button", { name: de.rescue.reset }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(calls("POST /tournaments/t1/drafts/d2/reset")).toBe(1);
+    expect(JSON.parse(String(mockFetch.mock.calls.find(([p]) => p === "/tournaments/t1/drafts/d2/reset")?.[1]?.body)))
+      .toEqual({ force: false });
+    expect(calls("GET /tournaments/t1/drafts/d1/matches")).toBe(d1Loads + 1);
+    expect(screen.queryByRole("button", { name: /^Draft 2\b/ })).not.toBeInTheDocument();
+  });
+});

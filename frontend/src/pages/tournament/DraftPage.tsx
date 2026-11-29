@@ -37,7 +37,8 @@ export function DraftPage() {
   );
 
   useWebSocket(id, (event) => {
-    if (["pairings_ready", "match_reported", "timer_update", "draft_created", "status_changed", "reconnected"].includes(event.event)) {
+    if (["pairings_ready", "match_reported", "timer_update", "draft_created", "status_changed", "reconnected",
+      "round_reset", "draft_reset", "pod_changed"].includes(event.event)) {
       refetchMatches();
       refetchDrafts();
     }

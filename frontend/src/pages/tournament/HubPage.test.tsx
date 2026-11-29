@@ -108,6 +108,16 @@ describe("HubPage live events", () => {
     expect(draftsRefetch()).toHaveBeenCalledTimes(2);
   });
 
+  it("refetches the drafts after a reset or a cube swap", () => {
+    renderPage();
+
+    send("round_reset");
+    send("draft_reset");
+    send("pod_changed");
+
+    expect(draftsRefetch()).toHaveBeenCalledTimes(3);
+  });
+
   it("refetches everything after a reconnect", () => {
     renderPage();
 

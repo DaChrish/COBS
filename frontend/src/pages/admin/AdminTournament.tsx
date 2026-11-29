@@ -28,6 +28,7 @@ import {
   TextInput,
   Popover,
   Tooltip,
+  Menu,
 } from "@mantine/core";
 import {
   IconInfoCircle,
@@ -45,6 +46,7 @@ import {
   IconTrash,
   IconCopy,
   IconCheck,
+  IconDotsVertical,
 } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "../../hooks/useApi";
@@ -60,6 +62,10 @@ import { PhotoViewer } from "../../components/PhotoViewer";
 import { LazyImage } from "../../components/LazyImage";
 import { DropConfirmModal } from "../../components/rescue/DropConfirmModal";
 import { PodTimerControls } from "../../components/rescue/PodTimerControls";
+import { ResetRoundModal } from "../../components/rescue/ResetRoundModal";
+import { ResetDraftModal } from "../../components/rescue/ResetDraftModal";
+import { CubeSwapModal } from "../../components/rescue/CubeSwapModal";
+import { countPhotos } from "../../components/rescue/counts";
 import { useIsMobile } from "../../hooks/useIsMobile";
 import { hasTimer } from "../../utils/timer";
 import type { TournamentDetail, Draft, Match, Pod, PlayerPhotoStatus, StandingsEntry, Cube, CubeVoteSummary } from "../../api/types";
@@ -756,9 +762,20 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
   const [resolveError, setResolveError] = useState<string | null>(null);
 
   // Photo status and matches per draft; live events reload only the affected draft.
-  const { photoStatus, matchesByDraft, reloadDraft, reloadAllDrafts, handleEvent } =
+  const { photoStatus, matchesByDraft, reloadDraft, reloadAllDrafts, forgetDraft, handleEvent } =
     useDraftDetails(tournamentId, drafts, refetch);
   useWebSocket(tournamentId, handleEvent);
+
+  // The open rescue dialog. Kept as ids, so the dialog always sees the current
+  // draft and pod, and closes if they disappear (e.g. reset in another window).
+  const [rescue, setRescue] = useState<{ kind: "round" | "cube" | "draft"; draftId: string; podId?: string } | null>(null);
+  const rescueDraft = rescue ? drafts?.find((d) => d.id === rescue.draftId) ?? null : null;
+  const rescuePod = rescue?.podId ? rescueDraft?.pods.find((p) => p.id === rescue.podId) ?? null : null;
+  const lastDraftId = drafts && drafts.length > 0
+    ? drafts.reduce((a, b) => (b.round_number > a.round_number ? b : a)).id
+    : null;
+  // A finished tournament keeps its rounds and drafts: no reset is offered.
+  const canReset = tournament.status !== "FINISHED";
 
   // Expanded drafts. At first the latest one; a draft that appears later (e.g.
   // just generated) opens as well, without closing what the admin has open.
@@ -1045,6 +1062,24 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
                         <Badge size="sm" variant="light" color={accent}>
                           {t("dashboard.playerCount", { count: pod.pod_size })}
                         </Badge>
+                        <Menu position="bottom-end" withinPortal>
+                          <Menu.Target>
+                            <ActionIcon variant="subtle" color="gray" aria-label={t("rescue.podActions")}>
+                              <IconDotsVertical size={16} />
+                            </ActionIcon>
+                          </Menu.Target>
+                          <Menu.Dropdown>
+                            <Menu.Item onClick={() => setRescue({ kind: "cube", draftId: draft.id, podId: pod.id })}>
+                              {t("rescue.swapCube")}
+                            </Menu.Item>
+                            {canReset && draft.id === lastDraftId
+                              && allDraftMatches.some((m) => m.pod_id === pod.id) && (
+                              <Menu.Item color="red" onClick={() => setRescue({ kind: "round", draftId: draft.id, podId: pod.id })}>
+                                {t("rescue.resetRound")}
+                              </Menu.Item>
+                            )}
+                          </Menu.Dropdown>
+                        </Menu>
                       </Group>
                     </Group>
                     <Group gap={6} wrap="wrap">
@@ -1290,6 +1325,12 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
                     path={`/tournaments/${tournamentId}/drafts/${draft.id}/export`} filename={`Draft${draft.round_number}.zip`}>
                     {t("adminTournament.exportZip")}
                   </DownloadButton>
+                  {canReset && draft.id === lastDraftId && (
+                    <Button size="xs" color="red" variant="light"
+                      onClick={() => setRescue({ kind: "draft", draftId: draft.id })}>
+                      {t("rescue.resetDraft")}
+                    </Button>
+                  )}
                   {hasMatches && !allReported && draft.status !== "FINISHED" && (
                     <Group gap={4}>
                       <NumberInput w={70} size="xs" variant="filled"
@@ -1462,6 +1503,33 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
           </Stack>
         )}
       </Modal>
+      {rescue?.kind === "round" && rescueDraft && rescuePod && (
+        <ResetRoundModal tournamentId={tournamentId} draftId={rescueDraft.id} pod={rescuePod}
+          podMatches={(matchesByDraft[rescueDraft.id] ?? []).filter((m) => m.pod_id === rescuePod.id)}
+          onClose={() => setRescue(null)}
+          onDone={() => awaitRefresh(refetch(), reloadDraft(rescueDraft.id))} />
+      )}
+      {rescue?.kind === "cube" && rescueDraft && rescuePod && (
+        <CubeSwapModal tournamentId={tournamentId} draft={rescueDraft} pod={rescuePod}
+          cubes={tournament.cubes}
+          playedCubeIds={new Set((drafts ?? [])
+            .filter((d) => d.round_number < rescueDraft.round_number)
+            .flatMap((d) => d.pods.map((p) => p.cube_id)))}
+          onClose={() => setRescue(null)}
+          onDone={() => awaitRefresh(refetch(), reloadDraft(rescueDraft.id))} />
+      )}
+      {rescue?.kind === "draft" && rescueDraft && (
+        <ResetDraftModal tournamentId={tournamentId} draft={rescueDraft}
+          draftMatches={matchesByDraft[rescueDraft.id] ?? []}
+          photoCount={countPhotos(photoStatus[rescueDraft.id])}
+          onClose={() => setRescue(null)}
+          onDone={() => {
+            // Same clean-up as the draft_reset event: the deleted draft's
+            // matches must not stay, and the draft before it is active again.
+            const reactivated = forgetDraft(rescueDraft.id);
+            return awaitRefresh(refetch(), reactivated ? reloadDraft(reactivated) : undefined);
+          }} />
+      )}
       <Modal
         opened={confirmCancelTimer !== null}
         onClose={() => setConfirmCancelTimer(null)}

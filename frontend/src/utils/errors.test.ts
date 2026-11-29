@@ -72,6 +72,22 @@ describe("describeError", () => {
     expect(describeError(new ApiError(400, "Ein Bye hat kein Ergebnis"), t)).toBe(de.errors.server.byeHasNoResult);
   });
 
+  it("translates the reset messages", async () => {
+    const describe409 = (detail: string) => describeError(new ApiError(409, detail), t);
+    expect(describe409("Runde 3 hat schon 2 gemeldete Ergebnisse. Zurücksetzen bitte bestätigen."))
+      .toBe("In Runde 3 sind inzwischen 2 Ergebnisse gemeldet. Prüfe die Zahlen und bestätige erneut.");
+    expect(describe409("Draft hat schon 1 gemeldete Ergebnisse. Zurücksetzen bitte bestätigen."))
+      .toBe("In diesem Draft ist inzwischen 1 Ergebnis gemeldet. Prüfe die Zahlen und bestätige erneut.");
+    expect(describe409("Draft hat 4 Fotos und kann nicht zurückgesetzt werden"))
+      .toBe("Dieser Draft hat inzwischen 4 Fotos und kann nicht zurückgesetzt werden.");
+    expect(describe409("Es gibt schon einen späteren Draft")).toBe(de.errors.server.laterDraftExists);
+    expect(describe409("Nur der letzte Draft kann zurückgesetzt werden")).toBe(de.errors.server.onlyLastDraft);
+    expect(describe409("Pod hat noch keine Runde")).toBe(de.errors.server.podHasNoRound);
+    await i18n.changeLanguage("en");
+    expect(describe409("Runde 3 hat schon 2 gemeldete Ergebnisse. Zurücksetzen bitte bestätigen."))
+      .toBe("Meanwhile 2 results have been reported in round 3. Check the numbers and confirm again.");
+  });
+
   it("keeps an unknown server message as it is", () => {
     expect(describeError(new ApiError(400, "Something new; and odd: here"), t))
       .toBe("Something new; and odd: here");

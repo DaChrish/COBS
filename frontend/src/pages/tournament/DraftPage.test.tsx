@@ -265,6 +265,19 @@ describe("DraftPage live events", () => {
     expect(mockFetch).toHaveBeenLastCalledWith("/tournaments/t1/drafts/d1/photos/mine");
   });
 
+  it("reloads matches and drafts after a reset or a cube swap", async () => {
+    mockFetch.mockResolvedValue(NO_PHOTOS);
+    renderPage();
+    await screen.findAllByText(de.common.missing);
+
+    for (const event of ["round_reset", "draft_reset", "pod_changed"]) {
+      act(() => sendEvent({ event, data: { draft_id: "d1" } }));
+    }
+
+    expect(refetch["/tournaments/t1/drafts/d1/matches"]).toHaveBeenCalledTimes(3);
+    expect(refetch["/tournaments/t1/drafts"]).toHaveBeenCalledTimes(3);
+  });
+
   it("refetches the tournament when the status changes or after a reconnect", async () => {
     mockFetch.mockResolvedValue(NO_PHOTOS);
     renderPage();

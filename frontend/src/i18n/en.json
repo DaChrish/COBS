@@ -339,6 +339,28 @@
     "stepMinutes_one": "{{step}} minute",
     "stepMinutes_other": "{{step}} minutes"
   },
+  "rescue": {
+    "podActions": "Pod actions",
+    "swapCube": "Swap cube",
+    "resetRound": "Reset last round",
+    "resetDraft": "Reset draft",
+    "reset": "Reset",
+    "close": "Close",
+    "resetRoundTitle": "Reset the last round?",
+    "resetRoundText": "Round {{round}} of pod {{pod}} will be deleted. Afterwards you can pair again.",
+    "resetRoundReported_one": "{{count}} result has already been reported and will be lost.",
+    "resetRoundReported_other": "{{count}} results have already been reported and will be lost.",
+    "resetDraftTitle": "Reset the draft?",
+    "resetDraftText": "Draft {{round}} will be deleted with all its pods and matches. Afterwards you can generate it again.",
+    "resetDraftPhotos_one": "This draft has {{count}} photo and cannot be reset. Players can delete their own photos.",
+    "resetDraftPhotos_other": "This draft has {{count}} photos and cannot be reset. Players can delete their own photos.",
+    "swapTitle": "Swap the cube of pod {{pod}} (now {{cube}})",
+    "newCube": "New cube",
+    "cubeInPod": "(pod {{pod}}, will be swapped)",
+    "cubePlayed": "(already played)",
+    "swapNote": "Pod {{other}} gets {{cube}} instead.",
+    "swap": "Swap"
+  },
   "translateError": {
     "missingPoolDeck": "POOL/DECK photos missing for {{count}} player(s). Please have them upload photos.",
     "missingReturned": "RETURNED photos missing for {{count}} player(s) from the previous round.",
@@ -384,7 +406,16 @@
       "noTimer": "No timer is set for this pod.",
       "timerAlreadyPaused": "The timer is already paused.",
       "timerNotPaused": "The timer is not paused.",
-      "byeHasNoResult": "A bye has no result that could be changed."
+      "byeHasNoResult": "A bye has no result that could be changed.",
+      "roundHasResults_one": "Meanwhile {{count}} result has been reported in round {{round}}. Check the numbers and confirm again.",
+      "roundHasResults_other": "Meanwhile {{count}} results have been reported in round {{round}}. Check the numbers and confirm again.",
+      "draftHasResults_one": "Meanwhile {{count}} result has been reported in this draft. Check the numbers and confirm again.",
+      "draftHasResults_other": "Meanwhile {{count}} results have been reported in this draft. Check the numbers and confirm again.",
+      "draftHasPhotos_one": "This draft now has {{count}} photo and cannot be reset.",
+      "draftHasPhotos_other": "This draft now has {{count}} photos and cannot be reset.",
+      "laterDraftExists": "There is already a later draft. Resetting only works in the latest draft.",
+      "onlyLastDraft": "Only the latest draft can be reset.",
+      "podHasNoRound": "This pod has no round yet."
     },
     "validation": {
       "minLength_one": "at least {{count}} character",

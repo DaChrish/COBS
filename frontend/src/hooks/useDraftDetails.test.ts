@@ -161,6 +161,58 @@ describe("useDraftDetails", () => {
     ]);
   });
 
+  it("reloads the affected draft on round_reset and pod_changed", async () => {
+    const { result, refetchDrafts } = setup([draft("d1", 1), draft("d2", 2)]);
+    await waitFor(() => expect(result.current.matchesByDraft.d2).toBeDefined());
+
+    for (const event of ["round_reset", "pod_changed"]) {
+      mockFetch.mockClear();
+      refetchDrafts.mockClear();
+      await act(async () => {
+        result.current.handleEvent({ event, data: { draft_id: "d2", pod_id: "p1" } });
+      });
+
+      expect(paths().sort()).toEqual([
+        "/tournaments/t1/drafts/d2/matches",
+        "/tournaments/t1/drafts/d2/photos/status",
+      ]);
+      expect(refetchDrafts).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("drops the deleted draft and reloads the reactivated one on draft_reset", async () => {
+    const { result, refetchDrafts } = setup([draft("d1", 1), draft("d2", 2)]);
+    await waitFor(() => expect(result.current.matchesByDraft.d2).toBeDefined());
+    mockFetch.mockClear();
+
+    await act(async () => {
+      result.current.handleEvent({ event: "draft_reset", data: { draft_id: "d2" } });
+    });
+
+    expect(result.current.matchesByDraft.d2).toBeUndefined();
+    expect(result.current.photoStatus.d2).toBeUndefined();
+    expect(result.current.matchesByDraft.d1).toBeDefined();
+    expect(refetchDrafts).toHaveBeenCalledTimes(1);
+    expect(paths().sort()).toEqual([
+      "/tournaments/t1/drafts/d1/matches",
+      "/tournaments/t1/drafts/d1/photos/status",
+    ]);
+  });
+
+  it("forgetDraft drops a draft's details and names the reactivated draft", async () => {
+    const { result } = setup([draft("d1", 1), draft("d2", 2)]);
+    await waitFor(() => expect(result.current.matchesByDraft.d2).toBeDefined());
+
+    let next: string | null = null;
+    await act(async () => {
+      next = result.current.forgetDraft("d2");
+    });
+
+    expect(next).toBe("d1");
+    expect(result.current.matchesByDraft.d2).toBeUndefined();
+    expect(result.current.photoStatus.d2).toBeUndefined();
+  });
+
   it("an event for an unknown draft id falls back to reloading the draft list", async () => {
     const { result, refetchDrafts } = setup([draft("d1", 1)]);
     await waitFor(() => expect(result.current.matchesByDraft.d1).toBeDefined());
