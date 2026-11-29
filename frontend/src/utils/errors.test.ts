@@ -66,6 +66,13 @@ describe("describeError", () => {
     expect(describeError(err, t)).toBe("Minutes: must not be 0");
   });
 
+  it("translates finite-number and unknown-field rules", () => {
+    expect(describeError(new ApiError(422, "score_want: Input should be a finite number"), t))
+      .toBe("score_want: muss eine endliche Zahl sein");
+    expect(describeError(new ApiError(422, "foo: Extra inputs are not permitted"), t))
+      .toBe("foo: unbekanntes Feld");
+  });
+
   it("translates the timer messages", () => {
     expect(describeError(new ApiError(400, "Kein Timer gesetzt"), t)).toBe(de.errors.server.noTimer);
     expect(describeError(new ApiError(400, "Timer ist schon pausiert"), t)).toBe(de.errors.server.timerAlreadyPaused);

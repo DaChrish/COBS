@@ -373,6 +373,30 @@
     "csvDownloadFailed": "CSV-Download fehlgeschlagen",
     "individualSimulations": "Einzelne Simulationen"
   },
+  "optimizerConfig": {
+    "defaultValue": "Standard: {{value}}",
+    "defaultSuffix": "(Standard)",
+    "loadsOnSwitch": "Beim Wechsel des Turniers werden dessen Werte geladen.",
+    "defaultsLoadFailed": "Standardwerte konnten nicht geladen werden",
+    "loadFailed": "Optimizer-Werte konnten nicht geladen werden",
+    "hint": {
+      "score_want": "Punkte, wenn ein Spieler einen gewünschten Cube bekommt.",
+      "score_avoid": "Strafe, wenn ein Spieler einen gemiedenen Cube bekommt.",
+      "score_neutral": "Punkte für einen neutralen Cube.",
+      "early_round_bonus": "Bevorzugt in Runde 1 Cubes, die viele Spieler meiden.",
+      "lower_standing_bonus": "Bevorzugt Spieler weiter unten in der Tabelle bei Wünschen.",
+      "repeat_avoid_multiplier": "Vervielfacht die Strafe für jeden gemiedenen Cube, den der Spieler schon bekam.",
+      "avoid_penalty_scaling": "Exponent der Formel linear (0 = aus).",
+      "avoid_penalty_formula": "Wie stark die Strafe sinkt, je mehr Cubes ein Spieler meidet."
+    },
+    "formula": {
+      "linear": "linear (Verhältnis hoch Exponent)",
+      "arccot": "arccot (weicher Abfall)",
+      "arccot_norm": "arccot_norm (normiert)",
+      "cosine": "cosine (Kosinus-Kurve)",
+      "none": "none (volle Strafe)"
+    }
+  },
   "drop": {
     "titleAdmin": "{{name}} austragen?",
     "titleSelf": "Aus dem Turnier austreten?",
@@ -497,7 +521,9 @@
       "lengthRange": "{{min}} bis {{max}} Zeichen",
       "notEmpty": "darf nicht leer sein",
       "notZero": "darf nicht 0 sein",
-      "casualOneCube": "Ein Casual-Turnier braucht genau einen Cube"
+      "casualOneCube": "Ein Casual-Turnier braucht genau einen Cube",
+      "finite": "muss eine endliche Zahl sein",
+      "unknownField": "unbekanntes Feld"
     },
     "fields": {
       "password": "Passwort",

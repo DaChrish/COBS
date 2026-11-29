@@ -373,6 +373,30 @@
     "csvDownloadFailed": "CSV download failed",
     "individualSimulations": "Individual Simulations"
   },
+  "optimizerConfig": {
+    "defaultValue": "Default: {{value}}",
+    "defaultSuffix": "(default)",
+    "loadsOnSwitch": "Switching the tournament loads its values.",
+    "defaultsLoadFailed": "Could not load the default values",
+    "loadFailed": "Could not load the optimizer values",
+    "hint": {
+      "score_want": "Points when a player gets a desired cube.",
+      "score_avoid": "Penalty when a player gets an avoided cube.",
+      "score_neutral": "Points for a neutral cube.",
+      "early_round_bonus": "Favours cubes many players avoid in round 1.",
+      "lower_standing_bonus": "Favours lower-ranked players for their wishes.",
+      "repeat_avoid_multiplier": "Multiplies the penalty for each avoided cube the player already got.",
+      "avoid_penalty_scaling": "Exponent of the linear formula (0 = off).",
+      "avoid_penalty_formula": "How much the penalty drops the more cubes a player avoids."
+    },
+    "formula": {
+      "linear": "linear (ratio to the power of the exponent)",
+      "arccot": "arccot (soft drop)",
+      "arccot_norm": "arccot_norm (normalised)",
+      "cosine": "cosine (cosine curve)",
+      "none": "none (full penalty)"
+    }
+  },
   "drop": {
     "titleAdmin": "Drop {{name}}?",
     "titleSelf": "Drop out of the tournament?",
@@ -497,7 +521,9 @@
       "lengthRange": "{{min}} to {{max}} characters",
       "notEmpty": "must not be empty",
       "notZero": "must not be 0",
-      "casualOneCube": "a casual tournament needs exactly one cube"
+      "casualOneCube": "a casual tournament needs exactly one cube",
+      "finite": "must be a finite number",
+      "unknownField": "unknown field"
     },
     "fields": {
       "password": "Password",

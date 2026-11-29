@@ -294,3 +294,23 @@ export interface Simulation {
   solver_time_ms: number;
   created_at: string | null;
 }
+
+export type AvoidPenaltyFormula = "linear" | "arccot" | "arccot_norm" | "cosine" | "none";
+
+/** The eight optimizer values; the server holds the defaults and the ranges. */
+export interface OptimizerValues {
+  score_want: number;
+  score_avoid: number;
+  score_neutral: number;
+  early_round_bonus: number;
+  lower_standing_bonus: number;
+  repeat_avoid_multiplier: number;
+  avoid_penalty_scaling: number;
+  avoid_penalty_formula: AvoidPenaltyFormula;
+}
+
+export interface TournamentOptimizerConfig {
+  values: OptimizerValues;
+  is_default: boolean;
+  defaults: OptimizerValues;
+}

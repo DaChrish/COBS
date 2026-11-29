@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import {
   Container,
   Title,
@@ -40,12 +40,18 @@ import { apiFetch } from "../../api/client";
 import { describeFailure } from "../../utils/errors";
 import { notifyError } from "../../utils/notify";
 import { downloadFile } from "../../utils/download";
-import type { Tournament, Simulation, CubeVoteSummary, BatchAnalysis, SimulateMultiRoundResponse } from "../../api/types";
+import { OptimizerFields } from "../../components/optimizer/OptimizerFields";
+import { toForm, toValues, type OptimizerForm } from "../../components/optimizer/form";
+import type {
+  Tournament, Simulation, CubeVoteSummary, BatchAnalysis, SimulateMultiRoundResponse,
+  OptimizerValues, TournamentOptimizerConfig,
+} from "../../api/types";
 
 export function OptimizerPlayground() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { data: tournaments, error: tournamentsError } = useApi<Tournament[]>("/tournaments");
+  const { data: optimizerDefaults, error: optimizerDefaultsError } = useApi<OptimizerValues>("/optimizer-config/defaults");
 
   const [selectedTournament, setSelectedTournament] = useState<string | null>(null);
   const [simulations, setSimulations] = useState<Simulation[]>([]);
@@ -55,14 +61,8 @@ export function OptimizerPlayground() {
 
   // Parameter state
   const [label, setLabel] = useState("");
-  const [scoreWant, setScoreWant] = useState(5.0);
-  const [scoreAvoid, setScoreAvoid] = useState(-200.0);
-  const [scoreNeutral, setScoreNeutral] = useState(0.0);
-  const [earlyRoundBonus, setEarlyRoundBonus] = useState(3.0);
-  const [lowerStandingBonus, setLowerStandingBonus] = useState(0.3);
-  const [repeatAvoidMult, setRepeatAvoidMult] = useState(4.0);
-  const [avoidPenaltyScaling, setAvoidPenaltyScaling] = useState(1.0);
-  const [avoidPenaltyFormula, setAvoidPenaltyFormula] = useState("linear");
+  // Optimizer values: null until the server defaults are in
+  const [singleForm, setSingleForm] = useState<OptimizerForm | null>(null);
   // Seed: by default the backend uses the tournament seed (reproduces the real
   // draft). Toggle off to pin a fixed, shareable seed.
   const [simUseTournamentSeed, setSimUseTournamentSeed] = useState(true);
@@ -96,14 +96,7 @@ export function OptimizerPlayground() {
   const [batchSeed, setBatchSeed] = useState(1);
   const [batchVoteDist, setBatchVoteDist] = useState({ desired: 0.4, neutral: 0.3, avoid: 0.3 });
   const [batchProfiles, setBatchProfiles] = useState<{ count: number; desired_pct: number; neutral_pct: number; avoid_pct: number }[]>([]);
-  const [bScoreWant, setBScoreWant] = useState(5.0);
-  const [bScoreAvoid, setBScoreAvoid] = useState(-200.0);
-  const [bScoreNeutral, setBScoreNeutral] = useState(0.0);
-  const [bEarlyBonus, setBEarlyBonus] = useState(3.0);
-  const [bLowerBonus, setBLowerBonus] = useState(0.3);
-  const [bRepeatMult, setBRepeatMult] = useState(4.0);
-  const [bAvoidScaling, setBAvoidScaling] = useState(1.0);
-  const [bAvoidFormula, setBAvoidFormula] = useState("linear");
+  const [batchForm, setBatchForm] = useState<OptimizerForm | null>(null);
 
   const [batchAnalyses, setBatchAnalyses] = useState<BatchAnalysis[]>([]);
   const [selectedBatch, setSelectedBatch] = useState<BatchAnalysis | null>(null);
@@ -111,6 +104,30 @@ export function OptimizerPlayground() {
   const [simSortKey, setSimSortKey] = useState<string>("#");
   const [simSortAsc, setSimSortAsc] = useState(true);
   const [batchRunning, setBatchRunning] = useState(false);
+
+  // Both forms start from the server defaults (unless a tournament's values came first)
+  useEffect(() => {
+    if (!optimizerDefaults) return;
+    setSingleForm((form) => form ?? toForm(optimizerDefaults));
+    setBatchForm((form) => form ?? toForm(optimizerDefaults));
+  }, [optimizerDefaults]);
+
+  // The choice at this moment, so a late answer for an earlier one is dropped
+  const currentTournament = useRef(selectedTournament);
+  currentTournament.current = selectedTournament;
+
+  useEffect(() => {
+    if (!selectedTournament) return;
+    const tournamentId = selectedTournament;
+    apiFetch<TournamentOptimizerConfig>(`/tournaments/${tournamentId}/optimizer-config`)
+      .then((res) => {
+        if (currentTournament.current === tournamentId) setSingleForm(toForm(res.values));
+      })
+      .catch((e) => notifyError(describeFailure(e, t("optimizerConfig.loadFailed"), t)));
+  }, [selectedTournament]);
+
+  const singleValues = singleForm && toValues(singleForm);
+  const batchValues = batchForm && toValues(batchForm);
 
   useEffect(() => {
     if (!selectedTournament) { setVoteSummary([]); return; }
@@ -143,14 +160,7 @@ export function OptimizerPlayground() {
   }, [voteSummary]);
 
   const resetDefaults = () => {
-    setScoreWant(5.0);
-    setScoreAvoid(-200.0);
-    setScoreNeutral(0.0);
-    setEarlyRoundBonus(3.0);
-    setLowerStandingBonus(0.3);
-    setRepeatAvoidMult(4.0);
-    setAvoidPenaltyScaling(1.0);
-    setAvoidPenaltyFormula("linear");
+    if (optimizerDefaults) setSingleForm(toForm(optimizerDefaults));
     setSimUseTournamentSeed(true);
     setSimSeed(1);
   };
@@ -174,7 +184,7 @@ export function OptimizerPlayground() {
   }, [selectedTournament]);
 
   const simulate = async () => {
-    if (!selectedTournament) return;
+    if (!selectedTournament || !singleValues) return;
     setSimulating(true);
     setError(null);
     try {
@@ -184,14 +194,7 @@ export function OptimizerPlayground() {
           label: label || undefined,
           // omit => backend falls back to the tournament seed
           seed: simUseTournamentSeed ? undefined : simSeed,
-          score_want: scoreWant,
-          score_avoid: scoreAvoid,
-          score_neutral: scoreNeutral,
-          early_round_bonus: earlyRoundBonus,
-          lower_standing_bonus: lowerStandingBonus,
-          repeat_avoid_multiplier: repeatAvoidMult,
-          avoid_penalty_scaling: avoidPenaltyScaling,
-          avoid_penalty_formula: avoidPenaltyFormula,
+          ...singleValues,
         }),
       });
       setSimulations((prev) => [sim, ...prev]);
@@ -204,7 +207,7 @@ export function OptimizerPlayground() {
   };
 
   const simulateMulti = async (reroll = false) => {
-    if (!selectedTournament) return;
+    if (!selectedTournament || !singleValues) return;
     // Tournament-seed mode => omit the seed (backend uses tournament.seed) and
     // ignore reroll. Custom mode => reroll bumps the seed for a fresh outcome.
     let seed: number | undefined;
@@ -225,14 +228,7 @@ export function OptimizerPlayground() {
             num_rounds: multiRounds,
             swiss_rounds_per_draft: multiSwissRounds,
             seed,
-            score_want: scoreWant,
-            score_avoid: scoreAvoid,
-            score_neutral: scoreNeutral,
-            early_round_bonus: earlyRoundBonus,
-            lower_standing_bonus: lowerStandingBonus,
-            repeat_avoid_multiplier: repeatAvoidMult,
-            avoid_penalty_scaling: avoidPenaltyScaling,
-            avoid_penalty_formula: avoidPenaltyFormula,
+            ...singleValues,
           }),
         },
       );
@@ -280,6 +276,7 @@ export function OptimizerPlayground() {
 
   // --- Batch functions ---
   const runBatch = async () => {
+    if (!batchValues) return;
     setBatchRunning(true);
     setError(null);
     try {
@@ -295,16 +292,7 @@ export function OptimizerPlayground() {
           base_seed: batchSeed,
           vote_distribution: batchVoteDist,
           player_profiles: batchProfiles,
-          optimizer_config: {
-            score_want: bScoreWant,
-            score_avoid: bScoreAvoid,
-            score_neutral: bScoreNeutral,
-            early_round_bonus: bEarlyBonus,
-            lower_standing_bonus: bLowerBonus,
-            repeat_avoid_multiplier: bRepeatMult,
-            avoid_penalty_scaling: bAvoidScaling,
-            avoid_penalty_formula: bAvoidFormula,
-          },
+          optimizer_config: { ...batchValues },
         }),
       });
       setBatchAnalyses((prev) => [result, ...prev]);
@@ -339,13 +327,16 @@ export function OptimizerPlayground() {
     setBatchProfiles((prev) => prev.map((p, i) => (i === idx ? { ...p, [field]: value } : p)));
 
   const resetBatchDefaults = () => {
-    setBScoreWant(5.0);
-    setBScoreAvoid(-200.0);
-    setBScoreNeutral(0.0);
-    setBEarlyBonus(3.0);
-    setBLowerBonus(0.3);
-    setBRepeatMult(4.0);
-    setBAvoidScaling(1.0);
+    if (optimizerDefaults) setBatchForm(toForm(optimizerDefaults));
+  };
+
+  /** The fields, or a loader / the error while the server defaults are missing. */
+  const optimizerFields = (form: OptimizerForm | null, setForm: (next: OptimizerForm) => void) => {
+    if (optimizerDefaultsError) {
+      return <Alert color="red">{t("optimizerConfig.defaultsLoadFailed")}: {optimizerDefaultsError}</Alert>;
+    }
+    if (!optimizerDefaults || !form) return <Group justify="center" py="md"><Loader size="sm" /></Group>;
+    return <OptimizerFields value={form} defaults={optimizerDefaults} onChange={setForm} />;
   };
 
   const voteDistSum = batchVoteDist.desired + batchVoteDist.neutral + batchVoteDist.avoid;
@@ -409,43 +400,20 @@ export function OptimizerPlayground() {
           {/* Parameter Controls */}
           {selectedTournament && (
             <Paper withBorder p="md" mb="md" radius="md">
-              <Title order={4} mb="sm">{t("optimizerPlayground.parameters")}</Title>
-              <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
-                <NumberInput label="score_want" description="Default: 5.0" value={scoreWant}
-                  onChange={(v) => setScoreWant(Number(v))} step={0.5} decimalScale={1} />
-                <NumberInput label="score_avoid" description="Default: -200.0" value={scoreAvoid}
-                  onChange={(v) => setScoreAvoid(Number(v))} step={10} decimalScale={1} />
-                <NumberInput label="score_neutral" description="Default: 0.0" value={scoreNeutral}
-                  onChange={(v) => setScoreNeutral(Number(v))} step={0.5} decimalScale={1} />
-                <NumberInput label="early_round_bonus" description="Default: 3.0" value={earlyRoundBonus}
-                  onChange={(v) => setEarlyRoundBonus(Number(v))} step={0.5} decimalScale={1} />
-                <NumberInput label="lower_standing_bonus" description="Default: 0.3" value={lowerStandingBonus}
-                  onChange={(v) => setLowerStandingBonus(Number(v))} step={0.1} decimalScale={2} />
-                <NumberInput label="repeat_avoid_multiplier" description="Default: 4.0" value={repeatAvoidMult}
-                  onChange={(v) => setRepeatAvoidMult(Number(v))} step={0.5} decimalScale={1} />
-                <NumberInput label="avoid_penalty_scaling" description="Default: 1.0 (0=aus)" value={avoidPenaltyScaling}
-                  onChange={(v) => setAvoidPenaltyScaling(Number(v))} step={0.1} decimalScale={2} />
-                <Stack gap={4}>
-                  <Switch label={t("optimizerPlayground.useTournamentSeed")}
-                    description={t("optimizerPlayground.useTournamentSeedHint")}
-                    checked={simUseTournamentSeed}
-                    onChange={(e) => setSimUseTournamentSeed(e.currentTarget.checked)} />
-                  {!simUseTournamentSeed && (
-                    <NumberInput label={t("optimizerPlayground.customSeed")}
-                      description={t("optimizerPlayground.seedHint")} min={0} value={simSeed}
-                      onChange={(v) => setSimSeed(Math.max(0, Number(v) || 0))} />
-                  )}
-                </Stack>
-                <Select label="avoid_penalty_formula" description={t("optimizerPlayground.penaltyFormula")} value={avoidPenaltyFormula}
-                  onChange={(v) => setAvoidPenaltyFormula(v || "linear")}
-                  data={[
-                    { value: "none", label: "none (deaktiviert)" },
-                    { value: "linear", label: "linear (Default)" },
-                    { value: "arccot", label: "arccot" },
-                    { value: "arccot_norm", label: "arccot_norm (normiert)" },
-                    { value: "cosine", label: "cosine" },
-                  ]} />
-              </SimpleGrid>
+              <Title order={4}>{t("optimizerPlayground.parameters")}</Title>
+              <Text size="sm" c="dimmed" mb="sm">{t("optimizerConfig.loadsOnSwitch")}</Text>
+              {optimizerFields(singleForm, setSingleForm)}
+              <Stack gap={4} mt="sm">
+                <Switch label={t("optimizerPlayground.useTournamentSeed")}
+                  description={t("optimizerPlayground.useTournamentSeedHint")}
+                  checked={simUseTournamentSeed}
+                  onChange={(e) => setSimUseTournamentSeed(e.currentTarget.checked)} />
+                {!simUseTournamentSeed && (
+                  <NumberInput label={t("optimizerPlayground.customSeed")}
+                    description={t("optimizerPlayground.seedHint")} min={0} value={simSeed}
+                    onChange={(v) => setSimSeed(Math.max(0, Number(v) || 0))} />
+                )}
+              </Stack>
               <Divider my="sm" />
               <Group>
                 <TextInput
@@ -457,10 +425,10 @@ export function OptimizerPlayground() {
                 />
               </Group>
               <Group mt="sm">
-                <Button leftSection={<IconRefresh size={16} />} variant="light" onClick={resetDefaults}>
+                <Button leftSection={<IconRefresh size={16} />} variant="light" onClick={resetDefaults} disabled={!optimizerDefaults}>
                   {t("optimizerPlayground.reset")}
                 </Button>
-                <Button leftSection={<IconPlayerPlay size={16} />} onClick={simulate} loading={simulating}>
+                <Button leftSection={<IconPlayerPlay size={16} />} onClick={simulate} loading={simulating} disabled={!singleValues}>
                   {t("optimizerPlayground.simulate")}
                 </Button>
               </Group>
@@ -489,11 +457,11 @@ export function OptimizerPlayground() {
                 </Stack>
               </SimpleGrid>
               <Group mt="sm">
-                <Button leftSection={<IconPlayerPlay size={16} />} onClick={() => simulateMulti(false)} loading={multiRunning}>
+                <Button leftSection={<IconPlayerPlay size={16} />} onClick={() => simulateMulti(false)} loading={multiRunning} disabled={!singleValues}>
                   {t("optimizerPlayground.multiRun")}
                 </Button>
                 {!multiUseTournamentSeed && (
-                  <Button leftSection={<IconRefresh size={16} />} variant="light" onClick={() => simulateMulti(true)} loading={multiRunning}>
+                  <Button leftSection={<IconRefresh size={16} />} variant="light" onClick={() => simulateMulti(true)} loading={multiRunning} disabled={!singleValues}>
                     {t("optimizerPlayground.multiReroll")}
                   </Button>
                 )}
@@ -833,33 +801,9 @@ export function OptimizerPlayground() {
               <Accordion.Item value="optimizer-config">
                 <Accordion.Control><Text size="sm" fw={500}>{t("optimizerPlayground.optimizerConfig")}</Text></Accordion.Control>
                 <Accordion.Panel>
-                  <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
-                    <NumberInput label="score_want" description="Default: 5.0" value={bScoreWant}
-                      onChange={(v) => setBScoreWant(Number(v))} step={0.5} decimalScale={1} />
-                    <NumberInput label="score_avoid" description="Default: -200.0" value={bScoreAvoid}
-                      onChange={(v) => setBScoreAvoid(Number(v))} step={10} decimalScale={1} />
-                    <NumberInput label="score_neutral" description="Default: 0.0" value={bScoreNeutral}
-                      onChange={(v) => setBScoreNeutral(Number(v))} step={0.5} decimalScale={1} />
-                    <NumberInput label="early_round_bonus" description="Default: 3.0" value={bEarlyBonus}
-                      onChange={(v) => setBEarlyBonus(Number(v))} step={0.5} decimalScale={1} />
-                    <NumberInput label="lower_standing_bonus" description="Default: 0.3" value={bLowerBonus}
-                      onChange={(v) => setBLowerBonus(Number(v))} step={0.1} decimalScale={2} />
-                    <NumberInput label="repeat_avoid_multiplier" description="Default: 4.0" value={bRepeatMult}
-                      onChange={(v) => setBRepeatMult(Number(v))} step={0.5} decimalScale={1} />
-                    <Select label="avoid_penalty_formula" description={t("optimizerPlayground.penaltyFormula")} value={bAvoidFormula}
-                      onChange={(v) => setBAvoidFormula(v || "linear")}
-                      data={[
-                        { value: "none", label: "none (deaktiviert)" },
-                        { value: "linear", label: "linear (Default)" },
-                        { value: "arccot", label: "arccot" },
-                        { value: "arccot_norm", label: "arccot_norm (normiert)" },
-                        { value: "cosine", label: "cosine" },
-                      ]} />
-                    <NumberInput label="avoid_penalty_scaling" description="Default: 1.0 (0=aus)" value={bAvoidScaling}
-                      onChange={(v) => setBAvoidScaling(Number(v))} step={0.1} decimalScale={2} />
-                  </SimpleGrid>
+                  {optimizerFields(batchForm, setBatchForm)}
                   <Group mt="sm">
-                    <Button leftSection={<IconRefresh size={16} />} variant="light" size="xs" onClick={resetBatchDefaults}>
+                    <Button leftSection={<IconRefresh size={16} />} variant="light" size="xs" onClick={resetBatchDefaults} disabled={!optimizerDefaults}>
                       {t("optimizerPlayground.reset")}
                     </Button>
                   </Group>
@@ -867,7 +811,7 @@ export function OptimizerPlayground() {
               </Accordion.Item>
             </Accordion>
 
-            <Button leftSection={<IconPlayerPlay size={16} />} onClick={runBatch} loading={batchRunning}>
+            <Button leftSection={<IconPlayerPlay size={16} />} onClick={runBatch} loading={batchRunning} disabled={!batchValues}>
               {t("optimizerPlayground.startAnalysis")}
             </Button>
           </Paper>

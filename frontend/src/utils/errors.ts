@@ -94,6 +94,8 @@ const VALIDATION_MESSAGES: Rule[] = [
   { pattern: /^Input should be less than or equal to (-?\d+(?:\.\d+)?)$/, key: "errors.validation.maxValue",
     values: (m) => ({ value: m[1] }) },
   { pattern: /^Field required$/, key: "errors.validation.required" },
+  { pattern: /^Input should be a finite number$/, key: "errors.validation.finite" },
+  { pattern: /^Extra inputs are not permitted$/, key: "errors.validation.unknownField" },
   { pattern: /^mindestens (\d+) Zeichen$/, key: "errors.validation.minLength",
     values: (m) => ({ count: Number(m[1]) }) },
   { pattern: /^(\d+) bis (\d+) Zeichen$/, key: "errors.validation.lengthRange",
