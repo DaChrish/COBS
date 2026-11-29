@@ -341,3 +341,71 @@ class TestCasualFlow:
         )
         assert r.status_code == 400
         assert r.json()["detail"].startswith("Missing POOL/DECK photos")
+
+
+def _collect_broadcasts(monkeypatch) -> list[tuple[str, str, dict | None]]:
+    """Replace the live-event broadcast with a collector."""
+    from cobs.logic.ws_manager import manager
+
+    events: list[tuple[str, str, dict | None]] = []
+
+    async def fake_broadcast(tournament_id: str, event: str, data: dict | None = None):
+        events.append((tournament_id, event, data))
+
+    monkeypatch.setattr(manager, "broadcast", fake_broadcast)
+    return events
+
+
+class TestDraftStatusBroadcast:
+    async def test_first_casual_draft_broadcasts_status_changed(
+        self, client: AsyncClient, monkeypatch
+    ):
+        ah = await admin_headers(client)
+        tid = await make_casual(client, ah, await make_cube(client, ah))
+        await add_account_players(client, tid, 4)
+        events = _collect_broadcasts(monkeypatch)
+        r = await client.post(f"/tournaments/{tid}/drafts", headers=ah)
+        assert r.status_code == 201, r.text
+        assert (tid, "draft_created", {"draft_id": r.json()["id"]}) in events
+        assert (tid, "status_changed", {"status": "DRAFTING"}) in events
+
+    async def test_second_draft_sends_no_status_changed(
+        self, client: AsyncClient, monkeypatch
+    ):
+        ah = await admin_headers(client)
+        tid = await make_casual(client, ah, await make_cube(client, ah))
+        await add_account_players(client, tid, 4)
+        r = await client.post(f"/tournaments/{tid}/drafts", headers=ah)
+        assert r.status_code == 201, r.text
+        events = _collect_broadcasts(monkeypatch)
+        r = await client.post(f"/tournaments/{tid}/drafts", headers=ah)
+        assert r.status_code == 201, r.text
+        assert [e for e in events if e[1] == "draft_created"]
+        assert not [e for e in events if e[1] == "status_changed"]
+
+
+class TestSimulatePhotosCasual:
+    async def test_simulate_photos_rejected_in_casual(
+        self, client: AsyncClient, db_session: AsyncSession, upload_dir
+    ):
+        ah = await admin_headers(client)
+        r = await client.post(
+            "/test/tournament",
+            json={"num_players": 4, "num_cubes": 1, "seed": 42},
+            headers=ah,
+        )
+        tid = r.json()["tournament_id"]
+        r = await client.post(f"/tournaments/{tid}/drafts", headers=ah)
+        assert r.status_code == 201, r.text
+        tournament = await db_session.get(Tournament, uuid.UUID(tid))
+        tournament.is_casual = True
+        await db_session.commit()
+
+        r = await client.post(
+            f"/test/tournaments/{tid}/simulate-photos",
+            json={"incomplete": False},
+            headers=ah,
+        )
+        assert r.status_code == 400
+        assert r.json()["detail"] == "Casual-Turnier ohne Fotos"
+        assert list(upload_dir.iterdir()) == []

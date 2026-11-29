@@ -370,10 +370,15 @@ async def create_draft(
             db.add(pp)
 
     # Update tournament status to DRAFTING
+    status_changed = tournament.status != TournamentStatus.DRAFTING
     tournament.status = TournamentStatus.DRAFTING
     await db.commit()
 
     await manager.broadcast(str(tournament_id), "draft_created", {"draft_id": str(draft.id)})
+    if status_changed:
+        await manager.broadcast(
+            str(tournament_id), "status_changed", {"status": TournamentStatus.DRAFTING.value}
+        )
 
     # Reload draft with relationships
     result = await db.execute(

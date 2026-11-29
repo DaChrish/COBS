@@ -173,6 +173,8 @@ async def simulate_photos(
 ):
     """Simulate draft photos for the latest draft of a test tournament."""
     tournament = await _get_test_tournament(tournament_id, db)
+    if not tournament.photos_required:
+        raise HTTPException(status_code=400, detail="Casual-Turnier ohne Fotos")
 
     # Find latest draft by round_number desc
     draft_result = await db.execute(
