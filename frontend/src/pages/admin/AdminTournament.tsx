@@ -248,7 +248,7 @@ function OverviewTab({
         </Table.Tbody>
       </Table>
       {/* A casual tournament has one cube and no votes: nothing for the weights to do. */}
-      {!tournament.is_casual && <TournamentOptimizerCard tournamentId={tournament.id} />}
+      {!tournament.is_casual && <TournamentOptimizerCard key={tournament.id} tournamentId={tournament.id} />}
       <DownloadButton variant="light" leftSection={<IconDownload size={14} />}
         path={`/tournaments/${tournament.id}/export`} filename={`${tournament.name}.zip`}>
         {t("adminTournament.exportTournament")}

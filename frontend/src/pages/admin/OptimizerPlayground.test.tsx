@@ -247,6 +247,72 @@ describe("OptimizerPlayground", () => {
     expect(postBody("/tournaments/t1/simulate-draft")).toBeUndefined();
   });
 
+  it("blocks simulating while the tournament's values are loading", async () => {
+    let answer!: (value: unknown) => void;
+    const pending = new Promise((resolve) => { answer = resolve; });
+    serve({ ...defaults, "/tournaments/t1/optimizer-config": pending });
+    const user = userEvent.setup();
+    renderWithProviders(<OptimizerPlayground />);
+    await selectTournament(user);
+    await screen.findByRole("textbox", { name: "score_want" });
+
+    const simulate = screen.getByRole("button", { name: texts.simulate });
+    expect(simulate).toBeDisabled();
+    expect(screen.getByRole("button", { name: texts.multiRun })).toBeDisabled();
+    expect(screen.getByRole("button", { name: de.optimizerConfig.applyButton })).toBeDisabled();
+    // The reroll button only shows with a custom seed for the rounds
+    await user.click(screen.getAllByRole("switch", { name: new RegExp(`^${texts.useTournamentSeed}`) })[1]);
+    expect(screen.getByRole("button", { name: texts.multiReroll })).toBeDisabled();
+
+    answer(tournamentConfig({ score_want: 9 }));
+    await waitFor(() => expect(simulate).toBeEnabled());
+    expect(field("score_want")).toHaveValue("9");
+    expect(screen.getByRole("button", { name: texts.multiRun })).toBeEnabled();
+    expect(screen.getByRole("button", { name: de.optimizerConfig.applyButton })).toBeEnabled();
+  });
+
+  it("opens the apply dialog with the selected tournament and the current fields", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<OptimizerPlayground />);
+    await selectTournament(user);
+    await waitFor(() => expect(screen.getByRole("button", { name: texts.simulate })).toBeEnabled());
+
+    await user.clear(field("score_want"));
+    await user.type(field("score_want"), "8");
+    await user.click(screen.getByRole("button", { name: de.optimizerConfig.applyButton }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("textbox", { name: de.optimizerConfig.applyTarget })).toHaveValue("Turnier A");
+    await waitFor(() => expect(within(dialog).getByText("score_want").nextElementSibling).toHaveTextContent("5 → 8"));
+  });
+
+  it("offers applying from the batch tab", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<OptimizerPlayground />);
+    await openBatchConfig(user);
+    await screen.findByRole("textbox", { name: "score_want" });
+
+    await user.click(screen.getByRole("button", { name: de.optimizerConfig.applyButton }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("textbox", { name: de.optimizerConfig.applyTarget })).toHaveValue("");
+    expect(within(dialog).getByRole("button", { name: de.optimizerConfig.applyConfirm })).toBeDisabled();
+  });
+
+  it("blocks applying while a field is empty", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<OptimizerPlayground />);
+    await selectTournament(user);
+    await waitFor(() => expect(screen.getByRole("button", { name: texts.simulate })).toBeEnabled());
+
+    await user.clear(field("score_want"));
+    expect(screen.getByRole("button", { name: de.optimizerConfig.applyButton })).toBeDisabled();
+
+    await openBatchConfig(user);
+    await user.clear(await screen.findByRole("textbox", { name: "score_want" }));
+    expect(screen.getByRole("button", { name: de.optimizerConfig.applyButton })).toBeDisabled();
+  });
+
   it("blocks the batch analysis while a field is empty", async () => {
     const user = userEvent.setup();
     renderWithProviders(<OptimizerPlayground />);

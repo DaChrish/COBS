@@ -41,6 +41,7 @@ import { describeFailure } from "../../utils/errors";
 import { notifyError } from "../../utils/notify";
 import { downloadFile } from "../../utils/download";
 import { OptimizerFields } from "../../components/optimizer/OptimizerFields";
+import { ApplyOptimizerConfigModal } from "../../components/optimizer/ApplyOptimizerConfigModal";
 import { toForm, toValues, type OptimizerForm } from "../../components/optimizer/form";
 import type {
   Tournament, Simulation, CubeVoteSummary, BatchAnalysis, SimulateMultiRoundResponse,
@@ -116,6 +117,10 @@ export function OptimizerPlayground() {
   const currentTournament = useRef(selectedTournament);
   currentTournament.current = selectedTournament;
 
+  // The tournament whose values have come in (or failed); until then the
+  // fields may still hold another tournament's values.
+  const [configLoadedFor, setConfigLoadedFor] = useState<string | null>(null);
+
   useEffect(() => {
     if (!selectedTournament) return;
     const tournamentId = selectedTournament;
@@ -123,11 +128,18 @@ export function OptimizerPlayground() {
       .then((res) => {
         if (currentTournament.current === tournamentId) setSingleForm(toForm(res.values));
       })
-      .catch((e) => notifyError(describeFailure(e, t("optimizerConfig.loadFailed"), t)));
+      .catch((e) => notifyError(describeFailure(e, t("optimizerConfig.loadFailed"), t)))
+      .finally(() => {
+        if (currentTournament.current === tournamentId) setConfigLoadedFor(tournamentId);
+      });
   }, [selectedTournament]);
 
-  const singleValues = singleForm && toValues(singleForm);
+  const configLoading = !!selectedTournament && configLoadedFor !== selectedTournament;
+  const singleValues = singleForm && !configLoading ? toValues(singleForm) : null;
   const batchValues = batchForm && toValues(batchForm);
+  // Which tab's values the apply dialog shows, or null while it is closed
+  const [applyFrom, setApplyFrom] = useState<"single" | "batch" | null>(null);
+  const applyValues = applyFrom === "single" ? singleValues : applyFrom === "batch" ? batchValues : null;
 
   useEffect(() => {
     if (!selectedTournament) { setVoteSummary([]); return; }
@@ -430,6 +442,9 @@ export function OptimizerPlayground() {
                 </Button>
                 <Button leftSection={<IconPlayerPlay size={16} />} onClick={simulate} loading={simulating} disabled={!singleValues}>
                   {t("optimizerPlayground.simulate")}
+                </Button>
+                <Button variant="light" onClick={() => setApplyFrom("single")} disabled={!singleValues}>
+                  {t("optimizerConfig.applyButton")}
                 </Button>
               </Group>
             </Paper>
@@ -811,9 +826,14 @@ export function OptimizerPlayground() {
               </Accordion.Item>
             </Accordion>
 
-            <Button leftSection={<IconPlayerPlay size={16} />} onClick={runBatch} loading={batchRunning} disabled={!batchValues}>
-              {t("optimizerPlayground.startAnalysis")}
-            </Button>
+            <Group>
+              <Button leftSection={<IconPlayerPlay size={16} />} onClick={runBatch} loading={batchRunning} disabled={!batchValues}>
+                {t("optimizerPlayground.startAnalysis")}
+              </Button>
+              <Button variant="light" onClick={() => setApplyFrom("batch")} disabled={!batchValues}>
+                {t("optimizerConfig.applyButton")}
+              </Button>
+            </Group>
           </Paper>
 
           {/* Results Section */}
@@ -1118,6 +1138,16 @@ export function OptimizerPlayground() {
           </Paper>
         </Tabs.Panel>
       </Tabs>
+
+      {applyValues && (
+        <ApplyOptimizerConfigModal
+          opened
+          values={applyValues}
+          tournaments={tournaments ?? []}
+          initialTournamentId={applyFrom === "single" ? selectedTournament : null}
+          onClose={() => setApplyFrom(null)}
+        />
+      )}
 
       {/* Test Tournament Modal */}
       <Modal opened={testModalOpen} onClose={() => setTestModalOpen(false)} title={t("optimizerPlayground.createTestTournament")}>
