@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Alert, Button, Group, Modal, Stack, Text } from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
@@ -32,6 +32,13 @@ export function ResetRoundModal({ tournamentId, draftId, pod, podMatches, onClos
   const close = () => {
     if (!sending) onClose();
   };
+
+  // The round is gone (reset in another window): nothing is left to confirm.
+  // Not while our own reset is on its way; that closes the dialog itself.
+  const gone = pod !== null && round === 0;
+  useEffect(() => {
+    if (gone && !sending) onClose();
+  }, [gone, sending, onClose]);
 
   // Sends force only for results the admin was shown. If the server counts
   // more (the tab is behind), its 409 is shown here and nothing is retried.

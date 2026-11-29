@@ -191,16 +191,21 @@ async def reset_draft(
             )
         )
     ).scalar_one_or_none()
+    new_status: str | None = None
     if previous is not None:
         previous.status = DraftStatus.ACTIVE
     else:
         tournament = (
             await db.execute(select(Tournament).where(Tournament.id == tournament_id))
         ).scalar_one()
+        if tournament.status != TournamentStatus.VOTING:
+            new_status = TournamentStatus.VOTING.value
         tournament.status = TournamentStatus.VOTING
     await db.commit()
 
     await manager.broadcast(str(tournament_id), "draft_reset", {"draft_id": draft_id_str})
+    if new_status is not None:
+        await manager.broadcast(str(tournament_id), "status_changed", {"status": new_status})
 
     return {"draft_id": draft_id_str, "round_number": round_number}
 

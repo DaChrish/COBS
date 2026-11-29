@@ -629,6 +629,24 @@ class TestResetDraft:
         assert r.status_code == 200
         assert (tid, "draft_reset", {"draft_id": did}) in events
 
+    async def test_first_draft_reset_broadcasts_status_changed(self, client, monkeypatch):
+        tid, did, ah, pods = await _setup(client)
+        events = _collect_broadcasts(monkeypatch)
+
+        r = await _reset_draft(client, tid, did, ah, force=False)
+        assert r.status_code == 200
+        assert (tid, "status_changed", {"status": "VOTING"}) in events
+
+    async def test_second_draft_reset_keeps_status_silent(self, client, monkeypatch):
+        tid, did, ah, pods = await _setup(client)
+        did2 = await _finish_draft_and_start_next(client, tid, did, ah, pods)
+        events = _collect_broadcasts(monkeypatch)
+
+        r = await _reset_draft(client, tid, did2, ah, force=False)
+        assert r.status_code == 200
+        assert (tid, "draft_reset", {"draft_id": did2}) in events
+        assert not any(event == "status_changed" for _, event, _ in events)
+
 
 async def _swap(client: AsyncClient, tid: str, did: str, ah: dict, pod_id: str, cube_id: str):
     return await client.patch(

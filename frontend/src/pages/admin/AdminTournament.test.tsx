@@ -571,4 +571,35 @@ describe("AdminTournament rescue", () => {
     expect(calls("GET /tournaments/t1/drafts/d1/matches")).toBe(d1Loads + 1);
     expect(screen.queryByRole("button", { name: /^Draft 2\b/ })).not.toBeInTheDocument();
   });
+
+  it("shows the tournament status of the server after the first draft is reset", async () => {
+    drafts = [draft("d1", 1)];
+    const user = await openDraftsTab();
+    expect(screen.getByText("DRAFTING")).toBeInTheDocument();
+
+    await user.click(await screen.findByRole("button", { name: de.rescue.resetDraft }));
+    const dialog = await screen.findByRole("dialog", { name: de.rescue.resetDraftTitle });
+    drafts = [];
+    tournament = { ...tournamentBase, status: "VOTING" } as TournamentDetail;
+    await user.click(within(dialog).getByRole("button", { name: de.rescue.reset }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByText("VOTING")).toBeInTheDocument();
+    expect(screen.queryByText("DRAFTING")).not.toBeInTheDocument();
+  });
+
+  it("offers no round reset for a pod whose round is gone", async () => {
+    drafts = [draft("d1", 1)];
+    matches = { d1: [match("d1")] };
+    const user = await openDraftsTab();
+    await user.click(await screen.findByRole("button", { name: de.rescue.podActions }));
+    await user.click(await item(de.rescue.resetRound));
+    expect(await screen.findByRole("dialog", { name: de.rescue.resetRoundTitle })).toBeInTheDocument();
+
+    // Another window reset the round meanwhile.
+    matches = { d1: [] };
+    await act(async () => sendEvent({ event: "round_reset", data: { draft_id: "d1", pod_id: "d1-p1" } }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
 });

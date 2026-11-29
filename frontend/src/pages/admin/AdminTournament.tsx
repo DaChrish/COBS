@@ -671,7 +671,11 @@ const POD_ACCENT_COLORS = [
   "lime",
 ] as const;
 
-function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string; isTest: boolean; tournament: TournamentDetail }) {
+function DraftsTab({ tournamentId, isTest, tournament, onRefetch }: {
+  tournamentId: string; isTest: boolean; tournament: TournamentDetail;
+  /** Reloads the tournament, e.g. its status after the first draft is reset. */
+  onRefetch: () => Promise<string | null>;
+}) {
   const { t } = useTranslation();
   const isMobile = useIsMobile();
   const { token, setToken } = useAuth();
@@ -1527,7 +1531,8 @@ function DraftsTab({ tournamentId, isTest, tournament }: { tournamentId: string;
             // Same clean-up as the draft_reset event: the deleted draft's
             // matches must not stay, and the draft before it is active again.
             const reactivated = forgetDraft(rescueDraft.id);
-            return awaitRefresh(refetch(), reactivated ? reloadDraft(reactivated) : undefined);
+            // Resetting the first draft puts the tournament back to VOTING.
+            return awaitRefresh(refetch(), onRefetch(), reactivated ? reloadDraft(reactivated) : undefined);
           }} />
       )}
       <Modal
@@ -1698,7 +1703,7 @@ export function AdminTournament() {
           <PlayersTab tournament={tournament} onRefetch={refetch} />
         </Tabs.Panel>
         <Tabs.Panel value="drafts">
-          <DraftsTab tournamentId={id} isTest={tournament.is_test} tournament={tournament} />
+          <DraftsTab tournamentId={id} isTest={tournament.is_test} tournament={tournament} onRefetch={refetch} />
         </Tabs.Panel>
         <Tabs.Panel value="standings">
           <StandingsTab tournamentId={id} />
