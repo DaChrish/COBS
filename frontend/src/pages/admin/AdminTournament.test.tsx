@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nextProvider } from "react-i18next";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { ApiError, apiFetch } from "../../api/client";
-import type { Draft, DraftPhotoStatus, Match, TournamentDetail } from "../../api/types";
+import type { Draft, DraftPhotoStatus, Match, PodStandings, StandingsEntry, TournamentDetail } from "../../api/types";
 import type { WSEvent } from "../../hooks/useWebSocket";
 import i18n from "../../i18n";
 import de from "../../i18n/de.json";
@@ -86,6 +86,14 @@ function match(draftId: string): Match {
   };
 }
 
+const STANDINGS: StandingsEntry[] = [{
+  player_id: "tp1", username: "max", match_points: 3, match_wins: 1, match_losses: 0, match_draws: 0,
+  game_wins: 2, game_losses: 0, omw_percent: 0.33, gw_percent: 1, ogw_percent: 0.33, dropped: false,
+}];
+const POD_STANDINGS: PodStandings[] = [
+  { pod_id: "d2-p1", pod_number: 1, cube_name: "Vintage", entries: [{ ...STANDINGS[0], rank: 1 }] },
+];
+
 const NO_PHOTOS: DraftPhotoStatus = { total_players: 2, pool_deck_ready: 0, returned_ready: 0, players: [] };
 
 /** Server state; answers come from here unless a test holds a request. */
@@ -121,6 +129,8 @@ beforeEach(() => {
     if (path === "/tournaments/t1") return tournament as never;
     if (path === "/tournaments/t1/drafts") return drafts as never;
     if (path === "/cubes" || path.endsWith("/votes/summary")) return [] as never;
+    if (path === "/tournaments/t1/standings") return STANDINGS as never;
+    if (/^\/tournaments\/t1\/drafts\/[^/]+\/standings$/.test(path)) return POD_STANDINGS as never;
     const m = path.match(/\/drafts\/([^/]+)\/(photos\/status|matches)$/);
     if (m) return (m[2] === "matches" ? matches[m[1]] ?? [] : NO_PHOTOS) as never;
     throw new Error(`unexpected ${key}`);
@@ -681,5 +691,55 @@ describe("AdminTournament rescue", () => {
     await act(async () => sendEvent({ event: "round_reset", data: { draft_id: "d1", pod_id: "d1-p1" } }));
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+});
+
+describe("AdminTournament standings", () => {
+  async function openStandingsTab() {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole("tab", { name: de.adminTournament.standings }));
+    await screen.findByRole("cell", { name: /^max/ });
+    return user;
+  }
+
+  it("standings tab offers the pod view", async () => {
+    drafts = [draft("d1", 1), draft("d2", 2)];
+    const user = await openStandingsTab();
+    expect(screen.getByRole("button", { name: de.adminTournament.standingsPdf })).toBeInTheDocument();
+
+    await user.click(screen.getByText(de.standings.modePods));
+
+    expect(await screen.findByText("Pod 1 · Vintage")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: de.adminTournament.standingsPdf })).not.toBeInTheDocument();
+    expect(screen.queryByText(de.podStandings.yourPod)).not.toBeInTheDocument();
+    expect(calls("GET /tournaments/t1/drafts/d2/standings")).toBe(1);
+  });
+
+  it("standings tab reloads via the page's connection", async () => {
+    drafts = [draft("d1", 1), draft("d2", 2)];
+    const user = await openStandingsTab();
+    await user.click(screen.getByText(de.standings.modePods));
+    await screen.findByText("Pod 1 · Vintage");
+    // Only the main page listens; the tab opens no connection of its own.
+    expect(eventHandlers.size).toBe(1);
+    const standingsBefore = calls("GET /tournaments/t1/standings");
+    const draftsBefore = calls("GET /tournaments/t1/drafts");
+    const podsBefore = calls("GET /tournaments/t1/drafts/d2/standings");
+
+    await act(async () => sendEvent({ event: "match_reported", data: {} }));
+
+    await waitFor(() => expect(calls("GET /tournaments/t1/drafts/d2/standings")).toBe(podsBefore + 1));
+    expect(calls("GET /tournaments/t1/standings")).toBe(standingsBefore + 1);
+    expect(calls("GET /tournaments/t1/drafts")).toBe(draftsBefore + 1);
+  });
+
+  it("standings tab does not reload on events that do not touch the standings", async () => {
+    await openStandingsTab();
+    const before = calls("GET /tournaments/t1/standings");
+
+    await act(async () => sendEvent({ event: "timer_update", data: {} }));
+
+    expect(calls("GET /tournaments/t1/standings")).toBe(before);
   });
 });

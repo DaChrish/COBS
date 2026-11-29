@@ -169,7 +169,9 @@
     "points": "Points",
     "omwTooltip": "Opponent Match Win % — Average win rate of your opponents",
     "gwTooltip": "Game Win % — Your individual game win rate (2-0 better than 2-1)",
-    "ogwTooltip": "Opponent Game Win % — Average individual game win rate of your opponents"
+    "ogwTooltip": "Opponent Game Win % — Average individual game win rate of your opponents",
+    "modeTournament": "Tournament",
+    "modePods": "Pods"
   },
   "podStandings": {
     "title": "Pod table",
@@ -179,7 +181,12 @@
     "noResults": "No results in this pod yet.",
     "loadFailed": "Pod table could not be loaded",
     "show": "Show pod table",
-    "hide": "Hide pod table"
+    "hide": "Hide pod table",
+    "draft": "Draft {{n}}",
+    "pod": "Pod {{n}} · {{cube}}",
+    "yourPod": "Your pod",
+    "noDrafts": "No drafts yet.",
+    "draftsLoadFailed": "Drafts could not be loaded"
   },
   "admin": {
     "tournaments": "Tournaments",

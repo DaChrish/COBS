@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import {
   ActionIcon,
@@ -29,6 +29,7 @@ import {
   Popover,
   Tooltip,
   Menu,
+  SegmentedControl,
 } from "@mantine/core";
 import {
   IconInfoCircle,
@@ -53,6 +54,7 @@ import { useApi } from "../../hooks/useApi";
 import { apiFetch } from "../../api/client";
 import { useAuth } from "../../hooks/useAuth";
 import { useWebSocket } from "../../hooks/useWebSocket";
+import { STANDINGS_EVENTS } from "../../hooks/usePodStandings";
 import { useDraftDetails } from "../../hooks/useDraftDetails";
 import { notifyError } from "../../utils/notify";
 import { describeError, describeFailure } from "../../utils/errors";
@@ -66,6 +68,7 @@ import { ResetRoundModal } from "../../components/rescue/ResetRoundModal";
 import { ResetDraftModal } from "../../components/rescue/ResetDraftModal";
 import { CubeSwapModal } from "../../components/rescue/CubeSwapModal";
 import { AdminPodStandings } from "../../components/standings/AdminPodStandings";
+import { PodStandingsBrowser } from "../../components/standings/PodStandingsBrowser";
 import { countPhotos } from "../../components/rescue/counts";
 import { useIsMobile } from "../../hooks/useIsMobile";
 import { hasTimer } from "../../utils/timer";
@@ -1574,11 +1577,33 @@ function DraftsTab({ tournamentId, isTest, tournament, onRefetch }: {
 
 // ─── Standings Tab ───────────────────────────────────────────────────────────
 
-function StandingsTab({ tournamentId }: { tournamentId: string }) {
+function StandingsTab({ tournamentId, standingsSignal }: { tournamentId: string; standingsSignal: number }) {
   const { t } = useTranslation();
-  const { data: standings, loading } = useApi<StandingsEntry[]>(
+  const { data: standings, loading, refetch: refetchStandings } = useApi<StandingsEntry[]>(
     `/tournaments/${tournamentId}/standings`
   );
+  const { data: drafts, error: draftsError, refetch: refetchDrafts } = useApi<Draft[]>(
+    `/tournaments/${tournamentId}/drafts`
+  );
+  const [mode, setMode] = useState<string>("tournament");
+  // Counts reloads of the drafts; the pod tables reload after each one.
+  const [podRefresh, setPodRefresh] = useState(0);
+  const latestReload = useRef(0);
+  const seenSignal = useRef(standingsSignal);
+
+  // A live event on the main page's connection: both tables reload, the pod
+  // tables only after the fresh drafts, so they never ask for a reset draft.
+  useEffect(() => {
+    if (seenSignal.current === standingsSignal) return;
+    seenSignal.current = standingsSignal;
+    void refetchStandings();
+    const reload = ++latestReload.current;
+    void (async () => {
+      await refetchDrafts();
+      // An earlier reload may finish with drafts a later one replaces.
+      if (reload === latestReload.current) setPodRefresh((n) => n + 1);
+    })();
+  }, [standingsSignal, refetchStandings, refetchDrafts]);
 
   if (loading) {
     return (
@@ -1591,17 +1616,34 @@ function StandingsTab({ tournamentId }: { tournamentId: string }) {
   return (
     <Stack gap="md">
       <Group>
-        <DownloadButton
-          size="xs"
-          variant="light"
-          leftSection={<IconDownload size={14} />}
-          path={`/tournaments/${tournamentId}/standings/pdf`}
-          filename="standings.pdf"
-        >
-          {t("adminTournament.standingsPdf")}
-        </DownloadButton>
+        <SegmentedControl value={mode} onChange={setMode} data={[
+          { value: "tournament", label: t("standings.modeTournament") },
+          { value: "pods", label: t("standings.modePods") },
+        ]} />
+        {mode === "tournament" && (
+          <DownloadButton
+            size="xs"
+            variant="light"
+            leftSection={<IconDownload size={14} />}
+            path={`/tournaments/${tournamentId}/standings/pdf`}
+            filename="standings.pdf"
+          >
+            {t("adminTournament.standingsPdf")}
+          </DownloadButton>
+        )}
       </Group>
-      {(!standings || standings.length === 0) ? (
+      {mode === "pods" ? (
+        <>
+          {draftsError && (
+            <Alert color="red" icon={<IconAlertTriangle size={16} />} title={t("podStandings.draftsLoadFailed")}>
+              {draftsError}
+            </Alert>
+          )}
+          {drafts ? (
+            <PodStandingsBrowser tournamentId={tournamentId} drafts={drafts} refreshKey={String(podRefresh)} />
+          ) : !draftsError && <Center><Loader size="sm" /></Center>}
+        </>
+      ) : (!standings || standings.length === 0) ? (
         <Text c="dimmed">{t("adminTournament.noStandings")}</Text>
       ) : (
         <ScrollArea>
@@ -1654,10 +1696,14 @@ export function AdminTournament() {
     id ? `/tournaments/${id}` : null
   );
   const [activeTab, setActiveTab] = useState<string | null>("overview");
+  // Counts live events that may change the standings; the standings tab
+  // reloads on each, so it needs no connection of its own.
+  const [standingsSignal, setStandingsSignal] = useState(0);
   // A drop from another window (or by the player themselves) reloads the
   // players here, whichever tab is open: the tabs only get the data from here.
   useWebSocket(id, (event) => {
     if (["player_dropped", "reconnected"].includes(event.event)) refetch();
+    if (STANDINGS_EVENTS.includes(event.event)) setStandingsSignal((n) => n + 1);
   });
 
   if (loading) {
@@ -1717,7 +1763,7 @@ export function AdminTournament() {
           <DraftsTab tournamentId={id} isTest={tournament.is_test} tournament={tournament} onRefetch={refetch} />
         </Tabs.Panel>
         <Tabs.Panel value="standings">
-          <StandingsTab tournamentId={id} />
+          <StandingsTab tournamentId={id} standingsSignal={standingsSignal} />
         </Tabs.Panel>
       </Tabs>
     </Container>

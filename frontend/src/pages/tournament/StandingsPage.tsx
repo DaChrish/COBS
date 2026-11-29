@@ -1,18 +1,40 @@
+import { useRef, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { Button, Container, Group, Title, Table, Badge, Text, Center, Loader, ScrollArea, Tooltip } from "@mantine/core";
-import { IconArrowLeft } from "@tabler/icons-react";
+import { Alert, Button, Container, Group, Title, Table, Badge, Text, Center, Loader, ScrollArea, SegmentedControl, Tooltip } from "@mantine/core";
+import { IconAlertCircle, IconArrowLeft } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "../../hooks/useApi";
 import { useAuth } from "../../hooks/useAuth";
-import type { StandingsEntry, TournamentDetail } from "../../api/types";
+import { STANDINGS_EVENTS } from "../../hooks/usePodStandings";
+import { useWebSocket } from "../../hooks/useWebSocket";
+import { PodStandingsBrowser } from "../../components/standings/PodStandingsBrowser";
+import type { Draft, StandingsEntry, TournamentDetail } from "../../api/types";
 
 export function StandingsPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { user } = useAuth();
   const { t } = useTranslation();
-  const { data: standings, loading } = useApi<StandingsEntry[]>(`/tournaments/${id}/standings`);
+  const { data: standings, loading, refetch: refetchStandings } = useApi<StandingsEntry[]>(`/tournaments/${id}/standings`);
   const { data: tournament } = useApi<TournamentDetail>(`/tournaments/${id}`);
+  const { data: drafts, error: draftsError, refetch: refetchDrafts } = useApi<Draft[]>(`/tournaments/${id}/drafts`);
+  const [mode, setMode] = useState<string>("tournament");
+  // Counts reloads of the drafts; the pod tables reload after each one.
+  const [podRefresh, setPodRefresh] = useState(0);
+  const latestReload = useRef(0);
+
+  // Both tables live. The pod tables wait for the fresh drafts, so they never
+  // ask for a draft that is gone (e.g. reset) and show no 404 for it.
+  useWebSocket(id, (event) => {
+    if (!STANDINGS_EVENTS.includes(event.event)) return;
+    void refetchStandings();
+    const reload = ++latestReload.current;
+    void (async () => {
+      await refetchDrafts();
+      // An earlier reload may finish with drafts a later one replaces.
+      if (reload === latestReload.current) setPodRefresh((n) => n + 1);
+    })();
+  });
 
   if (loading) return <Center h="50vh"><Loader /></Center>;
 
@@ -27,50 +49,69 @@ export function StandingsPage() {
           {t("common.back")}
         </Button>
       </Group>
-      <ScrollArea>
-        <Table striped highlightOnHover>
-          <Table.Thead>
-            <Table.Tr>
-              <Table.Th>#</Table.Th>
-              <Table.Th>{t("standings.player")}</Table.Th>
-              <Table.Th ta="right">{t("standings.points")}</Table.Th>
-              <Table.Th ta="right">W-L-D</Table.Th>
-              <Table.Th ta="right">
-                <Tooltip events={{ hover: true, touch: true, focus: true }} label={t("standings.omwTooltip")} withArrow>
-                  <Text span size="sm" style={{ cursor: "help", textDecoration: "underline dotted" }}>OMW%</Text>
-                </Tooltip>
-              </Table.Th>
-              <Table.Th ta="right">
-                <Tooltip events={{ hover: true, touch: true, focus: true }} label={t("standings.gwTooltip")} withArrow>
-                  <Text span size="sm" style={{ cursor: "help", textDecoration: "underline dotted" }}>GW%</Text>
-                </Tooltip>
-              </Table.Th>
-              <Table.Th ta="right">
-                <Tooltip events={{ hover: true, touch: true, focus: true }} label={t("standings.ogwTooltip")} withArrow>
-                  <Text span size="sm" style={{ cursor: "help", textDecoration: "underline dotted" }}>OGW%</Text>
-                </Tooltip>
-              </Table.Th>
-            </Table.Tr>
-          </Table.Thead>
-          <Table.Tbody>
-            {standings?.map((s, i) => (
-              <Table.Tr key={s.player_id}
-                style={s.player_id === myPlayer?.id ? { background: "var(--mantine-color-blue-light)" } : undefined}>
-                <Table.Td>{i + 1}</Table.Td>
-                <Table.Td>
-                  {s.username}
-                  {s.dropped && <Badge color="red" size="xs" ml="xs">Dropped</Badge>}
-                </Table.Td>
-                <Table.Td ta="right" fw={600}>{s.match_points}</Table.Td>
-                <Table.Td ta="right">{s.match_wins}-{s.match_losses}-{s.match_draws}</Table.Td>
-                <Table.Td ta="right">{(s.omw_percent * 100).toFixed(1)}%</Table.Td>
-                <Table.Td ta="right">{(s.gw_percent * 100).toFixed(1)}%</Table.Td>
-                <Table.Td ta="right">{(s.ogw_percent * 100).toFixed(1)}%</Table.Td>
+      <SegmentedControl mb="md" value={mode} onChange={setMode} data={[
+        { value: "tournament", label: t("standings.modeTournament") },
+        { value: "pods", label: t("standings.modePods") },
+      ]} />
+      {mode === "pods" && (
+        <>
+          {draftsError && (
+            <Alert color="red" icon={<IconAlertCircle size={20} />} mb="md" title={t("podStandings.draftsLoadFailed")}>
+              {draftsError}
+            </Alert>
+          )}
+          {drafts && id ? (
+            <PodStandingsBrowser tournamentId={id} drafts={drafts} highlightPlayerId={myPlayer?.id}
+              refreshKey={String(podRefresh)} />
+          ) : !draftsError && <Center><Loader size="sm" /></Center>}
+        </>
+      )}
+      {mode === "tournament" && (
+        <ScrollArea>
+          <Table striped highlightOnHover>
+            <Table.Thead>
+              <Table.Tr>
+                <Table.Th>#</Table.Th>
+                <Table.Th>{t("standings.player")}</Table.Th>
+                <Table.Th ta="right">{t("standings.points")}</Table.Th>
+                <Table.Th ta="right">W-L-D</Table.Th>
+                <Table.Th ta="right">
+                  <Tooltip events={{ hover: true, touch: true, focus: true }} label={t("standings.omwTooltip")} withArrow>
+                    <Text span size="sm" style={{ cursor: "help", textDecoration: "underline dotted" }}>OMW%</Text>
+                  </Tooltip>
+                </Table.Th>
+                <Table.Th ta="right">
+                  <Tooltip events={{ hover: true, touch: true, focus: true }} label={t("standings.gwTooltip")} withArrow>
+                    <Text span size="sm" style={{ cursor: "help", textDecoration: "underline dotted" }}>GW%</Text>
+                  </Tooltip>
+                </Table.Th>
+                <Table.Th ta="right">
+                  <Tooltip events={{ hover: true, touch: true, focus: true }} label={t("standings.ogwTooltip")} withArrow>
+                    <Text span size="sm" style={{ cursor: "help", textDecoration: "underline dotted" }}>OGW%</Text>
+                  </Tooltip>
+                </Table.Th>
               </Table.Tr>
-            ))}
-          </Table.Tbody>
-        </Table>
-      </ScrollArea>
+            </Table.Thead>
+            <Table.Tbody>
+              {standings?.map((s, i) => (
+                <Table.Tr key={s.player_id}
+                  style={s.player_id === myPlayer?.id ? { background: "var(--mantine-color-blue-light)" } : undefined}>
+                  <Table.Td>{i + 1}</Table.Td>
+                  <Table.Td>
+                    {s.username}
+                    {s.dropped && <Badge color="red" size="xs" ml="xs">Dropped</Badge>}
+                  </Table.Td>
+                  <Table.Td ta="right" fw={600}>{s.match_points}</Table.Td>
+                  <Table.Td ta="right">{s.match_wins}-{s.match_losses}-{s.match_draws}</Table.Td>
+                  <Table.Td ta="right">{(s.omw_percent * 100).toFixed(1)}%</Table.Td>
+                  <Table.Td ta="right">{(s.gw_percent * 100).toFixed(1)}%</Table.Td>
+                  <Table.Td ta="right">{(s.ogw_percent * 100).toFixed(1)}%</Table.Td>
+                </Table.Tr>
+              ))}
+            </Table.Tbody>
+          </Table>
+        </ScrollArea>
+      )}
     </Container>
   );
 }

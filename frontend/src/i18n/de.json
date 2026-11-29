@@ -169,7 +169,9 @@
     "points": "Punkte",
     "omwTooltip": "Opponent Match Win % — Durchschnittliche Siegquote deiner Gegner",
     "gwTooltip": "Game Win % — Deine Einzelspiel-Siegquote (2-0 besser als 2-1)",
-    "ogwTooltip": "Opponent Game Win % — Durchschnittliche Einzelspiel-Siegquote deiner Gegner"
+    "ogwTooltip": "Opponent Game Win % — Durchschnittliche Einzelspiel-Siegquote deiner Gegner",
+    "modeTournament": "Turnier",
+    "modePods": "Pods"
   },
   "podStandings": {
     "title": "Pod-Tabelle",
@@ -179,7 +181,12 @@
     "noResults": "Noch keine Ergebnisse in diesem Pod.",
     "loadFailed": "Pod-Tabelle konnte nicht geladen werden",
     "show": "Pod-Tabelle anzeigen",
-    "hide": "Pod-Tabelle ausblenden"
+    "hide": "Pod-Tabelle ausblenden",
+    "draft": "Draft {{n}}",
+    "pod": "Pod {{n}} · {{cube}}",
+    "yourPod": "Dein Pod",
+    "noDrafts": "Noch keine Drafts.",
+    "draftsLoadFailed": "Drafts konnten nicht geladen werden"
   },
   "admin": {
     "tournaments": "Turniere",
