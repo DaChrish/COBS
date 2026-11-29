@@ -368,7 +368,14 @@
     "notesHelp": "Für Spieler beim Voting sichtbar. Markdown wird unterstützt.",
     "notesEdit": "Bearbeiten",
     "notesPreview": "Vorschau",
-    "notesEmpty": "Noch keine Beschreibung."
+    "notesEmpty": "Noch keine Beschreibung.",
+    "owner": "Besitzer",
+    "noOwner": "Kein Besitzer",
+    "removeOwner": "Besitzer entfernen",
+    "cubePage": "Cube-Seite"
+  },
+  "cubes": {
+    "search": "Name, Künstler oder Besitzer suchen"
   },
   "optimizerPlayground": {
     "title": "Optimizer Playground",

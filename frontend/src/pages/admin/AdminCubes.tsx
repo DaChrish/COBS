@@ -1,5 +1,5 @@
 import { Fragment, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   Container,
   Title,
@@ -8,17 +8,16 @@ import {
   Group,
   Modal,
   TextInput,
-  Textarea,
   NumberInput,
   Stack,
   Text,
   ScrollArea,
   ActionIcon,
   Image,
-  SegmentedControl,
   Paper,
   Collapse,
 } from "@mantine/core";
+import { useDebouncedValue } from "@mantine/hooks";
 import {
   IconPlus,
   IconEdit,
@@ -27,18 +26,21 @@ import {
   IconArrowLeft,
   IconChevronDown,
   IconChevronUp,
+  IconExternalLink,
+  IconSearch,
 } from "@tabler/icons-react";
 import { Trans, useTranslation } from "react-i18next";
 import { useApi } from "../../hooks/useApi";
+import { meets, useAuth } from "../../hooks/useAuth";
 import { apiFetch } from "../../api/client";
 import { notifyError } from "../../utils/notify";
 import { describeError, describeFailure } from "../../utils/errors";
 import { MarkdownNotes } from "../../components/MarkdownNotes";
+import { CubeEditModal, MAX_CUBE_NAME, NotesEditor } from "../../components/cubes/CubeEditModal";
 import { TRANS_PLAIN_VALUES } from "../../i18n/trans";
 import type { Cube } from "../../api/types";
 
-/** Longest cube name the server accepts (after trimming). */
-const MAX_CUBE_NAME = 100;
+const SEARCH_PAUSE_MS = 250;
 
 interface CubeCobraPreview {
   name: string;
@@ -49,8 +51,15 @@ interface CubeCobraPreview {
 
 export function AdminCubes() {
   const { t } = useTranslation();
-  const { data: cubes, refetch } = useApi<Cube[]>("/cubes");
+  const { user } = useAuth();
+  const [search, setSearch] = useState("");
+  const [debouncedSearch] = useDebouncedValue(search.trim(), SEARCH_PAUSE_MS);
+  const { data: cubes, refetch } = useApi<Cube[]>(
+    debouncedSearch ? `/cubes?q=${encodeURIComponent(debouncedSearch)}` : "/cubes",
+  );
   const navigate = useNavigate();
+  const isSysadmin = user?.is_sysadmin ?? false;
+  const canChangeOwner = user ? meets(user, "organizer") : false;
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingCube, setEditingCube] = useState<Cube | null>(null);
@@ -65,7 +74,6 @@ export function AdminCubes() {
   const [expandedNotes, setExpandedNotes] = useState<Record<string, boolean>>({});
 
   const openCreate = () => {
-    setEditingCube(null);
     setCobraId("");
     setPreview(null);
     setCubeName("");
@@ -75,14 +83,9 @@ export function AdminCubes() {
     setModalOpen(true);
   };
 
-  const openEdit = (cube: Cube) => {
-    setEditingCube(cube);
-    setCubeName(cube.name);
-    setMaxPlayers(cube.max_players ?? undefined);
-    setNotes(cube.notes ?? "");
-    setNotesView("edit");
-    setPreview(null);
-    setModalOpen(true);
+  const onEditSaved = async () => {
+    await refetch();
+    setEditingCube(null);
   };
 
   const loadPreview = async () => {
@@ -102,22 +105,15 @@ export function AdminCubes() {
   const saveCube = async () => {
     setLoading(true);
     try {
-      if (editingCube) {
-        await apiFetch(`/cubes/${editingCube.id}`, {
-          method: "PATCH",
-          body: JSON.stringify({ name: cubeName.trim(), max_players: maxPlayers ?? null, notes }),
-        });
-      } else {
-        await apiFetch<Cube>("/cubes", {
-          method: "POST",
-          body: JSON.stringify({
-            cubecobra_id: cobraId,
-            name: cubeName.trim(),
-            max_players: maxPlayers ?? null,
-            notes,
-          }),
-        });
-      }
+      await apiFetch<Cube>("/cubes", {
+        method: "POST",
+        body: JSON.stringify({
+          cubecobra_id: cobraId,
+          name: cubeName.trim(),
+          max_players: maxPlayers ?? null,
+          notes,
+        }),
+      });
       setModalOpen(false);
       setPreview(null);
       await refetch();
@@ -184,14 +180,24 @@ export function AdminCubes() {
         </Button>
       </Group>
 
+      <TextInput
+        mb="md"
+        leftSection={<IconSearch size={16} />}
+        placeholder={t("cubes.search")}
+        aria-label={t("cubes.search")}
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+      />
+
       <ScrollArea>
         <Table striped highlightOnHover>
           <Table.Thead>
             <Table.Tr>
               <Table.Th w={70}>{t("adminCubes.image")}</Table.Th>
               <Table.Th>{t("common.name")}</Table.Th>
+              <Table.Th>{t("adminCubes.owner")}</Table.Th>
               <Table.Th ta="right">{t("adminCubes.maxPlayers")}</Table.Th>
-              <Table.Th w={120} />
+              <Table.Th w={150} />
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
@@ -250,6 +256,9 @@ export function AdminCubes() {
                         <Text size="sm">{cube.name}</Text>
                       )}
                     </Table.Td>
+                    <Table.Td>
+                      <Text size="sm">{cube.owner?.username ?? "–"}</Text>
+                    </Table.Td>
                     <Table.Td ta="right">
                       {cube.max_players ?? "–"}
                     </Table.Td>
@@ -275,23 +284,38 @@ export function AdminCubes() {
                         )}
                         <ActionIcon
                           variant="subtle"
-                          onClick={() => openEdit(cube)}
+                          component={Link}
+                          to={`/cubes/${cube.id}`}
+                          title={t("adminCubes.cubePage")}
+                          aria-label={t("adminCubes.cubePage")}
                         >
-                          <IconEdit size={16} />
+                          <IconExternalLink size={16} />
                         </ActionIcon>
                         <ActionIcon
                           variant="subtle"
-                          color="red"
-                          onClick={() => setConfirmDelete(cube)}
+                          onClick={() => setEditingCube(cube)}
+                          title={t("adminCubes.editCube")}
+                          aria-label={t("adminCubes.editCube")}
                         >
-                          <IconTrash size={16} />
+                          <IconEdit size={16} />
                         </ActionIcon>
+                        {isSysadmin && (
+                          <ActionIcon
+                            variant="subtle"
+                            color="red"
+                            onClick={() => setConfirmDelete(cube)}
+                            title={t("common.delete")}
+                            aria-label={t("common.delete")}
+                          >
+                            <IconTrash size={16} />
+                          </ActionIcon>
+                        )}
                       </Group>
                     </Table.Td>
                   </Table.Tr>
                   {hasNotes && (
                     <Table.Tr style={{ background: "transparent" }}>
-                      <Table.Td colSpan={4} p={0}>
+                      <Table.Td colSpan={5} p={0}>
                         <Collapse in={isExpanded}>
                           <Paper p="sm" radius={0} bg="var(--mantine-color-dark-7)">
                             <MarkdownNotes>{cube.notes}</MarkdownNotes>
@@ -310,11 +334,11 @@ export function AdminCubes() {
       <Modal
         opened={modalOpen}
         onClose={() => { setModalOpen(false); setPreview(null); }}
-        title={editingCube ? t("adminCubes.editCube") : t("adminCubes.newCube")}
+        title={t("adminCubes.newCube")}
         size="md"
       >
         <Stack>
-          {!editingCube && !preview && (
+          {!preview && (
             <>
               <TextInput
                 label={t("adminTournament.cubeCobraId")}
@@ -329,7 +353,7 @@ export function AdminCubes() {
             </>
           )}
 
-          {!editingCube && preview && (
+          {preview && (
             <>
               {preview.image_url && (
                 <div style={{ position: "relative" }}>
@@ -353,34 +377,16 @@ export function AdminCubes() {
             </>
           )}
 
-          {editingCube && (
-            <>
-              {editingCube.image_url && (
-                <div style={{ position: "relative" }}>
-                  <Image src={editingCube.image_url} height={150} radius="md" fit="cover" />
-                  {editingCube.artist && (
-                    <Text size="xs" c="white" style={{ position: "absolute", bottom: 4, right: 8, textShadow: "0 0 8px rgba(0,0,0,0.7)" }}>
-                      {editingCube.artist}
-                    </Text>
-                  )}
-                </div>
-              )}
-              {editingCube.cubecobra_id && (
-                <TextInput label={t("adminTournament.cubeCobraId")} value={editingCube.cubecobra_id} disabled />
-              )}
-              <TextInput label={t("common.name")} value={cubeName} onChange={(e) => setCubeName(e.target.value)} maxLength={MAX_CUBE_NAME} />
-              <NumberInput label={t("adminCubes.maxPlayers")} value={maxPlayers} onChange={(v) => setMaxPlayers(v ? Number(v) : undefined)} min={1} />
-              <NotesEditor
-                value={notes}
-                onChange={setNotes}
-                view={notesView}
-                onViewChange={setNotesView}
-              />
-              <Button onClick={saveCube} loading={loading} disabled={!cubeName.trim()}>{t("common.save")}</Button>
-            </>
-          )}
         </Stack>
       </Modal>
+
+      <CubeEditModal
+        cube={editingCube}
+        opened={editingCube !== null}
+        onClose={() => setEditingCube(null)}
+        onSaved={onEditSaved}
+        canChangeOwner={canChangeOwner}
+      />
 
       <Modal opened={confirmRefresh !== null} onClose={() => setConfirmRefresh(null)} title={t("adminCubes.refreshTitle")} size="sm">
         <Stack>
@@ -407,52 +413,5 @@ export function AdminCubes() {
         )}
       </Modal>
     </Container>
-  );
-}
-
-function NotesEditor({
-  value,
-  onChange,
-  view,
-  onViewChange,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  view: "edit" | "preview";
-  onViewChange: (v: "edit" | "preview") => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <Stack gap="xs">
-      <Group justify="space-between" align="end">
-        <Text size="sm" fw={500}>{t("adminCubes.notes")}</Text>
-        <SegmentedControl
-          size="xs"
-          value={view}
-          onChange={(v) => onViewChange(v as "edit" | "preview")}
-          data={[
-            { value: "edit", label: t("adminCubes.notesEdit") },
-            { value: "preview", label: t("adminCubes.notesPreview") },
-          ]}
-        />
-      </Group>
-      {view === "edit" ? (
-        <Textarea
-          description={t("adminCubes.notesHelp")}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          autosize
-          minRows={3}
-        />
-      ) : (
-        <Paper withBorder p="sm" radius="sm" mih={80}>
-          {value ? (
-            <MarkdownNotes>{value}</MarkdownNotes>
-          ) : (
-            <Text size="xs" c="dimmed" fs="italic">{t("adminCubes.notesEmpty")}</Text>
-          )}
-        </Paper>
-      )}
-    </Stack>
   );
 }

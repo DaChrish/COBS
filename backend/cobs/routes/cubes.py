@@ -4,7 +4,7 @@ import uuid
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from PIL import Image, ImageOps
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -15,6 +15,7 @@ from cobs.database import get_db
 from cobs.logic.cubecobra import fetch_cubecobra_metadata
 from cobs.models.cube import Cube
 from cobs.models.user import User
+from cobs.routes.users import _like_pattern
 from cobs.schemas.cube import CubeCreate, CubeResponse, CubeUpdate
 
 router = APIRouter(prefix="/cubes", tags=["cubes"])
@@ -50,10 +51,27 @@ async def _resolve_owner(
 
 
 @router.get("", response_model=list[CubeResponse])
-async def list_cubes(db: AsyncSession = Depends(get_db)):
-    result = await db.execute(
-        select(Cube).options(selectinload(Cube.owner)).order_by(Cube.name)
-    )
+async def list_cubes(
+    q: str = "",
+    owner_id: uuid.UUID | None = None,
+    db: AsyncSession = Depends(get_db),
+):
+    """All cubes by name; `q` matches name, artist or owner username, `owner_id` filters."""
+    query = select(Cube).options(selectinload(Cube.owner)).order_by(Cube.name)
+    term = q.strip()
+    if term:
+        pattern = _like_pattern(term)
+        query = query.outerjoin(User, Cube.owner_id == User.id).where(
+            or_(
+                *(
+                    func.lower(column).like(pattern, escape="\\")
+                    for column in (Cube.name, Cube.artist, User.username)
+                )
+            )
+        )
+    if owner_id is not None:
+        query = query.where(Cube.owner_id == owner_id)
+    result = await db.execute(query)
     return result.scalars().all()
 
 

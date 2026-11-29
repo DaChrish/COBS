@@ -3,7 +3,9 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, apiFetch } from "../../api/client";
 import type { Cube } from "../../api/types";
+import type { AuthUser } from "../../hooks/useAuth";
 import de from "../../i18n/de.json";
+import { makeAuthUser } from "../../test/authUser";
 import { renderWithProviders } from "../../test/render";
 import { notifyError } from "../../utils/notify";
 import { AdminCubes } from "./AdminCubes";
@@ -11,8 +13,19 @@ import { AdminCubes } from "./AdminCubes";
 const htmlName = "<img src=x onerror=alert(1)>";
 const cubes: Cube[] = [{
   id: "c1", cubecobra_id: null, name: htmlName, description: "", notes: "",
-  image_url: null, artist: null, max_players: null,
+  image_url: null, artist: null, max_players: null, owner: null,
+}, {
+  id: "c2", cubecobra_id: null, name: "Pauper", description: "", notes: "",
+  image_url: null, artist: null, max_players: null, owner: { id: "u2", username: "maxi" },
 }];
+
+const SYSADMIN = makeAuthUser({ is_sysadmin: true, is_staff: true, can_create_tournaments: true });
+const ORGANIZER = makeAuthUser({ is_staff: true, can_create_tournaments: true });
+let authUser: AuthUser;
+vi.mock("../../hooks/useAuth", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../hooks/useAuth")>();
+  return { ...actual, useAuth: () => ({ user: authUser }) };
+});
 
 vi.mock("../../api/client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../api/client")>();
@@ -20,8 +33,12 @@ vi.mock("../../api/client", async (importOriginal) => {
 });
 vi.mock("../../utils/notify", () => ({ notifyError: vi.fn(), notifySuccess: vi.fn() }));
 const refetch = vi.fn();
+const useApiPaths = vi.fn();
 vi.mock("../../hooks/useApi", () => ({
-  useApi: () => ({ data: cubes, error: null, loading: false, refetch }),
+  useApi: (path: string) => {
+    useApiPaths(path);
+    return { data: cubes, error: null, loading: false, refetch };
+  },
 }));
 
 const mockFetch = vi.mocked(apiFetch);
@@ -43,13 +60,17 @@ beforeEach(() => {
   mockNotifyError.mockReset();
   refetch.mockReset();
   refetch.mockResolvedValue(null);
+  useApiPaths.mockReset();
+  authUser = SYSADMIN;
 });
 
-/** The row's action buttons: edit, then delete (the cube has no notes and no CubeCobra id). */
-function rowButtons() {
-  const row = screen.getByText(htmlName).closest("tr")!;
-  const buttons = within(row).getAllByRole("button");
-  return { edit: buttons[buttons.length - 2], remove: buttons[buttons.length - 1] };
+/** The row's action buttons (the cube has no notes and no CubeCobra id). */
+function rowButtons(name = htmlName) {
+  const row = screen.getByText(name).closest("tr")!;
+  return {
+    edit: within(row).getByRole("button", { name: de.adminCubes.editCube }),
+    remove: within(row).queryByRole("button", { name: de.common.delete }),
+  };
 }
 
 async function openEdit() {
@@ -68,7 +89,7 @@ async function openEdit() {
 async function openDelete() {
   const user = userEvent.setup();
   renderWithProviders(<AdminCubes />);
-  await user.click(rowButtons().remove);
+  await user.click(rowButtons().remove!);
   const dialog = await screen.findByRole("dialog");
   return { user, dialog, confirm: within(dialog).getByRole("button", { name: de.common.delete }) };
 }
@@ -173,5 +194,46 @@ describe("AdminCubes", () => {
 
     await act(async () => reload.resolve(null));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("searches cubes on the server", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<AdminCubes />);
+    expect(useApiPaths).toHaveBeenLastCalledWith("/cubes");
+
+    await user.type(screen.getByRole("textbox", { name: de.cubes.search }), "vin");
+
+    await waitFor(() => expect(useApiPaths).toHaveBeenLastCalledWith("/cubes?q=vin"));
+    // Only the paused search reaches the server, not every keystroke.
+    expect(useApiPaths).not.toHaveBeenCalledWith("/cubes?q=v");
+  });
+
+  it("shows the owner column", () => {
+    renderWithProviders(<AdminCubes />);
+
+    expect(screen.getByRole("columnheader", { name: de.adminCubes.owner })).toBeInTheDocument();
+    const owned = screen.getByText("Pauper").closest("tr")!;
+    expect(within(owned).getByText("maxi")).toBeInTheDocument();
+    const unowned = screen.getByText(htmlName).closest("tr")!;
+    expect(within(unowned).getAllByText("–").length).toBeGreaterThan(0);
+  });
+
+  it("links each cube to its cube page", () => {
+    renderWithProviders(<AdminCubes />);
+
+    const row = screen.getByText("Pauper").closest("tr")!;
+    expect(within(row).getByRole("link", { name: de.adminCubes.cubePage })).toHaveAttribute("href", "/cubes/c2");
+  });
+
+  it("offers delete only to sysadmins", () => {
+    const { unmount } = renderWithProviders(<AdminCubes />);
+    expect(rowButtons().remove).not.toBeNull();
+    unmount();
+
+    authUser = ORGANIZER;
+    renderWithProviders(<AdminCubes />);
+    expect(rowButtons().remove).toBeNull();
+    expect(rowButtons("Pauper").remove).toBeNull();
+    expect(rowButtons().edit).toBeInTheDocument();
   });
 });

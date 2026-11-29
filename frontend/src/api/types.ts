@@ -105,6 +105,13 @@ export interface Cube {
   image_url: string | null;
   artist: string | null;
   max_players: number | null;
+  /** Public: username only, never the real name. */
+  owner: CubeOwner | null;
+}
+
+export interface CubeOwner {
+  id: string;
+  username: string;
 }
 
 export interface CubePhoto {
