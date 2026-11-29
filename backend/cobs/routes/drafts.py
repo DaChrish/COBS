@@ -3,7 +3,7 @@ import uuid
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -316,6 +316,12 @@ async def create_draft(
     # Mark previous draft as finished
     if last_draft:
         last_draft.status = DraftStatus.FINISHED
+        # Timers of its last round must not come back if this draft is reset later
+        await db.execute(
+            update(Pod)
+            .where(Pod.draft_id == last_draft.id)
+            .values(timer_ends_at=None, timer_paused_remaining=None)
+        )
 
     # Create draft + pods + pod_players
     draft = Draft(

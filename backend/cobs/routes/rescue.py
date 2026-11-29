@@ -1,7 +1,7 @@
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from cobs.auth.dependencies import require_admin
@@ -194,6 +194,11 @@ async def reset_draft(
     new_status: str | None = None
     if previous is not None:
         previous.status = DraftStatus.ACTIVE
+        await db.execute(
+            update(Pod)
+            .where(Pod.draft_id == previous.id)
+            .values(timer_ends_at=None, timer_paused_remaining=None)
+        )
     else:
         tournament = (
             await db.execute(select(Tournament).where(Tournament.id == tournament_id))

@@ -672,6 +672,57 @@ async def _setup_swap(client: AsyncClient):
     return tid, did, ah, pod1, pod2, free
 
 
+async def _pod_timers(client: AsyncClient, tid: str, did: str) -> list[tuple]:
+    drafts = await _drafts(client, tid)
+    draft = next(d for d in drafts if d["id"] == did)
+    return [(p["timer_ends_at"], p["timer_paused_remaining"]) for p in draft["pods"]]
+
+
+async def _start_and_pause_timers(client: AsyncClient, tid: str, ah: dict, pods: list[dict]):
+    """Running timer on the first pod, paused timer on the second."""
+    for pod in pods[:2]:
+        r = await client.post(
+            f"/tournaments/{tid}/pods/{pod['id']}/timer", json={"minutes": 30}, headers=ah
+        )
+        assert r.status_code == 200, r.text
+    r = await client.post(f"/tournaments/{tid}/pods/{pods[1]['id']}/timer/pause", headers=ah)
+    assert r.status_code == 200, r.text
+
+
+class TestStaleTimers:
+    async def test_next_draft_clears_timers_of_finished_draft(self, client):
+        tid, did, ah, pods = await _setup(client)
+        assert len(pods) >= 2
+        for _ in range(3):
+            for pod in pods:
+                await _pair(client, tid, did, ah, pod["id"])
+            await _simulate(client, tid, ah)
+        # Timers of the last round are still on the pods (pairing clears them)
+        await _start_and_pause_timers(client, tid, ah, pods)
+        timers = await _pod_timers(client, tid, did)
+        assert timers[0][0] is not None and timers[1][1] is not None
+
+        draft2 = await client.post(
+            f"/tournaments/{tid}/drafts", json={"skip_photo_check": True}, headers=ah
+        )
+        assert draft2.status_code == 201, draft2.text
+
+        assert await _pod_timers(client, tid, did) == [(None, None)] * len(pods)
+
+    async def test_draft_reset_clears_timers_of_reactivated_draft(self, client):
+        tid, did, ah, pods = await _setup(client)
+        did2 = await _finish_draft_and_start_next(client, tid, did, ah, pods)
+        # Timers on the finished draft, e.g. set by mistake on the old pods
+        await _start_and_pause_timers(client, tid, ah, pods)
+        timers = await _pod_timers(client, tid, did)
+        assert timers[0][0] is not None and timers[1][1] is not None
+
+        r = await _reset_draft(client, tid, did2, ah, force=False)
+        assert r.status_code == 200, r.text
+
+        assert await _pod_timers(client, tid, did) == [(None, None)] * len(pods)
+
+
 class TestSwapCube:
     async def test_swap_to_unused_cube(self, client):
         tid, did, ah, pod1, pod2, free = await _setup_swap(client)
