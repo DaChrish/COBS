@@ -62,6 +62,7 @@ import { describeError, describeFailure } from "../../utils/errors";
 import { downloadFile } from "../../utils/download";
 import i18n from "../../i18n";
 import { JoinLinkCard } from "../../components/JoinLinkCard";
+import { TournamentOptimizerCard } from "../../components/optimizer/TournamentOptimizerCard";
 import { PhotoViewer } from "../../components/PhotoViewer";
 import { LazyImage } from "../../components/LazyImage";
 import { DropConfirmModal } from "../../components/rescue/DropConfirmModal";
@@ -246,6 +247,8 @@ function OverviewTab({
           </Table.Tr>
         </Table.Tbody>
       </Table>
+      {/* A casual tournament has one cube and no votes: nothing for the weights to do. */}
+      {!tournament.is_casual && <TournamentOptimizerCard tournamentId={tournament.id} />}
       <DownloadButton variant="light" leftSection={<IconDownload size={14} />}
         path={`/tournaments/${tournament.id}/export`} filename={`${tournament.name}.zip`}>
         {t("adminTournament.exportTournament")}

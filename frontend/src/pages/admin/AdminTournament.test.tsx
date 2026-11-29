@@ -5,7 +5,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nextProvider } from "react-i18next";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { ApiError, apiFetch } from "../../api/client";
-import type { Draft, DraftPhotoStatus, Match, PodStandings, StandingsEntry, TournamentDetail } from "../../api/types";
+import type {
+  Draft, DraftPhotoStatus, Match, OptimizerValues, PodStandings, StandingsEntry, TournamentDetail, TournamentOptimizerConfig,
+} from "../../api/types";
 import type { WSEvent } from "../../hooks/useWebSocket";
 import i18n from "../../i18n";
 import de from "../../i18n/de.json";
@@ -94,6 +96,14 @@ const POD_STANDINGS: PodStandings[] = [
   { pod_id: "d2-p1", pod_number: 1, cube_name: "Vintage", entries: [{ ...STANDINGS[0], rank: 1 }] },
 ];
 
+const OPTIMIZER_DEFAULTS: OptimizerValues = {
+  score_want: 5, score_avoid: -200, score_neutral: 0, early_round_bonus: 3,
+  lower_standing_bonus: 0.3, repeat_avoid_multiplier: 2, avoid_penalty_scaling: 1, avoid_penalty_formula: "arccot_norm",
+};
+const OPTIMIZER_CONFIG: TournamentOptimizerConfig = {
+  values: OPTIMIZER_DEFAULTS, is_default: true, defaults: OPTIMIZER_DEFAULTS,
+};
+
 const NO_PHOTOS: DraftPhotoStatus = { total_players: 2, pool_deck_ready: 0, returned_ready: 0, players: [] };
 
 /** Server state; answers come from here unless a test holds a request. */
@@ -129,6 +139,7 @@ beforeEach(() => {
     if (path === "/tournaments/t1") return tournament as never;
     if (path === "/tournaments/t1/drafts") return drafts as never;
     if (path === "/tournaments/t1/join-link") return { join_token: "tok1" } as never;
+    if (path === "/tournaments/t1/optimizer-config") return OPTIMIZER_CONFIG as never;
     if (path === "/cubes" || path.endsWith("/votes/summary")) return [] as never;
     if (path === "/tournaments/t1/standings") return STANDINGS as never;
     if (/^\/tournaments\/t1\/drafts\/[^/]+\/standings$/.test(path)) return POD_STANDINGS as never;
@@ -159,9 +170,12 @@ async function openDraftsTab() {
   return user;
 }
 
-/** The visible input of the status select (Mantine adds a hidden one with the same value). */
+/**
+ * The visible input of the status select (Mantine adds a hidden one with the same value).
+ * It is the only text box in the overview table; the optimizer card below has more.
+ */
 function statusSelect() {
-  return screen.getByRole("textbox");
+  return within(screen.getByRole("table")).getByRole("textbox");
 }
 
 function draftControl(round: number) {
@@ -841,6 +855,22 @@ describe("AdminTournament casual", () => {
     renderPage();
 
     expect(await screen.findByText(`${window.location.origin}/join/tok1`)).toBeInTheDocument();
+  });
+
+  it("shows the optimizer card in the overview", async () => {
+    renderPage();
+
+    expect(await screen.findByText(de.optimizerConfig.title)).toBeInTheDocument();
+    expect(await screen.findByRole("textbox", { name: "score_want" })).toHaveValue("5");
+  });
+
+  it("hides the optimizer card for a casual tournament", async () => {
+    tournament = casual;
+    renderPage();
+
+    await waitFor(() => expect(statusSelect()).toHaveValue("SETUP"));
+    expect(screen.queryByText(de.optimizerConfig.title)).not.toBeInTheDocument();
+    expect(calls("GET /tournaments/t1/optimizer-config")).toBe(0);
   });
 
   it("offers no second cube and no votes for a casual tournament with a cube", async () => {

@@ -374,6 +374,16 @@
     "individualSimulations": "Einzelne Simulationen"
   },
   "optimizerConfig": {
+    "title": "Optimizer-Werte",
+    "badgeDefault": "Standard",
+    "badgeCustom": "Angepasst",
+    "appliesNext": "Gelten ab dem nächsten Draft. Bestehende Drafts bleiben, wie sie sind.",
+    "save": "Speichern",
+    "saved": "Optimizer-Werte gespeichert",
+    "resetToDefault": "Auf Standard zurücksetzen",
+    "resetConfirm": "Eigene Werte verwerfen und die Standardwerte nutzen?",
+    "reset": "Zurücksetzen",
+    "saveFailed": "Optimizer-Werte konnten nicht gespeichert werden",
     "defaultValue": "Standard: {{value}}",
     "defaultSuffix": "(Standard)",
     "loadsOnSwitch": "Beim Wechsel des Turniers werden dessen Werte geladen.",

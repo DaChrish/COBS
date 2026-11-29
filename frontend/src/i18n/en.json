@@ -374,6 +374,16 @@
     "individualSimulations": "Individual Simulations"
   },
   "optimizerConfig": {
+    "title": "Optimizer values",
+    "badgeDefault": "Default",
+    "badgeCustom": "Custom",
+    "appliesNext": "Apply from the next draft on. Existing drafts stay as they are.",
+    "save": "Save",
+    "saved": "Optimizer values saved",
+    "resetToDefault": "Reset to defaults",
+    "resetConfirm": "Discard the custom values and use the defaults?",
+    "reset": "Reset",
+    "saveFailed": "Optimizer values could not be saved",
     "defaultValue": "Default: {{value}}",
     "defaultSuffix": "(default)",
     "loadsOnSwitch": "Switching the tournament loads its values.",
