@@ -12,6 +12,8 @@ import { HubPage } from "./pages/tournament/HubPage";
 import { VotePage } from "./pages/tournament/VotePage";
 import { CubeListPage } from "./pages/tournament/CubeListPage";
 import { CubeGalleryPage } from "./pages/CubeGalleryPage";
+import { CubeDirectoryPage } from "./pages/CubeDirectoryPage";
+import { CubePage } from "./pages/CubePage";
 import { DraftPage } from "./pages/tournament/DraftPage";
 import { StandingsPage } from "./pages/tournament/StandingsPage";
 import { AdminOverview } from "./pages/admin/AdminOverview";
@@ -29,6 +31,8 @@ export function App() {
         <Route path={PUBLIC_ROUTES.join} element={<JoinPage />} />
         <Route path={PUBLIC_ROUTES.joinLink} element={<JoinLinkPage />} />
         <Route path={PUBLIC_ROUTES.cubeGallery} element={<CubeGalleryPage />} />
+        <Route path={PUBLIC_ROUTES.cubes} element={<CubeDirectoryPage />} />
+        <Route path={PUBLIC_ROUTES.cubePage} element={<CubePage />} />
         <Route element={<Layout />}>
           <Route path="/" element={<AuthGuard><DashboardPage /></AuthGuard>} />
           <Route path="/account" element={<AuthGuard><AccountPage /></AuthGuard>} />

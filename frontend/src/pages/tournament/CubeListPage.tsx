@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { Link, useParams, useNavigate } from "react-router-dom";
 import {
   Container, Title, Text, Stack, Group, Center, Loader, Paper, Button, Collapse, ActionIcon, Image,
 } from "@mantine/core";
-import { IconArrowLeft, IconPhoto, IconChevronDown, IconChevronUp } from "@tabler/icons-react";
+import { IconArrowLeft, IconPhoto, IconChevronDown, IconChevronUp, IconExternalLink } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "../../hooks/useApi";
 import { MarkdownNotes } from "../../components/MarkdownNotes";
@@ -52,13 +52,18 @@ export function CubeListPage() {
                       </ActionIcon>
                     )}
                   </Group>
-                  {finished && (
-                    <Button size="xs" variant="light" leftSection={<IconPhoto size={14} />}
-                      style={{ flexShrink: 0 }}
-                      onClick={() => navigate(`/cube/${id}/${cube.cube_id}`)}>
-                      {t("cubeGallery.viewPhotos")}
-                    </Button>
-                  )}
+                  <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
+                    {finished && (
+                      <Button size="xs" variant="light" leftSection={<IconPhoto size={14} />}
+                        onClick={() => navigate(`/cube/${id}/${cube.cube_id}`)}>
+                        {t("cubeGallery.viewPhotos")}
+                      </Button>
+                    )}
+                    <ActionIcon variant="subtle" component={Link} to={`/cubes/${cube.cube_id}`}
+                      title={t("cubeGallery.cubePage")} aria-label={t("cubeGallery.cubePage")}>
+                      <IconExternalLink size={16} />
+                    </ActionIcon>
+                  </Group>
                 </Group>
                 {hasNotes && (
                   <Collapse in={isExpanded}>

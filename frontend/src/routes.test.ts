@@ -10,6 +10,11 @@ describe("isPublicPath", () => {
     expect(isPublicPath("/join")).toBe(true);
   });
 
+  it("treats the cube directory and cube pages as public", () => {
+    expect(isPublicPath("/cubes")).toBe(true);
+    expect(isPublicPath("/cubes/abc")).toBe(true);
+  });
+
   it("keeps the tournament pages protected", () => {
     expect(isPublicPath("/tournament/t1")).toBe(false);
     expect(isPublicPath("/join/tok1/extra")).toBe(false);

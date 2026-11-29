@@ -138,6 +138,51 @@ export interface CubePhotoGallery {
   players: CubePhotoPlayer[];
 }
 
+/** GET /cubes/{id}/overview: finished, non-test tournaments only. */
+export interface CubeOverview {
+  cube: {
+    id: string;
+    name: string;
+    description: string;
+    notes: string;
+    image_url: string | null;
+    artist: string | null;
+    owner: CubeOwner | null;
+  };
+  usages: CubeUsage[];
+  votes: CubeTournamentVotes[];
+  vote_totals: { desired: number; neutral: number; avoid: number };
+  /** Sorted by rank; username only, never real names. */
+  decks: CubeDeck[];
+  totals: { tournaments: number; pods: number; players: number };
+}
+
+export interface CubeUsage {
+  tournament_id: string;
+  tournament_name: string;
+  date: string;
+  draft_round: number;
+  pod_number: number;
+  player_count: number;
+}
+
+export interface CubeTournamentVotes {
+  tournament_id: string;
+  tournament_name: string;
+  desired: number;
+  neutral: number;
+  avoid: number;
+}
+
+export interface CubeDeck {
+  rank: number;
+  username: string;
+  tournament_name: string;
+  draft_round: number;
+  pod_number: number;
+  url: string;
+}
+
 export interface Vote {
   tournament_cube_id: string;
   cube_name: string;

@@ -109,7 +109,8 @@
     "confirm": "Confirm",
     "changePassword": "Change Password",
     "passwordChanged": "Password changed",
-    "passwordMismatch": "Passwords do not match"
+    "passwordMismatch": "Passwords do not match",
+    "myCubes": "My cubes"
   },
   "match": {
     "bye": "Bye — 3 Points",
@@ -159,7 +160,9 @@
     "noPhotos": "No photos for this cube yet.",
     "notAvailable": "This photo gallery is not available.",
     "copyLink": "Copy public link",
-    "linkCopied": "Link copied!"
+    "linkCopied": "Link copied!",
+    "allUsages": "All uses of this cube",
+    "cubePage": "Cube page"
   },
   "vote": {
     "myVotes": "My Votes",
@@ -375,7 +378,29 @@
     "cubePage": "Cube page"
   },
   "cubes": {
-    "search": "Search name, artist or owner"
+    "search": "Search name, artist or owner",
+    "title": "Cubes",
+    "noResults": "No cubes found."
+  },
+  "cubePage": {
+    "notFound": "This cube does not exist.",
+    "allCubes": "All cubes",
+    "owner": "Owner: {{username}}",
+    "edit": "Edit",
+    "downloadZip": "Download ZIP",
+    "noUsages": "No finished uses yet.",
+    "tournaments": "Tournaments",
+    "pods": "Pods",
+    "players": "Players",
+    "votes": "Votes",
+    "usages": "Uses",
+    "usage": "{{tournament}} · Draft {{draft}} · Pod {{pod}}",
+    "usageMeta": "{{date}} · {{count}} players",
+    "photos": "Photos",
+    "votesByTournament": "Votes per tournament",
+    "decks": "Decks",
+    "place": "Place {{rank}}",
+    "caption": "{{tournament}} · Draft {{draft}} · Pod {{pod}}"
   },
   "optimizerPlayground": {
     "title": "Optimizer Playground",

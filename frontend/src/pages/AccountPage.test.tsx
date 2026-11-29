@@ -1,8 +1,11 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, apiFetch } from "../api/client";
+import type { Cube } from "../api/types";
+import type { AuthUser } from "../hooks/useAuth";
 import de from "../i18n/de.json";
+import { makeAuthUser } from "../test/authUser";
 import { renderWithProviders } from "../test/render";
 import { AccountPage } from "./AccountPage";
 
@@ -13,8 +16,38 @@ vi.mock("../api/client", async (importOriginal) => {
 
 const mockFetch = vi.mocked(apiFetch);
 
+let authUser: AuthUser | null = makeAuthUser();
+vi.mock("../hooks/useAuth", () => ({
+  useAuth: () => ({ user: authUser }),
+}));
+
+const VINTAGE: Cube = {
+  id: "c1", cubecobra_id: null, name: "Vintage", description: "", notes: "",
+  image_url: null, artist: null, max_players: null,
+  owner: { id: "u1", username: "max" },
+};
+
+/** Answers GET /cubes?owner_id=…; the password change gets `passwordAnswer`. */
+let myCubes: Cube[];
+let passwordAnswer: unknown;
+
+function passwordCalls() {
+  return mockFetch.mock.calls.filter(([path]) => path === "/auth/change-password");
+}
+
 beforeEach(() => {
+  authUser = makeAuthUser();
+  myCubes = [];
+  passwordAnswer = { ok: true };
   mockFetch.mockReset();
+  mockFetch.mockImplementation((async (path: string) => {
+    if (path.startsWith("/cubes?owner_id=")) return myCubes;
+    if (path === "/auth/change-password") {
+      if (passwordAnswer instanceof Error) throw passwordAnswer;
+      return passwordAnswer;
+    }
+    throw new Error(`unexpected ${path}`);
+  }) as never);
 });
 
 async function fillNewPassword(password: string) {
@@ -28,7 +61,6 @@ function submit() {
 
 describe("AccountPage", () => {
   it("sends current and new password", async () => {
-    mockFetch.mockResolvedValueOnce({ ok: true });
     renderWithProviders(<AccountPage />);
 
     await userEvent.type(screen.getByLabelText(de.account.currentPassword, { exact: false }), "altes-pw");
@@ -36,8 +68,8 @@ describe("AccountPage", () => {
     await submit();
 
     expect(await screen.findByText(de.account.passwordChanged)).toBeInTheDocument();
-    expect(mockFetch).toHaveBeenCalledTimes(1);
-    const [path, options] = mockFetch.mock.calls[0];
+    expect(passwordCalls()).toHaveLength(1);
+    const [path, options] = passwordCalls()[0];
     expect(path).toBe("/auth/change-password");
     expect(options!.method).toBe("POST");
     expect(JSON.parse(options!.body as string)).toEqual({
@@ -48,19 +80,18 @@ describe("AccountPage", () => {
 
   it("hides the current password field while impersonating", async () => {
     localStorage.setItem("admin_token", "admin");
-    mockFetch.mockResolvedValueOnce({ ok: true });
     renderWithProviders(<AccountPage />);
 
     expect(screen.queryByLabelText(de.account.currentPassword, { exact: false })).not.toBeInTheDocument();
     await fillNewPassword("neues-passwort");
     await submit();
 
-    await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(1));
-    expect(JSON.parse(mockFetch.mock.calls[0][1]!.body as string)).toEqual({ new_password: "neues-passwort" });
+    await waitFor(() => expect(passwordCalls()).toHaveLength(1));
+    expect(JSON.parse(passwordCalls()[0][1]!.body as string)).toEqual({ new_password: "neues-passwort" });
   });
 
   it("shows the server message when the current password is wrong", async () => {
-    mockFetch.mockRejectedValueOnce(new ApiError(400, "Aktuelles Passwort ist falsch"));
+    passwordAnswer = new ApiError(400, "Aktuelles Passwort ist falsch");
     renderWithProviders(<AccountPage />);
 
     await userEvent.type(screen.getByLabelText(de.account.currentPassword, { exact: false }), "falsch");
@@ -79,6 +110,25 @@ describe("AccountPage", () => {
     await submit();
 
     expect(await screen.findByText(de.account.passwordTooShort)).toBeInTheDocument();
-    expect(mockFetch).not.toHaveBeenCalled();
+    expect(passwordCalls()).toHaveLength(0);
+  });
+
+  it("lists my cubes when I own some", async () => {
+    myCubes = [VINTAGE];
+    renderWithProviders(<AccountPage />);
+
+    const link = await screen.findByRole("link", { name: /Vintage/ });
+    expect(link).toHaveAttribute("href", "/cubes/c1");
+    expect(screen.getByRole("heading", { name: de.account.myCubes })).toBeInTheDocument();
+    expect(mockFetch).toHaveBeenCalledWith("/cubes?owner_id=u1");
+  });
+
+  it("hides the section without cubes", async () => {
+    renderWithProviders(<AccountPage />);
+
+    await waitFor(() => expect(mockFetch).toHaveBeenCalledWith("/cubes?owner_id=u1"));
+    // Let the (empty) answer land before checking that nothing appears.
+    await act(async () => {});
+    expect(screen.queryByRole("heading", { name: de.account.myCubes })).toBeNull();
   });
 });

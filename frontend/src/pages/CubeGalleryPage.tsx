@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import {
-  Container, Title, Text, Stack, Group, Center, Loader, Image, Button, Paper, SimpleGrid, Badge,
+  Container, Title, Text, Stack, Group, Center, Loader, Image, Button, Paper, SimpleGrid, Badge, Anchor,
 } from "@mantine/core";
 import { IconDownload } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
@@ -56,6 +56,9 @@ export function CubeGalleryPage() {
             </Button>
           )}
         </Group>
+        <Anchor component={Link} to={`/cubes/${cubeId}`} size="sm">
+          {t("cubeGallery.allUsages")}
+        </Anchor>
         {cube.notes && <MarkdownNotes>{cube.notes}</MarkdownNotes>}
 
         {withPhotos.length === 0 && <Text c="dimmed">{t("cubeGallery.noPhotos")}</Text>}

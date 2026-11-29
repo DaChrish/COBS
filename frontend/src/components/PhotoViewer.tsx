@@ -1,4 +1,4 @@
-import { Modal, Stack, Group, ActionIcon, Button, Center, Loader } from "@mantine/core";
+import { Modal, Stack, Group, ActionIcon, Button, Center, Loader, Text } from "@mantine/core";
 import { IconDownload, IconZoomIn, IconZoomOut, IconZoomReset } from "@tabler/icons-react";
 import { TransformWrapper, TransformComponent } from "react-zoom-pan-pinch";
 import { useTranslation } from "react-i18next";
@@ -7,9 +7,11 @@ import { ImageFailed, useImageStatus } from "./LazyImage";
 interface Props {
   src: string | null;
   onClose: () => void;
+  /** Shown under the photo, e.g. where it was taken. */
+  caption?: string;
 }
 
-export function PhotoViewer({ src, onClose }: Props) {
+export function PhotoViewer({ src, onClose, caption }: Props) {
   const { t } = useTranslation();
   const photo = useImageStatus(src);
   return (
@@ -32,6 +34,11 @@ export function PhotoViewer({ src, onClose }: Props) {
                   </Center>
                 )}
               </div>
+              {caption && (
+                <Text size="sm" ta="center" px="sm" pt="sm" style={{ overflowWrap: "anywhere" }}>
+                  {caption}
+                </Text>
+              )}
               <Group justify="center" gap="xs" p="sm">
                 <ActionIcon variant="light" size="lg" onClick={() => zoomOut()}><IconZoomOut size={18} /></ActionIcon>
                 <ActionIcon variant="light" size="lg" onClick={() => resetTransform()}><IconZoomReset size={18} /></ActionIcon>

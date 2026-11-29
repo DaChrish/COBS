@@ -10,6 +10,8 @@ export const PUBLIC_ROUTES = {
   join: "/join",
   joinLink: "/join/:token",
   cubeGallery: "/cube/:tournamentId/:cubeId",
+  cubes: "/cubes",
+  cubePage: "/cubes/:cubeId",
 } as const;
 
 export function isPublicPath(pathname: string): boolean {
