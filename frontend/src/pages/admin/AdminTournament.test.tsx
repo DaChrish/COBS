@@ -749,6 +749,29 @@ describe("AdminTournament standings", () => {
     expect(calls("GET /tournaments/t1/drafts")).toBe(draftsBefore + 1);
   });
 
+  it("standings tab shows a failed first load, not an empty table", async () => {
+    const failing = hold("GET /tournaments/t1/standings");
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole("tab", { name: de.adminTournament.standings }));
+    await act(async () => failing.reject(new ApiError(500, "boom")));
+
+    expect(await screen.findByText(de.standings.loadFailed)).toBeInTheDocument();
+    expect(screen.getByText("boom")).toBeInTheDocument();
+    expect(screen.queryByText(de.adminTournament.noStandings)).not.toBeInTheDocument();
+  });
+
+  it("standings tab keeps the last table on a failed reload", async () => {
+    await openStandingsTab();
+    const failing = hold("GET /tournaments/t1/standings");
+
+    await act(async () => sendEvent({ event: "match_reported", data: {} }));
+    await act(async () => failing.reject(new ApiError(500, "boom")));
+
+    expect(await screen.findByText(de.standings.loadFailed)).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: /^max/ })).toBeInTheDocument();
+  });
+
   it("standings tab does not reload on events that do not touch the standings", async () => {
     await openStandingsTab();
     const before = calls("GET /tournaments/t1/standings");

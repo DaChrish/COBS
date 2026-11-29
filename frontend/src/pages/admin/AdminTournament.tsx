@@ -1580,7 +1580,7 @@ function DraftsTab({ tournamentId, isTest, tournament, onRefetch }: {
 
 function StandingsTab({ tournamentId, standingsSignal }: { tournamentId: string; standingsSignal: number }) {
   const { t } = useTranslation();
-  const { data: standings, loading, refetch: refetchStandings } = useApi<StandingsEntry[]>(
+  const { data: standings, loading, error: standingsError, refetch: refetchStandings } = useApi<StandingsEntry[]>(
     `/tournaments/${tournamentId}/standings`
   );
   const [mode, setMode] = useState<string>("tournament");
@@ -1640,44 +1640,54 @@ function StandingsTab({ tournamentId, standingsSignal }: { tournamentId: string;
             <PodStandingsBrowser tournamentId={tournamentId} drafts={drafts} refreshKey={podRefreshKey} />
           ) : !draftsError && <Center><Loader size="sm" /></Center>}
         </>
-      ) : (!standings || standings.length === 0) ? (
-        <Text c="dimmed">{t("adminTournament.noStandings")}</Text>
       ) : (
-        <ScrollArea>
-          <Table striped highlightOnHover>
-            <Table.Thead>
-              <Table.Tr>
-                <Table.Th ta="right">#</Table.Th>
-                <Table.Th>{t("common.players")}</Table.Th>
-                <Table.Th ta="right">{t("common.points")}</Table.Th>
-                <Table.Th ta="right">W-L-D</Table.Th>
-                <Table.Th ta="right">OMW%</Table.Th>
-                <Table.Th ta="right">GW%</Table.Th>
-                <Table.Th ta="right">OGW%</Table.Th>
-              </Table.Tr>
-            </Table.Thead>
-            <Table.Tbody>
-              {standings.map((s, i) => (
-                <Table.Tr key={s.player_id} opacity={s.dropped ? 0.5 : 1}>
-                  <Table.Td ta="right">{i + 1}</Table.Td>
-                  <Table.Td fw={500}>
-                    <Group gap="xs">
-                      {s.username}
-                      {s.dropped && (
-                        <Badge color="red" size="xs">Dropped</Badge>
-                      )}
-                    </Group>
-                  </Table.Td>
-                  <Table.Td ta="right">{s.match_points}</Table.Td>
-                  <Table.Td ta="right">{s.match_wins}-{s.match_losses}-{s.match_draws}</Table.Td>
-                  <Table.Td ta="right">{(s.omw_percent * 100).toFixed(2)}%</Table.Td>
-                  <Table.Td ta="right">{(s.gw_percent * 100).toFixed(2)}%</Table.Td>
-                  <Table.Td ta="right">{(s.ogw_percent * 100).toFixed(2)}%</Table.Td>
-                </Table.Tr>
-              ))}
-            </Table.Tbody>
-          </Table>
-        </ScrollArea>
+        <>
+          {/* A failed reload keeps the last table below. */}
+          {standingsError && (
+            <Alert color="red" icon={<IconAlertTriangle size={16} />} title={t("standings.loadFailed")}>
+              {standingsError}
+            </Alert>
+          )}
+          {(!standings || standings.length === 0) ? (
+            !standingsError && <Text c="dimmed">{t("adminTournament.noStandings")}</Text>
+          ) : (
+            <ScrollArea>
+              <Table striped highlightOnHover>
+                <Table.Thead>
+                  <Table.Tr>
+                    <Table.Th ta="right">#</Table.Th>
+                    <Table.Th>{t("common.players")}</Table.Th>
+                    <Table.Th ta="right">{t("common.points")}</Table.Th>
+                    <Table.Th ta="right">W-L-D</Table.Th>
+                    <Table.Th ta="right">OMW%</Table.Th>
+                    <Table.Th ta="right">GW%</Table.Th>
+                    <Table.Th ta="right">OGW%</Table.Th>
+                  </Table.Tr>
+                </Table.Thead>
+                <Table.Tbody>
+                  {standings.map((s, i) => (
+                    <Table.Tr key={s.player_id} opacity={s.dropped ? 0.5 : 1}>
+                      <Table.Td ta="right">{i + 1}</Table.Td>
+                      <Table.Td fw={500}>
+                        <Group gap="xs">
+                          {s.username}
+                          {s.dropped && (
+                            <Badge color="red" size="xs">Dropped</Badge>
+                          )}
+                        </Group>
+                      </Table.Td>
+                      <Table.Td ta="right">{s.match_points}</Table.Td>
+                      <Table.Td ta="right">{s.match_wins}-{s.match_losses}-{s.match_draws}</Table.Td>
+                      <Table.Td ta="right">{(s.omw_percent * 100).toFixed(2)}%</Table.Td>
+                      <Table.Td ta="right">{(s.gw_percent * 100).toFixed(2)}%</Table.Td>
+                      <Table.Td ta="right">{(s.ogw_percent * 100).toFixed(2)}%</Table.Td>
+                    </Table.Tr>
+                  ))}
+                </Table.Tbody>
+              </Table>
+            </ScrollArea>
+          )}
+        </>
       )}
     </Stack>
   );

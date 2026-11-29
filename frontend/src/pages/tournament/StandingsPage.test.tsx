@@ -200,6 +200,33 @@ describe("StandingsPage", () => {
     expect(screen.getByRole("radio", { name: "Draft 1" })).toBeChecked();
   });
 
+  it("shows a failed load of the tournament table", async () => {
+    const base = mockFetch.getMockImplementation()!;
+    mockFetch.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path === "/tournaments/t1/standings") throw new ApiError(500, "boom");
+      return base(path, init);
+    });
+    renderPage();
+
+    expect(await screen.findByText(de.standings.loadFailed)).toBeInTheDocument();
+    expect(screen.getByText("boom")).toBeInTheDocument();
+  });
+
+  it("keeps the last tournament table on a failed reload", async () => {
+    renderPage();
+    await screen.findByRole("cell", { name: "anna" });
+    const base = mockFetch.getMockImplementation()!;
+    mockFetch.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path === "/tournaments/t1/standings") throw new ApiError(500, "boom");
+      return base(path, init);
+    });
+
+    await act(async () => sendEvent({ event: "match_reported", data: {} }));
+
+    expect(await screen.findByText(de.standings.loadFailed)).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "anna" })).toBeInTheDocument();
+  });
+
   it("renders after loading without a hook-order error", async () => {
     const consoleError = vi.spyOn(console, "error");
     const standings = deferred<StandingsEntry[]>();

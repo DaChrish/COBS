@@ -16,7 +16,7 @@ export function StandingsPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { t } = useTranslation();
-  const { data: standings, loading, refetch: refetchStandings } = useApi<StandingsEntry[]>(`/tournaments/${id}/standings`);
+  const { data: standings, loading, error: standingsError, refetch: refetchStandings } = useApi<StandingsEntry[]>(`/tournaments/${id}/standings`);
   const { data: tournament } = useApi<TournamentDetail>(`/tournaments/${id}`);
   const [mode, setMode] = useState<string>("tournament");
   // The drafts load only once the pod view was chosen.
@@ -63,6 +63,12 @@ export function StandingsPage() {
               refreshKey={podRefreshKey} />
           ) : !draftsError && <Center><Loader size="sm" /></Center>}
         </>
+      )}
+      {mode === "tournament" && standingsError && (
+        // A failed reload keeps the last table below.
+        <Alert color="red" icon={<IconAlertCircle size={20} />} mb="md" title={t("standings.loadFailed")}>
+          {standingsError}
+        </Alert>
       )}
       {mode === "tournament" && (
         <ScrollArea>
