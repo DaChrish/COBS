@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from cobs.auth.dependencies import get_current_user, require_admin
+from cobs.auth.dependencies import get_current_user, require_tournament_manager
 from cobs.config import settings
 from cobs.database import get_db
 from cobs.models.draft import Draft, Pod, PodPlayer
@@ -200,7 +200,7 @@ async def get_my_photos(
 async def draft_photo_status(
     tournament_id: uuid.UUID,
     draft_id: uuid.UUID,
-    admin: User = Depends(require_admin),
+    user: User = Depends(require_tournament_manager),
     db: AsyncSession = Depends(get_db),
 ):
     # Verify draft exists

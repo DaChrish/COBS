@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from cobs.auth.dependencies import require_admin
+from cobs.auth.dependencies import require_tournament_manager
 from cobs.database import get_db
 from cobs.logic.ws_manager import manager
 from cobs.models.draft import Draft, Pod
@@ -62,7 +62,7 @@ async def set_timer(
     tournament_id: uuid.UUID,
     pod_id: uuid.UUID,
     body: TimerSetRequest,
-    admin: User = Depends(require_admin),
+    user: User = Depends(require_tournament_manager),
     db: AsyncSession = Depends(get_db),
 ):
     pod = await _load_pod_in_tournament(tournament_id, pod_id, db)
@@ -80,7 +80,7 @@ async def set_timer(
 async def pause_timer(
     tournament_id: uuid.UUID,
     pod_id: uuid.UUID,
-    admin: User = Depends(require_admin),
+    user: User = Depends(require_tournament_manager),
     db: AsyncSession = Depends(get_db),
 ):
     pod = await _load_pod_in_tournament(tournament_id, pod_id, db)
@@ -101,7 +101,7 @@ async def pause_timer(
 async def resume_timer(
     tournament_id: uuid.UUID,
     pod_id: uuid.UUID,
-    admin: User = Depends(require_admin),
+    user: User = Depends(require_tournament_manager),
     db: AsyncSession = Depends(get_db),
 ):
     pod = await _load_pod_in_tournament(tournament_id, pod_id, db)
@@ -119,7 +119,7 @@ async def adjust_timer(
     tournament_id: uuid.UUID,
     pod_id: uuid.UUID,
     body: TimerAdjustRequest,
-    admin: User = Depends(require_admin),
+    user: User = Depends(require_tournament_manager),
     db: AsyncSession = Depends(get_db),
 ):
     pod = await _load_pod_in_tournament(tournament_id, pod_id, db)

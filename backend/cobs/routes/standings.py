@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from cobs.auth.dependencies import require_admin
+from cobs.auth.dependencies import require_tournament_manager
 from cobs.database import get_db
 from cobs.logic.pdf import generate_standings_pdf
 from cobs.logic.standings import StandingsEntry, assign_ranks, calculate_standings
@@ -102,7 +102,7 @@ async def get_standings(
 @router.get("/pdf")
 async def get_standings_pdf(
     tournament_id: uuid.UUID,
-    admin: User = Depends(require_admin),
+    user: User = Depends(require_tournament_manager),
     db: AsyncSession = Depends(get_db),
 ):
     # Load tournament

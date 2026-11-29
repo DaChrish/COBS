@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from cobs.auth.dependencies import get_current_user, require_admin
+from cobs.auth.dependencies import get_current_user, require_tournament_manager
 from cobs.database import get_db
 from cobs.logic.pdf import generate_pairings_pdf
 from cobs.logic.points import reaggregate_player_points
@@ -95,7 +95,7 @@ async def generate_pairings(
     tournament_id: uuid.UUID,
     draft_id: uuid.UUID,
     body: PairingsRequest = PairingsRequest(),
-    admin: User = Depends(require_admin),
+    user: User = Depends(require_tournament_manager),
     db: AsyncSession = Depends(get_db),
 ):
     """Generate Swiss pairings for the next round within each pod."""
@@ -261,7 +261,7 @@ async def generate_pod_pairings(
     draft_id: uuid.UUID,
     pod_id: uuid.UUID,
     body: PairingsRequest = PairingsRequest(),
-    admin: User = Depends(require_admin),
+    user: User = Depends(require_tournament_manager),
     db: AsyncSession = Depends(get_db),
 ):
     """Generate Swiss pairings for the next round in a single pod."""
@@ -537,7 +537,7 @@ async def resolve_match(
     draft_id: uuid.UUID,
     match_id: uuid.UUID,
     body: MatchResolveRequest,
-    admin: User = Depends(require_admin),
+    user: User = Depends(require_tournament_manager),
     db: AsyncSession = Depends(get_db),
 ):
     """Admin resolves a match conflict or manually sets/edits result."""
@@ -759,7 +759,7 @@ async def _match_to_response(match: Match, db: AsyncSession) -> MatchResponse:
 async def get_pairings_pdf(
     tournament_id: uuid.UUID,
     draft_id: uuid.UUID,
-    admin: User = Depends(require_admin),
+    user: User = Depends(require_tournament_manager),
     db: AsyncSession = Depends(get_db),
 ):
     # Load tournament

@@ -11,7 +11,12 @@ from cobs.auth.jwt import hash_password
 from cobs.database import get_db
 from cobs.logic.areas import get_default_area
 from cobs.models.cube import Cube, TournamentCube
-from cobs.models.tournament import Tournament, TournamentPlayer, TournamentStatus
+from cobs.models.tournament import (
+    Tournament,
+    TournamentPlayer,
+    TournamentStatus,
+    TournamentTeamMember,
+)
 from cobs.models.user import User
 from cobs.models.vote import CubeVote, VoteType
 from cobs.routes.tournaments import _generate_join_code
@@ -67,6 +72,8 @@ async def create_test_tournament(
     )
     db.add(tournament)
     await db.flush()
+    # Whoever creates the tournament is in its team.
+    db.add(TournamentTeamMember(tournament_id=tournament.id, user_id=admin.id))
 
     # Link cubes
     tournament_cubes: list[TournamentCube] = []

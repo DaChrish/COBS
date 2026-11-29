@@ -14,14 +14,18 @@ class TournamentCreate(BaseModel):
     max_rounds: MaxRounds = 3
     cube_ids: list[uuid.UUID] = []
     is_casual: bool = False
+    # Omitted: sysadmins get the default area, others their only area with a role.
+    area_id: uuid.UUID | None = None
 
 
 class TournamentUpdate(BaseModel):
     name: TournamentName | None = None
     status: TournamentStatus | None = None
     max_rounds: MaxRounds | None = None
+    # Moving a tournament to another area: sysadmins only.
+    area_id: uuid.UUID | None = None
 
-    @field_validator("name", "status", "max_rounds")
+    @field_validator("name", "status", "max_rounds", "area_id")
     @classmethod
     def _not_null(cls, value):
         # Omitting a field leaves it unchanged; an explicit null would write NULL
@@ -42,6 +46,8 @@ class TournamentResponse(BaseModel):
     seed: int | None = None
     player_count: int = 0
     cube_count: int = 0
+    area_id: uuid.UUID
+    area_name: str
 
     model_config = {"from_attributes": True}
 

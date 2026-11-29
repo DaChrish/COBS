@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from cobs.auth.dependencies import require_admin
+from cobs.auth.dependencies import require_tournament_manager
 from cobs.database import get_db
 from cobs.logic.batch_simulator import simulate_real_vote_rounds
 from cobs.logic.optimizer import CubeInput, PlayerInput, is_infeasible, optimize_pods
@@ -34,7 +34,7 @@ router = APIRouter(prefix="/tournaments/{tournament_id}", tags=["simulations"])
 async def simulate_draft(
     tournament_id: uuid.UUID,
     body: SimulateDraftRequest = SimulateDraftRequest(),
-    admin: User = Depends(require_admin),
+    user: User = Depends(require_tournament_manager),
     db: AsyncSession = Depends(get_db),
 ):
     """Run the optimizer without creating a real draft. Persists result as a Simulation."""
@@ -223,7 +223,7 @@ async def simulate_draft(
 async def simulate_draft_multi(
     tournament_id: uuid.UUID,
     body: SimulateMultiRoundRequest = SimulateMultiRoundRequest(),
-    admin: User = Depends(require_admin),
+    user: User = Depends(require_tournament_manager),
     db: AsyncSession = Depends(get_db),
 ):
     """Chain several draft rounds with real votes and random results between.
@@ -350,7 +350,7 @@ async def simulate_draft_multi(
 @router.get("/simulations", response_model=list[SimulationResponse])
 async def list_simulations(
     tournament_id: uuid.UUID,
-    admin: User = Depends(require_admin),
+    user: User = Depends(require_tournament_manager),
     db: AsyncSession = Depends(get_db),
 ):
     """List all simulations for a tournament."""
@@ -385,7 +385,7 @@ async def list_simulations(
 async def delete_simulation(
     tournament_id: uuid.UUID,
     simulation_id: uuid.UUID,
-    admin: User = Depends(require_admin),
+    user: User = Depends(require_tournament_manager),
     db: AsyncSession = Depends(get_db),
 ):
     """Delete a simulation."""

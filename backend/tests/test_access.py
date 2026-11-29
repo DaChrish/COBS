@@ -17,7 +17,7 @@ from cobs.auth.dependencies import (
     require_sysadmin,
     require_tournament_manager,
 )
-from cobs.auth.jwt import decode_access_token
+from cobs.auth.jwt import create_access_token, decode_access_token
 from cobs.config import settings
 from cobs.models.cube import Cube
 from cobs.models.tournament import TournamentTeamMember
@@ -104,6 +104,12 @@ async def test_can_manage_unknown_tournament_is_none(db_session: AsyncSession):
     w = await build_world(db_session)
     user = await _user(db_session, w.ids["lead_a"])
     assert await permissions.can_manage_tournament(db_session, user, uuid.uuid4()) is None
+
+
+async def test_can_manage_tournament_guest_is_false_without_query(db_session: AsyncSession):
+    w = await build_world(db_session)
+    guest = await _user(db_session, w.ids["guest"])
+    assert await permissions.can_manage_tournament(db_session, guest, uuid.uuid4()) is False
 
 
 async def test_managed_tournament_ids(db_session: AsyncSession):
@@ -199,6 +205,14 @@ async def test_impersonation_ends_when_sysadmin_role_removed(client: AsyncClient
     await db_session.commit()
 
     r = await client.get("/auth/me", headers=imp_headers)
+    assert (r.status_code, r.json()["detail"]) == (401, "Invalid token")
+
+
+async def test_impersonation_of_vanished_user_is_invalid(client: AsyncClient, db_session: AsyncSession):
+    """No silent fallback to the sysadmin's own rights when the target is gone."""
+    w = await build_world(db_session)
+    token = create_access_token(w.ids["sys"], impersonating=str(uuid.uuid4()))
+    r = await client.get("/auth/me", headers={"Authorization": f"Bearer {token}"})
     assert (r.status_code, r.json()["detail"]) == (401, "Invalid token")
 
 

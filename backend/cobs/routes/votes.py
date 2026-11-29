@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
-from cobs.auth.dependencies import get_current_user, require_admin
+from cobs.auth.dependencies import get_current_user, require_tournament_manager
 from cobs.database import get_db
 from cobs.models.cube import Cube, TournamentCube
 from cobs.models.tournament import Tournament, TournamentPlayer, TournamentStatus
@@ -52,7 +52,7 @@ async def get_votes(
 @router.get("/summary", response_model=list[CubeVoteSummary])
 async def get_vote_summary(
     tournament_id: uuid.UUID,
-    admin: User = Depends(require_admin),
+    user: User = Depends(require_tournament_manager),
     db: AsyncSession = Depends(get_db),
 ):
     """Get vote summary for all cubes in tournament (admin only)."""

@@ -9,20 +9,32 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from cobs.auth.dependencies import get_current_user, require_admin
+from cobs.auth import permissions
+from cobs.auth.dependencies import (
+    get_current_user,
+    require_organizer,
+    require_staff,
+    require_tournament_manager,
+)
 from cobs.auth.jwt import create_access_token, hash_password, verify_password
 from cobs.database import get_db
-from cobs.logic.areas import get_default_area
+from cobs.logic.areas import resolve_area_for_create
 from cobs.logic.players import (
     add_player_to_tournament,
     broadcast_player_joined,
     find_player,
     registration_open,
 )
+from cobs.models.area import Area
 from cobs.models.base import new_join_token
 from cobs.models.cube import Cube, TournamentCube
 from cobs.models.draft import Draft
-from cobs.models.tournament import Tournament, TournamentPlayer, TournamentStatus
+from cobs.models.tournament import (
+    Tournament,
+    TournamentPlayer,
+    TournamentStatus,
+    TournamentTeamMember,
+)
 from cobs.models.user import User
 from cobs.models.vote import CubeVote, VoteType
 from cobs.routes.auth import find_user_by_login_name, username_taken
@@ -47,12 +59,19 @@ def _generate_join_code() -> str:
 
 @router.get("", response_model=list[TournamentResponse])
 async def list_tournaments(
-    admin: User = Depends(require_admin),
+    user: User = Depends(require_staff),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(
-        select(Tournament).order_by(Tournament.created_at.desc())
+    """Sysadmins see all tournaments, everyone else the ones they manage."""
+    query = (
+        select(Tournament)
+        .options(selectinload(Tournament.area))
+        .order_by(Tournament.created_at.desc())
     )
+    managed = await permissions.managed_tournament_ids(db, user)
+    if managed is not None:
+        query = query.where(Tournament.id.in_(managed))
+    result = await db.execute(query)
     tournaments = result.scalars().all()
 
     responses = []
@@ -75,6 +94,8 @@ async def list_tournaments(
                 seed=t.seed,
                 player_count=player_count or 0,
                 cube_count=cube_count or 0,
+                area_id=t.area_id,
+                area_name=t.area.name,
             )
         )
     return responses
@@ -83,7 +104,7 @@ async def list_tournaments(
 @router.post("", response_model=TournamentResponse, status_code=201)
 async def create_tournament(
     body: TournamentCreate,
-    admin: User = Depends(require_admin),
+    user: User = Depends(require_organizer),
     db: AsyncSession = Depends(get_db),
 ):
     if body.is_casual and len(body.cube_ids) != 1:
@@ -91,15 +112,19 @@ async def create_tournament(
             status_code=422, detail="cube_ids: Casual-Turnier braucht genau einen Cube"
         )
 
+    area = await resolve_area_for_create(db, user, body.area_id)
+    area_id, area_name = area.id, area.name
     tournament = Tournament(
         name=body.name,
         max_rounds=body.max_rounds,
         join_code=_generate_join_code(),
         is_casual=body.is_casual,
-        area_id=(await get_default_area(db)).id,
+        area_id=area_id,
     )
     db.add(tournament)
     await db.flush()
+    # Whoever creates the tournament is in its team.
+    db.add(TournamentTeamMember(tournament_id=tournament.id, user_id=user.id))
 
     for cube_id in body.cube_ids:
         result = await db.execute(select(Cube).where(Cube.id == cube_id))
@@ -123,6 +148,8 @@ async def create_tournament(
         seed=tournament.seed,
         player_count=0,
         cube_count=len(body.cube_ids),
+        area_id=area_id,
+        area_name=area_name,
     )
 
 
@@ -135,7 +162,7 @@ async def my_tournaments(
     result = await db.execute(
         select(TournamentPlayer)
         .where(TournamentPlayer.user_id == user.id)
-        .options(selectinload(TournamentPlayer.tournament))
+        .options(selectinload(TournamentPlayer.tournament).selectinload(Tournament.area))
     )
     tps = result.scalars().all()
 
@@ -152,6 +179,7 @@ async def my_tournaments(
             id=t.id, name=t.name, status=t.status, join_code=t.join_code,
             max_rounds=t.max_rounds, is_test=t.is_test, is_casual=t.is_casual, seed=t.seed,
             player_count=player_count or 0, cube_count=cube_count or 0,
+            area_id=t.area_id, area_name=t.area.name,
         ))
     return responses
 
@@ -167,6 +195,7 @@ async def get_tournament(
         .options(
             selectinload(Tournament.players).selectinload(TournamentPlayer.user),
             selectinload(Tournament.tournament_cubes).selectinload(TournamentCube.cube),
+            selectinload(Tournament.area),
         )
     )
     tournament = result.scalar_one_or_none()
@@ -212,6 +241,8 @@ async def get_tournament(
         seed=tournament.seed,
         player_count=len(players),
         cube_count=len(cubes),
+        area_id=tournament.area_id,
+        area_name=tournament.area.name,
         players=players,
         cubes=cubes,
     )
@@ -221,7 +252,7 @@ async def get_tournament(
 async def update_tournament(
     tournament_id: uuid.UUID,
     body: TournamentUpdate,
-    admin: User = Depends(require_admin),
+    user: User = Depends(require_tournament_manager),
     db: AsyncSession = Depends(get_db),
 ):
     result = await db.execute(
@@ -230,6 +261,12 @@ async def update_tournament(
     tournament = result.scalar_one_or_none()
     if not tournament:
         raise HTTPException(status_code=404, detail="Tournament not found")
+
+    if "area_id" in body.model_fields_set:
+        if not permissions.is_sysadmin(user):
+            raise HTTPException(status_code=403, detail="Nur Sysadmins verschieben Turniere")
+        if await db.get(Area, body.area_id) is None:
+            raise HTTPException(status_code=404, detail="Bereich nicht gefunden")
 
     if tournament.is_casual and body.status == TournamentStatus.VOTING:
         raise HTTPException(status_code=400, detail="Casual-Turnier hat kein Voting")
@@ -249,6 +286,7 @@ async def update_tournament(
 
     await db.commit()
     await db.refresh(tournament)
+    await db.refresh(tournament, ["area"])
 
     if body.status:
         await manager.broadcast(str(tournament_id), "status_changed", {"status": tournament.status.value})
@@ -271,6 +309,8 @@ async def update_tournament(
         seed=tournament.seed,
         player_count=player_count or 0,
         cube_count=cube_count or 0,
+        area_id=tournament.area_id,
+        area_name=tournament.area.name,
     )
 
 
@@ -379,7 +419,7 @@ async def join_tournament_authenticated(
 @router.get("/{tournament_id}/join-link", response_model=JoinLinkToken)
 async def get_join_link(
     tournament_id: uuid.UUID,
-    admin: User = Depends(require_admin),
+    user: User = Depends(require_tournament_manager),
     db: AsyncSession = Depends(get_db),
 ):
     tournament = await db.get(Tournament, tournament_id)
@@ -391,7 +431,7 @@ async def get_join_link(
 @router.post("/{tournament_id}/join-link/rotate", response_model=JoinLinkToken)
 async def rotate_join_link(
     tournament_id: uuid.UUID,
-    admin: User = Depends(require_admin),
+    user: User = Depends(require_tournament_manager),
     db: AsyncSession = Depends(get_db),
 ):
     """Replace the join link; the old one stops working at once. Existing
@@ -422,7 +462,9 @@ async def drop_player(
     if not tp:
         raise HTTPException(status_code=404, detail="Player not found")
 
-    if tp.user_id != user.id and not user.is_sysadmin:
+    if tp.user_id != user.id and not await permissions.can_manage_tournament(
+        db, user, tournament_id
+    ):
         raise HTTPException(status_code=403, detail="Not allowed")
 
     tp.dropped = True
@@ -441,7 +483,7 @@ class AddCubeRequest(PydanticBaseModel):
 async def add_cube_to_tournament(
     tournament_id: uuid.UUID,
     body: AddCubeRequest,
-    admin: User = Depends(require_admin),
+    user: User = Depends(require_tournament_manager),
     db: AsyncSession = Depends(get_db),
 ):
     result = await db.execute(select(Tournament).where(Tournament.id == tournament_id))
@@ -495,7 +537,7 @@ async def add_cube_to_tournament(
 async def remove_cube_from_tournament(
     tournament_id: uuid.UUID,
     cube_id: uuid.UUID,
-    admin: User = Depends(require_admin),
+    user: User = Depends(require_tournament_manager),
     db: AsyncSession = Depends(get_db),
 ):
     result = await db.execute(

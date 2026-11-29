@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from cobs.auth.dependencies import require_admin
+from cobs.auth.dependencies import require_tournament_manager
 from cobs.database import get_db
 from cobs.logic.points import count_reported, reaggregate_players
 from cobs.logic.ws_manager import manager
@@ -61,7 +61,7 @@ async def reset_round(
     draft_id: uuid.UUID,
     pod_id: uuid.UUID,
     body: ConfirmRequest,
-    admin: User = Depends(require_admin),
+    user: User = Depends(require_tournament_manager),
     db: AsyncSession = Depends(get_db),
 ):
     """Delete the last swiss round of a pod and recompute the stored points."""
@@ -124,7 +124,7 @@ async def reset_draft(
     tournament_id: uuid.UUID,
     draft_id: uuid.UUID,
     body: ConfirmRequest,
-    admin: User = Depends(require_admin),
+    user: User = Depends(require_tournament_manager),
     db: AsyncSession = Depends(get_db),
 ):
     """Delete the latest draft with its pods and matches; refuse if it has photos."""
@@ -223,7 +223,7 @@ async def swap_pod_cube(
     draft_id: uuid.UUID,
     pod_id: uuid.UUID,
     body: PodCubeChange,
-    admin: User = Depends(require_admin),
+    user: User = Depends(require_tournament_manager),
     db: AsyncSession = Depends(get_db),
 ):
     """Give a pod another cube of the tournament; swap with the pod that had it."""

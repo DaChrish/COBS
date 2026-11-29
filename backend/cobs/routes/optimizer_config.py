@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from cobs.auth.dependencies import require_admin
+from cobs.auth.dependencies import require_admin, require_tournament_manager
 from cobs.database import get_db
 from cobs.logic.optimizer_settings import settings_for, stored_value
 from cobs.models.tournament import Tournament
@@ -42,7 +42,7 @@ def _response(tournament: Tournament) -> OptimizerConfigResponse:
 )
 async def get_tournament_optimizer_config(
     tournament_id: uuid.UUID,
-    admin: User = Depends(require_admin),
+    user: User = Depends(require_tournament_manager),
     db: AsyncSession = Depends(get_db),
 ):
     tournament = await _load_tournament(db, tournament_id)
@@ -56,7 +56,7 @@ async def get_tournament_optimizer_config(
 async def put_tournament_optimizer_config(
     tournament_id: uuid.UUID,
     body: OptimizerSettings,
-    admin: User = Depends(require_admin),
+    user: User = Depends(require_tournament_manager),
     db: AsyncSession = Depends(get_db),
 ):
     """Replace the tournament's whole set; every field must be sent."""
@@ -79,7 +79,7 @@ async def put_tournament_optimizer_config(
 )
 async def delete_tournament_optimizer_config(
     tournament_id: uuid.UUID,
-    admin: User = Depends(require_admin),
+    user: User = Depends(require_tournament_manager),
     db: AsyncSession = Depends(get_db),
 ):
     """Back to the shared defaults."""

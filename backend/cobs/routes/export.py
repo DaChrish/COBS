@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from cobs.auth.dependencies import require_admin
+from cobs.auth.dependencies import require_tournament_manager
 from cobs.config import settings
 from cobs.database import get_db
 from cobs.logic.pdf import generate_pods_pdf, generate_results_pdf, generate_standings_pdf
@@ -262,7 +262,7 @@ async def _build_draft_zip_content(
 async def export_draft(
     tournament_id: uuid.UUID,
     draft_id: uuid.UUID,
-    admin: User = Depends(require_admin),
+    user: User = Depends(require_tournament_manager),
     db: AsyncSession = Depends(get_db),
 ):
     """Export a single draft as a ZIP file with PDFs and photos."""
@@ -317,7 +317,7 @@ async def export_draft(
 @router.get("/tournaments/{tournament_id}/export")
 async def export_tournament(
     tournament_id: uuid.UUID,
-    admin: User = Depends(require_admin),
+    user: User = Depends(require_tournament_manager),
     db: AsyncSession = Depends(get_db),
 ):
     """Export entire tournament as a ZIP file with all drafts, PDFs, and photos."""

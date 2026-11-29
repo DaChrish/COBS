@@ -66,9 +66,13 @@ async def get_current_user(
             select(User).where(User.id == uuid.UUID(impersonating_id))
         )
         impersonated = result.scalar_one_or_none()
-        if impersonated:
-            impersonated._real_admin_id = uuid.UUID(user_id)  # type: ignore[attr-defined]
-            user = impersonated
+        if impersonated is None:
+            # Never fall back to the sysadmin's own rights.
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token"
+            )
+        impersonated._real_admin_id = uuid.UUID(user_id)  # type: ignore[attr-defined]
+        user = impersonated
 
     if user.is_guest:
         _check_guest_scope(user, request)

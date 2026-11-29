@@ -7,7 +7,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from cobs.auth.dependencies import require_admin
+from cobs.auth.dependencies import require_tournament_manager
 from cobs.logic.ws_manager import manager
 from cobs.database import get_db
 from cobs.logic.optimizer import CubeInput, PlayerInput, is_infeasible, optimize_pods
@@ -31,7 +31,7 @@ router = APIRouter(prefix="/tournaments/{tournament_id}/drafts", tags=["drafts"]
 async def get_pods_pdf(
     tournament_id: uuid.UUID,
     draft_id: uuid.UUID,
-    admin: User = Depends(require_admin),
+    user: User = Depends(require_tournament_manager),
     db: AsyncSession = Depends(get_db),
 ):
     """Generate pods overview PDF with table numbers and seats."""
@@ -130,7 +130,7 @@ async def get_draft(
 async def create_draft(
     tournament_id: uuid.UUID,
     body: DraftCreate = DraftCreate(),
-    admin: User = Depends(require_admin),
+    user: User = Depends(require_tournament_manager),
     db: AsyncSession = Depends(get_db),
 ):
     # Load tournament

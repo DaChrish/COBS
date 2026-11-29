@@ -83,16 +83,16 @@ async def can_manage_tournament(
 ) -> bool | None:
     """True if the user manages the tournament; None if the tournament does not exist.
 
-    Sysadmins get True without a query. Otherwise at most two queries: the
-    tournament's area, then team row or LEAD row in that area.
+    Sysadmins get True and guests False, both without a query. Otherwise at most
+    two queries: the tournament's area, then team row or LEAD row in that area.
     """
     if is_sysadmin(user):
         return True
+    if user.is_guest:
+        return False
     area_id = await db.scalar(select(Tournament.area_id).where(Tournament.id == tournament_id))
     if area_id is None:
         return None
-    if user.is_guest:
-        return False
     in_team = exists().where(
         TournamentTeamMember.tournament_id == tournament_id,
         TournamentTeamMember.user_id == user.id,
