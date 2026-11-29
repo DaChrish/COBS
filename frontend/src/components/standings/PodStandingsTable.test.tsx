@@ -161,7 +161,7 @@ describe("PodStandingsTable on a phone", () => {
     const headers = screen.getAllByRole("columnheader");
     expect(headers).toHaveLength(7);
     for (const header of headers) expect(header).toHaveStyle({ whiteSpace: "nowrap" });
-    expect(screen.getByText("abcdefghijklmnopqrst").getAttribute("style")).toContain("max-width: calc(5.625rem");
+    expect(screen.getByText("abcdefghijklmnopqrst").getAttribute("style")).toContain("max-width: calc(4.875rem");
     expect(screen.getByRole("table").getAttribute("style")).toContain("--table-horizontal-spacing: calc(0.25rem");
   });
 
