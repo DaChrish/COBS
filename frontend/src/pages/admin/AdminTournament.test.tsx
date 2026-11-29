@@ -899,6 +899,42 @@ describe("AdminTournament casual", () => {
     expect(await screen.findByRole("dialog", { name: "max" })).toBeInTheDocument();
   });
 
+  it("casual drafts tab loads neither votes nor photo status", async () => {
+    tournament = { ...casual, status: "DRAFTING" } as TournamentDetail;
+    drafts = [draft("d1", 1)];
+    await openDraftsTab();
+
+    expect(await screen.findByRole("button", { name: de.adminTournament.pairings })).toBeInTheDocument();
+    await waitFor(() => expect(calls("GET /tournaments/t1/drafts/d1/matches")).toBe(1));
+    expect(calls("GET /tournaments/t1/votes/summary")).toBe(0);
+    expect(calls("GET /tournaments/t1/drafts/d1/photos/status")).toBe(0);
+  });
+
+  it("generating a draft reloads the tournament, so its new status shows", async () => {
+    tournament = casual;
+    await openDraftsTab();
+    const button = await screen.findByRole("button", { name: de.adminTournament.generateDraft });
+    const before = calls("GET /tournaments/t1");
+
+    drafts = [draft("d1", 1)];
+    tournament = { ...casual, status: "DRAFTING" } as TournamentDetail;
+    fireEvent.click(button);
+
+    await waitFor(() => expect(calls("GET /tournaments/t1")).toBe(before + 1));
+    await waitFor(() => expect(button).toBeEnabled());
+  });
+
+  it("status_changed reloads the tournament", async () => {
+    tournament = casual;
+    renderPage();
+    await screen.findByText(`${window.location.origin}/join/tok1`);
+    const before = calls("GET /tournaments/t1");
+
+    await act(async () => sendEvent({ event: "status_changed", data: { status: "DRAFTING" } }));
+
+    await waitFor(() => expect(calls("GET /tournaments/t1")).toBe(before + 1));
+  });
+
   it("casual players tab loads no votes and has no votes column", async () => {
     tournament = casual;
     await openPlayersTab();

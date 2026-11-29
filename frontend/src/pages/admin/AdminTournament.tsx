@@ -723,7 +723,10 @@ function DraftsTab({ tournamentId, isTest, tournament, onRefetch }: {
   const [settingTimer, setSettingTimer] = useState<string | null>(null);
 
   const [confirmCancelTimer, setConfirmCancelTimer] = useState<Pod | null>(null);
-  const { data: voteSummary } = useApi<CubeVoteSummary[]>(`/tournaments/${tournamentId}/votes/summary`);
+  // Casual tournaments have no voting.
+  const { data: voteSummary } = useApi<CubeVoteSummary[]>(
+    tournament.is_casual ? null : `/tournaments/${tournamentId}/votes/summary`
+  );
 
   const playerAllVotes = useMemo(() => {
     if (!voteSummary) return {};
@@ -796,7 +799,7 @@ function DraftsTab({ tournamentId, isTest, tournament, onRefetch }: {
 
   // Photo status and matches per draft; live events reload only the affected draft.
   const { photoStatus, matchesByDraft, reloadDraft, reloadAllDrafts, forgetDraft, handleEvent } =
-    useDraftDetails(tournamentId, drafts, refetch);
+    useDraftDetails(tournamentId, drafts, refetch, { photos: !tournament.is_casual });
   // Casual tournaments have no photos: no photo status, previews or simulation.
   const casual = tournament.is_casual;
   useWebSocket(tournamentId, handleEvent);
@@ -868,7 +871,8 @@ function DraftsTab({ tournamentId, isTest, tournament, onRefetch }: {
         method: "POST",
         body: JSON.stringify({ skip_photo_check: skipPhotoCheck }),
       });
-      await awaitRefresh(refetch());
+      // The first draft moves the tournament to DRAFTING.
+      await awaitRefresh(refetch(), onRefetch());
     } catch (e) {
       setError(describeError(e, t));
       // The server's text names missing photos; then the admin may override.
@@ -1736,11 +1740,11 @@ export function AdminTournament() {
   // Counts live events that may change the standings; the standings tab
   // reloads on each, so it needs no connection of its own.
   const [standingsSignal, setStandingsSignal] = useState(0);
-  // A drop from another window (or by the player themselves) or a new player
-  // reloads the players here, whichever tab is open: the tabs only get the
-  // data from here.
+  // A drop from another window (or by the player themselves), a new player or
+  // a status change (e.g. the first draft) reloads the tournament here,
+  // whichever tab is open: the tabs only get the data from here.
   useWebSocket(id, (event) => {
-    if (["player_dropped", "player_joined", "reconnected"].includes(event.event)) refetch();
+    if (["status_changed", "player_dropped", "player_joined", "reconnected"].includes(event.event)) refetch();
     if (STANDINGS_EVENTS.includes(event.event)) setStandingsSignal((n) => n + 1);
   });
 

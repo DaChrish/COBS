@@ -217,6 +217,34 @@ describe("HubPage casual", () => {
     expect(screen.queryByRole("button", { name: "Meine Votes" })).not.toBeInTheDocument();
   });
 
+  it("casual hub shows the draft card after status_changed instead of waiting", () => {
+    tournament = casual("SETUP");
+    const { rerender } = renderPage();
+    expect(screen.getByText(i18n.t("hub.waitingForAdmin"))).toBeInTheDocument();
+
+    send("status_changed");
+    expect(tournamentRefetch()).toHaveBeenCalledTimes(1);
+    expect(draftsRefetch()).toHaveBeenCalledTimes(1);
+
+    // The reloaded tournament and drafts arrive.
+    tournament = casual("DRAFTING");
+    drafts = [ACTIVE_DRAFT];
+    rerender(
+      <I18nextProvider i18n={i18n}>
+        <MantineProvider>
+          <MemoryRouter initialEntries={["/tournament/t1"]}>
+            <Routes>
+              <Route path="/tournament/:id" element={<HubPage />} />
+            </Routes>
+          </MemoryRouter>
+        </MantineProvider>
+      </I18nextProvider>
+    );
+
+    expect(screen.queryByText(i18n.t("hub.waitingForAdmin"))).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: i18n.t("hub.goToDraft") })).toBeInTheDocument();
+  });
+
   it.each(["DRAFTING", "FINISHED"])("casual hub offers no 'Meine Votes' in %s", (status) => {
     tournament = casual(status);
     drafts = [ACTIVE_DRAFT];

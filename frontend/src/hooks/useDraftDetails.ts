@@ -12,11 +12,13 @@ import type { WSEvent } from "./useWebSocket";
  * Details are loaded once per draft id; a refetched draft list with the same
  * ids loads nothing. Live events reload only the draft they concern. A failed
  * reload keeps the last data and is reported once until a reload succeeds.
+ * With `photos: false` (casual tournaments) no photo status is loaded.
  */
 export function useDraftDetails(
   tournamentId: string,
   drafts: Draft[] | null,
   refetchDrafts: () => unknown,
+  { photos = true }: { photos?: boolean } = {},
 ): {
   photoStatus: Record<string, DraftPhotoStatus>;
   matchesByDraft: Record<string, Match[]>;
@@ -42,13 +44,14 @@ export function useDraftDetails(
     latestReload.current[draftId] = reload;
     const base = `/tournaments/${tournamentId}/drafts/${draftId}`;
     const [status, matches] = await Promise.allSettled([
-      apiFetch<DraftPhotoStatus>(`${base}/photos/status`),
+      photos ? apiFetch<DraftPhotoStatus>(`${base}/photos/status`) : Promise.resolve(null),
       apiFetch<Match[]>(`${base}/matches`),
     ]);
     if (latestReload.current[draftId] !== reload) return;
 
-    if (status.status === "fulfilled") {
-      setPhotoStatus((prev) => ({ ...prev, [draftId]: status.value }));
+    if (status.status === "fulfilled" && status.value !== null) {
+      const value = status.value;
+      setPhotoStatus((prev) => ({ ...prev, [draftId]: value }));
     }
     if (matches.status === "fulfilled") {
       setMatchesByDraft((prev) => ({ ...prev, [draftId]: matches.value }));
@@ -63,7 +66,7 @@ export function useDraftDetails(
     if (!alreadyReported) {
       notifyError(describeFailure(failure.reason, i18n.t("adminTournament.draftDetailsLoadFailed"), i18n.t));
     }
-  }, [tournamentId]);
+  }, [tournamentId, photos]);
 
   const reloadAllDrafts = useCallback(async () => {
     await Promise.all((draftsRef.current ?? []).map((d) => reloadDraft(d.id)));

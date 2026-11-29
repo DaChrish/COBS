@@ -288,4 +288,22 @@ describe("useDraftDetails", () => {
     expect(result.current.matchesByDraft.d1[0].id).toBe("d1-new");
     expect(result.current.photoStatus.d1.pool_deck_ready).toBe(3);
   });
+
+  it("with photos off loads only matches, also on live events", async () => {
+    const refetchDrafts = vi.fn();
+    const { result } = renderHookWithProviders(
+      () => useDraftDetails("t1", [draft("d1", 1)], refetchDrafts, { photos: false }),
+    );
+    await waitFor(() => expect(result.current.matchesByDraft.d1).toBeDefined());
+    await act(async () => {
+      result.current.handleEvent({ event: "match_reported", data: { match_id: "x", draft_id: "d1" } });
+    });
+
+    expect(paths()).toEqual([
+      "/tournaments/t1/drafts/d1/matches",
+      "/tournaments/t1/drafts/d1/matches",
+    ]);
+    expect(result.current.photoStatus).toEqual({});
+    expect(mockNotifyError).not.toHaveBeenCalled();
+  });
 });
