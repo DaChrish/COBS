@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { apiFetch } from "../../api/client";
 import type { Match, Pod } from "../../api/types";
 import { useIsMobile } from "../../hooks/useIsMobile";
-import { describeError } from "../../utils/errors";
+import { describeFailure } from "../../utils/errors";
 import { countReported, lastRound } from "./counts";
 
 interface Props {
@@ -53,7 +53,7 @@ export function ResetRoundModal({ tournamentId, draftId, pod, podMatches, onClos
           body: JSON.stringify({ force: reported > 0 }),
         });
       } catch (e) {
-        setError(describeError(e, t));
+        setError(describeFailure(e, t("rescue.resetRoundFailed"), t));
         return;
       }
       await onDone();

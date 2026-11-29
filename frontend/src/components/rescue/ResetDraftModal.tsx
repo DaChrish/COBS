@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { ApiError, apiFetch } from "../../api/client";
 import type { Draft, Match } from "../../api/types";
 import { useIsMobile } from "../../hooks/useIsMobile";
-import { describeError } from "../../utils/errors";
+import { describeFailure } from "../../utils/errors";
 import { countReported } from "./counts";
 
 interface Props {
@@ -50,7 +50,7 @@ export function ResetDraftModal({ tournamentId, draft, draftMatches, photoCount,
           body: JSON.stringify({ force: reported > 0 }),
         });
       } catch (e) {
-        setError(describeError(e, t));
+        setError(describeFailure(e, t("rescue.resetDraftFailed"), t));
         if (e instanceof ApiError && e.status === 409 && PHOTOS_REFUSAL.test(e.detail ?? "")) {
           setRefused(true);
         }

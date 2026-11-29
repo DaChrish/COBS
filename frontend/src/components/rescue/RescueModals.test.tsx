@@ -107,6 +107,16 @@ describe("ResetRoundModal", () => {
     expect(onClose).not.toHaveBeenCalled();
     expect(lastBody()).toEqual({ force: false });
   });
+
+  it("names the action when the round reset fails without a server message", async () => {
+    mockFetch.mockRejectedValue(new ApiError(502, null));
+    const { onDone, user } = renderRound([match()]);
+
+    await user.click(screen.getByRole("button", { name: "Zurücksetzen" }));
+
+    expect(await screen.findByText(/^Runde zurücksetzen fehlgeschlagen: /)).toBeInTheDocument();
+    expect(onDone).not.toHaveBeenCalled();
+  });
 });
 
 function renderDraft(photoCount: number, draftMatches: Match[] = []) {
@@ -154,6 +164,16 @@ describe("ResetDraftModal", () => {
     expect(onDone).not.toHaveBeenCalled();
     expect(lastBody()).toEqual({ force: false });
   });
+
+  it("names the action when the draft reset fails without a server message", async () => {
+    mockFetch.mockRejectedValue(new ApiError(502, null));
+    const { onDone, user } = renderDraft(0);
+
+    await user.click(screen.getByRole("button", { name: "Zurücksetzen" }));
+
+    expect(await screen.findByText(/^Draft zurücksetzen fehlgeschlagen: /)).toBeInTheDocument();
+    expect(onDone).not.toHaveBeenCalled();
+  });
 });
 
 describe("CubeSwapModal", () => {
@@ -181,5 +201,25 @@ describe("CubeSwapModal", () => {
     expect(mockFetch).toHaveBeenCalledWith("/tournaments/t1/drafts/d1/pods/p1", expect.objectContaining({ method: "PATCH" }));
     expect(lastBody()).toEqual({ cube_id: "c2" });
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("names the action when the swap fails without a server message", async () => {
+    mockFetch.mockRejectedValue(new ApiError(502, null));
+    const pod = makePod();
+    const draft = makeDraft([pod]);
+    const onDone = vi.fn().mockResolvedValue(undefined);
+    renderWithProviders(
+      <CubeSwapModal tournamentId="t1" draft={draft} pod={pod}
+        cubes={[cube("c1", "Vintage"), cube("c3", "Pauper")]}
+        playedCubeIds={new Set()} onClose={vi.fn()} onDone={onDone} />,
+    );
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("textbox", { name: "Neuer Cube" }));
+    await user.click(await screen.findByRole("option", { name: "Pauper", hidden: true }));
+    await user.click(screen.getByRole("button", { name: "Tauschen" }));
+
+    expect(await screen.findByText(/^Cube tauschen fehlgeschlagen: /)).toBeInTheDocument();
+    expect(onDone).not.toHaveBeenCalled();
   });
 });

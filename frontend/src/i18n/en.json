@@ -362,7 +362,10 @@
     "cubeInPod": "(pod {{pod}}, will be swapped)",
     "cubePlayed": "(already played)",
     "swapNote": "Pod {{other}} gets {{cube}} instead.",
-    "swap": "Swap"
+    "swap": "Swap",
+    "resetRoundFailed": "Resetting the round failed",
+    "resetDraftFailed": "Resetting the draft failed",
+    "swapFailed": "Swapping the cube failed"
   },
   "translateError": {
     "missingPoolDeck": "POOL/DECK photos missing for {{count}} player(s). Please have them upload photos.",

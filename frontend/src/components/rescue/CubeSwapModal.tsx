@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { apiFetch } from "../../api/client";
 import type { Draft, Pod, TournamentCube } from "../../api/types";
 import { useIsMobile } from "../../hooks/useIsMobile";
-import { describeError } from "../../utils/errors";
+import { describeFailure } from "../../utils/errors";
 
 interface Props {
   tournamentId: string;
@@ -57,7 +57,7 @@ export function CubeSwapModal({ tournamentId, draft, pod, cubes, playedCubeIds, 
           body: JSON.stringify({ cube_id: cubeId }),
         });
       } catch (e) {
-        setError(describeError(e, t));
+        setError(describeFailure(e, t("rescue.swapFailed"), t));
         return;
       }
       await onDone();
