@@ -385,3 +385,46 @@ async def test_real_names_only_in_whitelist(client: AsyncClient, db_session: Asy
     # Counter-check: the admin view does show the names.
     r = await client.get(f"/tournaments/{tid}/team", headers=ah)
     assert r.status_code == 200 and "Geheimvorname" in r.text
+
+
+@pytest.mark.parametrize("blank", ["", "  "])
+async def test_join_existing_account_with_blank_names(
+    client: AsyncClient, db_session: AsyncSession, blank: str
+):
+    ah = await admin_headers(client)
+    code = await _tournament(client, ah)
+    tid = (await client.get("/tournaments", headers=ah)).json()[0]["id"]
+    token = (await client.get(f"/tournaments/{tid}/join-link", headers=ah)).json()["join_token"]
+    db_session.add(User(username="alt", password_hash=hash_password(PW)))
+    await db_session.commit()
+    blanks = {"first_name": blank, "last_name": blank}
+    r = await client.post(
+        "/tournaments/join",
+        json={"join_code": code, "username": "alt", "password": PW, **blanks},
+    )
+    assert r.status_code == 200, r.text
+    r = await client.post(
+        f"/join-links/{token}/account", json={"username": "alt", "password": PW, **blanks}
+    )
+    assert r.status_code == 200, r.text
+
+
+@pytest.mark.parametrize("blank", ["", "  "])
+async def test_join_new_account_with_blank_names(client: AsyncClient, blank: str):
+    ah = await admin_headers(client)
+    code = await _tournament(client, ah)
+    tid = (await client.get("/tournaments", headers=ah)).json()[0]["id"]
+    token = (await client.get(f"/tournaments/{tid}/join-link", headers=ah)).json()["join_token"]
+    r = await client.post(
+        "/tournaments/join",
+        json={"join_code": code, "username": "neu", "password": PW,
+              "first_name": blank, "last_name": "Nach"},
+    )
+    assert (r.status_code, r.json()["detail"]) == (422, "first_name: Field required")
+    r = await client.post(
+        f"/join-links/{token}/account",
+        json={"username": "neu", "password": PW, "first_name": "Vor", "last_name": blank},
+    )
+    assert (r.status_code, r.json()["detail"]) == (422, "last_name: Field required")
+    r = await client.post("/auth/login", json={"username": "neu", "password": PW})
+    assert r.status_code == 401

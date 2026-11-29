@@ -15,3 +15,10 @@ AreaName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1,
 
 # First and last name of an account, trimmed like usernames.
 PersonName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+
+
+def blank_to_none(value):
+    """Empty or whitespace-only text counts as not sent (for optional names)."""
+    if isinstance(value, str) and not value.strip():
+        return None
+    return value

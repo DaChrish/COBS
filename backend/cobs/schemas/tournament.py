@@ -4,7 +4,7 @@ from typing import Annotated
 from pydantic import BaseModel, Field, field_validator
 
 from cobs.models.tournament import TournamentStatus
-from cobs.schemas.common import PersonName, TournamentName
+from cobs.schemas.common import PersonName, TournamentName, blank_to_none
 
 MaxRounds = Annotated[int, Field(ge=1, le=10)]
 
@@ -90,3 +90,9 @@ class JoinTournamentRequest(BaseModel):
     # Required only when the account is new; ignored for existing accounts.
     first_name: PersonName | None = None
     last_name: PersonName | None = None
+
+    @field_validator("first_name", "last_name", mode="before")
+    @classmethod
+    def _blank_name_is_none(cls, value):
+        # An empty form field must never lock out an existing account.
+        return blank_to_none(value)
