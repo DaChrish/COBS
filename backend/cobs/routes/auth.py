@@ -143,8 +143,8 @@ async def setup_admin(
     db: AsyncSession = Depends(get_db),
 ):
     """Create the first admin account. Only works if no admin exists yet."""
-    result = await db.execute(select(User).where(User.is_sysadmin.is_(True)))
-    if result.scalar_one_or_none():
+    result = await db.execute(select(User.id).where(User.is_sysadmin.is_(True)).limit(1))
+    if result.first() is not None:
         raise HTTPException(status_code=409, detail="Admin already exists")
     if await username_taken(db, body.username):
         raise HTTPException(status_code=409, detail="Username already taken")

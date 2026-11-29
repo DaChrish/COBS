@@ -1,6 +1,8 @@
 import pytest
 from httpx import AsyncClient
 
+from cobs.auth.jwt import hash_password
+from cobs.models.user import User
 from tests.conftest import NAMES, PW
 
 pytestmark = pytest.mark.asyncio
@@ -79,6 +81,17 @@ async def test_admin_setup_only_once(client: AsyncClient):
         "/auth/admin/setup", json={"username": "admin2", "password": PW}
     )
     assert resp.status_code == 409
+
+
+async def test_admin_setup_with_several_sysadmins(client: AsyncClient, db_session):
+    for name in ("sys1", "sys2"):
+        db_session.add(User(username=name, password_hash=hash_password(PW), is_sysadmin=True))
+    await db_session.commit()
+    resp = await client.post(
+        "/auth/admin/setup", json={"username": "admin3", "password": PW}
+    )
+    assert resp.status_code == 409
+    assert resp.json() == {"detail": "Admin already exists"}
 
 
 async def test_impersonate(client: AsyncClient):
