@@ -97,6 +97,12 @@ describe("PodStandingsTable", () => {
     expect(cells(row("b")).slice(4)).toEqual(["–", "–", "–"]);
   });
 
+  it("shows no hint for a pod without players", () => {
+    renderWithProviders(<PodStandingsTable entries={[]} />);
+
+    expect(screen.queryByText("Noch keine Ergebnisse in diesem Pod.")).not.toBeInTheDocument();
+  });
+
   it("shows dashes for a dropped player without a match", () => {
     const entries = [MAX, entry({ player_id: "eva", username: "eva", rank: 2, dropped: true })];
     renderWithProviders(<PodStandingsTable entries={entries} />);

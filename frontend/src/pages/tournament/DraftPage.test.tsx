@@ -48,23 +48,33 @@ const DRAFTS: Draft[] = [{
 // Replaced by a fresh copy to simulate a live event that refetches the drafts.
 let drafts = DRAFTS;
 
-// The draft's matches; empty unless a test needs one.
-let matches: Match[] = [];
+// The draft's matches; empty unless a test needs one, null while "loading".
+let matches: Match[] | null = [];
 
 // One refetch spy per path, kept across renders.
 const refetch: Record<string, ReturnType<typeof vi.fn>> = {};
 
-vi.mock("../../hooks/useApi", () => ({
-  useApi: (path: string | null) => {
-    const data = path === "/tournaments/t1" ? tournament
-      : path === "/tournaments/t1/drafts" ? drafts
-      : path === "/tournaments/t1/drafts/d1/matches" ? matches
-      : path ? [] : null;
-    // Like useApi's refetch: resolves to null (no error).
-    refetch[String(path)] ??= vi.fn(async () => null);
-    return { data, error: null, loading: false, refetch: refetch[String(path)] };
-  },
-}));
+const STANDINGS_PATH = "/tournaments/t1/drafts/d1/standings";
+// Off: the pod table gets an empty list. On: it loads for real through apiFetch.
+let realStandings = false;
+
+vi.mock("../../hooks/useApi", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../hooks/useApi")>();
+  return {
+    useApi: (path: string | null) => {
+      // Called for every path, so the number of hooks stays the same.
+      const real = actual.useApi(realStandings && path === STANDINGS_PATH ? path : null);
+      if (realStandings && path === STANDINGS_PATH) return real;
+      const data = path === "/tournaments/t1" ? tournament
+        : path === "/tournaments/t1/drafts" ? drafts
+        : path === "/tournaments/t1/drafts/d1/matches" ? matches
+        : path ? [] : null;
+      // Like useApi's refetch: resolves to null (no error).
+      refetch[String(path)] ??= vi.fn(async () => null);
+      return { data, error: null, loading: false, refetch: refetch[String(path)] };
+    },
+  };
+});
 
 const mockFetch = vi.mocked(apiFetch);
 const mockUpload = vi.mocked(apiUpload);
@@ -117,6 +127,7 @@ beforeEach(() => {
   drafts = DRAFTS;
   tournament = TOURNAMENT;
   matches = [];
+  realStandings = false;
   for (const key of Object.keys(refetch)) delete refetch[key];
   sendEvent = () => {};
   mockFetch.mockReset();
@@ -505,5 +516,120 @@ describe("DraftPage match report", () => {
     expect(await within(dialog).findByText(de.matchReport.notSent)).toBeInTheDocument();
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(reportBodies()).toEqual([]);
+  });
+});
+
+function standingsEntry(id: string, username: string, rank: number, points: number) {
+  const played = points > 0;
+  return {
+    player_id: id, username, rank, match_points: points,
+    match_wins: points / 3, match_losses: played ? 0 : 0, match_draws: 0,
+    game_wins: played ? 2 : 0, game_losses: 0,
+    omw_percent: 0.33, gw_percent: played ? 1 : 0.33, ogw_percent: 0.33, dropped: false,
+  };
+}
+
+/** The pod tables of d1: max with `points`, eva with none. */
+function podStandings(points: number) {
+  return [{
+    pod_id: "p1", pod_number: 1, cube_name: "Cube",
+    entries: [standingsEntry("tp1", "max", 1, points), standingsEntry("tp9", "eva", points > 0 ? 2 : 1, 0)],
+  }];
+}
+
+function standingsCalls() {
+  return mockFetch.mock.calls.filter(([path]) => path === STANDINGS_PATH).length;
+}
+
+describe("DraftPage pod table", () => {
+  let standings: unknown;
+
+  beforeEach(() => {
+    realStandings = true;
+    standings = podStandings(3);
+    mockFetch.mockImplementation(async (path: string) => {
+      if (path !== STANDINGS_PATH) return NO_PHOTOS as never;
+      if (standings instanceof Error) throw standings;
+      return standings as never;
+    });
+  });
+
+  it("shows the player's pod table", async () => {
+    renderPage();
+
+    expect(screen.getByText(de.podStandings.title)).toBeInTheDocument();
+    const table = await screen.findByRole("table");
+    const max = within(table).getByText("max").closest("tr")!;
+    expect(within(max).getByText("3")).toBeInTheDocument();
+    expect(max.getAttribute("style") ?? "").toContain("blue-light");
+  });
+
+  it("reloads the pod table after match_reported", async () => {
+    matches = [openMatch(1)];
+    standings = podStandings(0);
+    const { rerender } = renderPage();
+    await screen.findByRole("table");
+    expect(standingsCalls()).toBe(1);
+
+    act(() => sendEvent({ event: "match_reported", data: {} }));
+    expect(refetch["/tournaments/t1/drafts/d1/matches"]).toHaveBeenCalledTimes(1);
+    matches = [{ ...openMatch(1), reported: true, player1_wins: 2, player2_wins: 0 }];
+    standings = podStandings(3);
+    rerender(pageTree());
+
+    await waitFor(() => expect(standingsCalls()).toBe(2));
+    const max = (await within(screen.getByRole("table")).findByText("1-0-0")).closest("tr")!;
+    expect(within(max).getByText("3")).toBeInTheDocument();
+  });
+
+  it("reloads the pod table after round_reset", async () => {
+    matches = [{ ...openMatch(1), reported: true, player1_wins: 2, player2_wins: 0 }];
+    const { rerender } = renderPage();
+    await screen.findByRole("table");
+    expect(standingsCalls()).toBe(1);
+
+    act(() => sendEvent({ event: "round_reset", data: { draft_id: "d1" } }));
+    matches = [];
+    standings = podStandings(0);
+    rerender(pageTree());
+
+    await waitFor(() => expect(standingsCalls()).toBe(2));
+    expect(await screen.findByText(de.podStandings.noResults)).toBeInTheDocument();
+  });
+
+  it("does not reload on an event that changes nothing", async () => {
+    // The matches arrive after the pod table started loading.
+    matches = null;
+    const { rerender } = renderPage();
+    await screen.findByRole("table");
+    matches = [{ ...openMatch(1), reported: true, player1_wins: 2, player2_wins: 0 }];
+    rerender(pageTree());
+    await act(async () => {});
+    expect(standingsCalls()).toBe(1);
+
+    act(() => sendEvent({ event: "timer_update", data: {} }));
+    matches = matches.map((m) => ({ ...m }));
+    rerender(pageTree());
+    await act(async () => {});
+
+    expect(standingsCalls()).toBe(1);
+  });
+
+  it("shows a failed load", async () => {
+    standings = new ApiError(500, "boom");
+    renderPage();
+
+    expect(await screen.findByText(de.podStandings.loadFailed)).toBeInTheDocument();
+    expect(screen.getByText("boom")).toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+
+  it("shows no pod table to someone outside the pods", async () => {
+    tournament = { ...TOURNAMENT, players: [{ ...TOURNAMENT.players[0], user_id: "u9" }] };
+    renderPage();
+    await screen.findAllByText(de.common.missing);
+
+    expect(screen.queryByText(de.podStandings.title)).not.toBeInTheDocument();
+    expect(standingsCalls()).toBe(0);
   });
 });

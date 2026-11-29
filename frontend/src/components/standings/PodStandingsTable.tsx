@@ -23,7 +23,7 @@ export function PodStandingsTable({ entries, highlightPlayerId }: {
   const { t } = useTranslation();
   const compact = useIsMobile();
   const suffix = compact ? "" : "%";
-  const noResults = !entries.some(hasMatch);
+  const noResults = entries.length > 0 && !entries.some(hasMatch);
 
   const percentHeader = (label: string, tooltip: string) => (
     <Table.Th ta="right">

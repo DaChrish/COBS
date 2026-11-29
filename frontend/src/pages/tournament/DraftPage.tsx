@@ -1,12 +1,13 @@
 import { useState, useEffect, useRef } from "react";
 import { Link, useParams, useNavigate } from "react-router-dom";
-import { ActionIcon, Alert, Anchor, Button, Container, Title, Text, Stack, Card, Group, Center, Loader, FileInput, Badge, Image, SimpleGrid } from "@mantine/core";
+import { ActionIcon, Alert, Anchor, Box, Button, Container, Title, Text, Stack, Card, Group, Center, Loader, FileInput, Badge, Image, SimpleGrid } from "@mantine/core";
 import { IconUpload, IconChevronLeft, IconChevronRight, IconTrophy, IconTrash, IconCamera, IconAlertCircle } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "../../hooks/useApi";
 import { useAuth } from "../../hooks/useAuth";
 import { usePhotoUpload, type PhotoType } from "../../hooks/usePhotoUpload";
 import { useWebSocket } from "../../hooks/useWebSocket";
+import { standingsRefreshKey, usePodStandings } from "../../hooks/usePodStandings";
 import { ApiError, apiFetch } from "../../api/client";
 import { describeFailure } from "../../utils/errors";
 import { notifyError } from "../../utils/notify";
@@ -16,6 +17,7 @@ import { MatchCard } from "../../components/MatchCard";
 import { MatchReportModal, ReportError } from "../../components/MatchReportModal";
 import { PhotoViewer } from "../../components/PhotoViewer";
 import { LazyImage } from "../../components/LazyImage";
+import { PodStandingsTable } from "../../components/standings/PodStandingsTable";
 import type { Draft, Match, PhotoItem, TournamentDetail } from "../../api/types";
 
 type PhotoMap = Record<PhotoType, PhotoItem[]>;
@@ -136,6 +138,19 @@ export function DraftPage() {
     draftId: draft?.id,
     onChanged: refreshPhotos,
   });
+
+  // The table of the own pod. It follows the matches and drops this page
+  // already reloads on live events, so it needs no connection of its own.
+  const myPlayerId = tournament?.players.find((p) => p.user_id === user?.id)?.id;
+  const myPodId = draft?.pods.find((pod) =>
+    pod.players.some((pp) => pp.tournament_player_id === myPlayerId)
+  )?.id;
+  const standingsKey = matches && tournament && myPodId
+    ? standingsRefreshKey(matches.filter((m) => m.pod_id === myPodId), tournament.players)
+    : undefined;
+  const {
+    pods: podStandings, error: podStandingsError, loading: podStandingsLoading,
+  } = usePodStandings(id, myPodId ? draft?.id : null, standingsKey);
 
   // The drafts are loaded, but this one is gone (e.g. reset by the admin).
   if (drafts && !draft) {
@@ -328,6 +343,26 @@ export function DraftPage() {
           </Group>
         </Card>
       )}
+
+      {myPod && (() => {
+        const myPodTable = podStandings?.find((p) => p.pod_id === myPod.id);
+        return (
+          <>
+            <Text fw={500} mb="xs" c="dimmed" size="sm" tt="uppercase">{t("podStandings.title")}</Text>
+            {podStandingsError && (
+              <Alert color="red" icon={<IconAlertCircle size={20} />} mb="md" title={t("podStandings.loadFailed")}>
+                {podStandingsError}
+              </Alert>
+            )}
+            {podStandingsLoading && <Center mb="md"><Loader size="sm" /></Center>}
+            {myPodTable && (
+              <Box mb="md">
+                <PodStandingsTable entries={myPodTable.entries} highlightPlayerId={myPlayer?.id} />
+              </Box>
+            )}
+          </>
+        );
+      })()}
 
       <Text id="photos-section" fw={500} mb="xs" c="dimmed" size="sm" tt="uppercase">{t("draft.photos")}</Text>
       {/* Shown once: up top while the upload reminder would be there, else here. */}
