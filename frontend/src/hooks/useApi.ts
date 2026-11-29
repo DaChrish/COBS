@@ -8,6 +8,8 @@ interface ApiState<T> {
   path: string | null;
   data: T | null;
   error: string | null;
+  /** The raw rejection behind `error` (e.g. an ApiError with its status). */
+  failure: unknown;
   /** A response (success or failure) has arrived for `path`. */
   settled: boolean;
 }
@@ -27,7 +29,7 @@ interface ApiState<T> {
  */
 export function useApi<T>(path: string | null) {
   const [state, setState] = useState<ApiState<T>>({
-    path, data: null, error: null, settled: false,
+    path, data: null, error: null, failure: null, settled: false,
   });
   const latestRequest = useRef(0);
   const currentPath = useRef(path);
@@ -39,13 +41,13 @@ export function useApi<T>(path: string | null) {
     if (currentPath.current !== path) return null;
     const request = ++latestRequest.current;
     if (!path) {
-      setState({ path, data: null, error: null, settled: true });
+      setState({ path, data: null, error: null, failure: null, settled: true });
       return null;
     }
     try {
       const result = await apiFetch<T>(path);
       if (request !== latestRequest.current) return null;
-      setState({ path, data: result, error: null, settled: true });
+      setState({ path, data: result, error: null, failure: null, settled: true });
       return null;
     } catch (e) {
       if (request !== latestRequest.current) return null;
@@ -54,6 +56,7 @@ export function useApi<T>(path: string | null) {
         path,
         data: prev.path === path ? prev.data : null,
         error: message,
+        failure: e,
         settled: true,
       }));
       return message;
@@ -69,6 +72,7 @@ export function useApi<T>(path: string | null) {
   return {
     data: current ? state.data : null,
     error: current ? state.error : null,
+    failure: current ? state.failure : null,
     loading: path !== null && !(current && state.settled),
     refetch: fetchData,
   };

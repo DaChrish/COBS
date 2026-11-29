@@ -400,7 +400,9 @@
     "votesByTournament": "Votes je Turnier",
     "decks": "Decks",
     "place": "Platz {{rank}}",
-    "caption": "{{tournament}} · Draft {{draft}} · Pod {{pod}}"
+    "caption": "{{tournament}} · Draft {{draft}} · Pod {{pod}}",
+    "loadFailed": "Cube konnte nicht geladen werden",
+    "editLoadFailed": "Cube konnte nicht zum Bearbeiten geladen werden"
   },
   "optimizerPlayground": {
     "title": "Optimizer Playground",

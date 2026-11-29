@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
-  Accordion, Anchor, Button, Center, Container, Group, Image, Loader, Paper, SimpleGrid, Stack, Text, Title,
+  Accordion, Alert, Anchor, Button, Center, Container, Group, Image, Loader, Paper, SimpleGrid, Stack, Text, Title,
 } from "@mantine/core";
-import { IconArrowLeft, IconDownload, IconEdit, IconPhoto } from "@tabler/icons-react";
+import { IconAlertCircle, IconArrowLeft, IconDownload, IconEdit, IconPhoto } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "../hooks/useApi";
 import { useAuth } from "../hooks/useAuth";
@@ -11,7 +11,10 @@ import { MarkdownNotes } from "../components/MarkdownNotes";
 import { PhotoViewer } from "../components/PhotoViewer";
 import { LazyImage } from "../components/LazyImage";
 import { CubeEditModal } from "../components/cubes/CubeEditModal";
+import { ApiError } from "../api/client";
 import type { Cube, CubeDeck, CubeOverview } from "../api/types";
+import { describeFailure } from "../utils/errors";
+import { notifyError } from "../utils/notify";
 
 /** Decks in rank order, split into one group per place. */
 function groupByRank(decks: CubeDeck[]): { rank: number; decks: CubeDeck[] }[] {
@@ -30,19 +33,40 @@ export function CubePage() {
   const { cubeId } = useParams<{ cubeId: string }>();
   const { t, i18n } = useTranslation();
   const { user } = useAuth();
-  const { data, error, loading, refetch } = useApi<CubeOverview>(`/cubes/${cubeId}/overview`);
+  const { data, failure, loading, refetch } = useApi<CubeOverview>(`/cubes/${cubeId}/overview`);
   const [viewer, setViewer] = useState<{ src: string; caption: string } | null>(null);
   const [editing, setEditing] = useState(false);
 
   const canEdit = !!data && !!user && (user.can_create_tournaments || user.id === data.cube.owner?.id);
   // The editor needs the full cube (max players, CubeCobra id), not the public head.
-  const { data: fullCube, refetch: refetchCube } = useApi<Cube>(canEdit ? `/cubes/${cubeId}` : null);
+  const {
+    data: fullCube, failure: cubeFailure, loading: cubeLoading, refetch: refetchCube,
+  } = useApi<Cube>(canEdit ? `/cubes/${cubeId}` : null);
+
+  // Each failed attempt is a new error object, so every one is reported.
+  useEffect(() => {
+    if (cubeFailure) notifyError(describeFailure(cubeFailure, t("cubePage.editLoadFailed"), t));
+  }, [cubeFailure, t]);
 
   if (loading) return <Center h="50vh"><Loader /></Center>;
-  if (error || !data) {
+  if (!data) {
+    if (failure instanceof ApiError && failure.status === 404) {
+      return (
+        <Container size="sm" py="xl">
+          <Text c="dimmed" ta="center">{t("cubePage.notFound")}</Text>
+        </Container>
+      );
+    }
     return (
       <Container size="sm" py="xl">
-        <Text c="dimmed" ta="center">{t("cubePage.notFound")}</Text>
+        <Alert color="red" icon={<IconAlertCircle size={16} />}>
+          <Stack gap="xs" align="flex-start">
+            <Text size="sm">{describeFailure(failure, t("cubePage.loadFailed"), t)}</Text>
+            <Button size="xs" variant="light" color="red" onClick={() => refetch()}>
+              {t("auth.retry")}
+            </Button>
+          </Stack>
+        </Alert>
       </Container>
     );
   }
@@ -58,7 +82,16 @@ export function CubePage() {
 
   const onSaved = async () => {
     setEditing(false);
-    await Promise.all([refetch(), refetchCube()]);
+    // A failed overview reload keeps the old data on screen, so say so.
+    const reloadError = await refetch();
+    if (reloadError) notifyError(`${t("cubePage.loadFailed")}: ${reloadError}`);
+    await refetchCube();
+  };
+
+  // Without the full cube (its load failed) a click tries again first.
+  const startEditing = async () => {
+    if (fullCube) { setEditing(true); return; }
+    if ((await refetchCube()) === null) setEditing(true);
   };
 
   return (
@@ -95,7 +128,7 @@ export function CubePage() {
           <Group gap="xs" wrap="wrap">
             {canEdit && (
               <Button variant="light" leftSection={<IconEdit size={16} />}
-                disabled={fullCube === null} onClick={() => setEditing(true)}>
+                loading={cubeLoading} onClick={startEditing}>
                 {t("cubePage.edit")}
               </Button>
             )}

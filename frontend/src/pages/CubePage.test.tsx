@@ -9,6 +9,7 @@ import type { AuthUser } from "../hooks/useAuth";
 import de from "../i18n/de.json";
 import i18n from "../i18n";
 import { makeAuthUser } from "../test/authUser";
+import { notifyError } from "../utils/notify";
 import { CubePage } from "./CubePage";
 
 vi.mock("../api/client", async (importOriginal) => {
@@ -16,6 +17,7 @@ vi.mock("../api/client", async (importOriginal) => {
   return { ...actual, apiFetch: vi.fn() };
 });
 const mockFetch = vi.mocked(apiFetch);
+vi.mock("../utils/notify", () => ({ notifyError: vi.fn(), notifySuccess: vi.fn() }));
 
 let authUser: AuthUser | null = null;
 vi.mock("../hooks/useAuth", () => ({
@@ -50,17 +52,23 @@ function overview(overrides: Partial<CubeOverview> = {}): CubeOverview {
 }
 
 let data: CubeOverview | Error;
+let fullCube: Cube | Error;
 
 beforeEach(() => {
   authUser = null;
   data = overview();
+  fullCube = CUBE;
+  vi.mocked(notifyError).mockReset();
   mockFetch.mockReset();
   mockFetch.mockImplementation((async (path: string) => {
     if (path === "/cubes/c1/overview") {
       if (data instanceof Error) throw data;
       return data;
     }
-    if (path === "/cubes/c1") return CUBE;
+    if (path === "/cubes/c1") {
+      if (fullCube instanceof Error) throw fullCube;
+      return fullCube;
+    }
     throw new Error(`unexpected ${path}`);
   }) as never);
 });
@@ -147,5 +155,36 @@ describe("CubePage", () => {
     data = new ApiError(404, "Cube not found");
     renderPage();
     expect(await screen.findByText(de.cubePage.notFound)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: de.auth.retry })).toBeNull();
+  });
+
+  it("shows other load errors with a retry instead of not found", async () => {
+    data = new ApiError(500, null);
+    renderPage();
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(`${de.cubePage.loadFailed}: `);
+    expect(screen.queryByText(de.cubePage.notFound)).toBeNull();
+
+    data = overview();
+    await act(async () => {
+      fireEvent.click(within(alert).getByRole("button", { name: de.auth.retry }));
+    });
+    expect(await screen.findByRole("heading", { name: "Vintage" })).toBeInTheDocument();
+  });
+
+  it("reports a failed load of the editable cube and retries on click", async () => {
+    authUser = makeAuthUser({ id: "u1" });
+    fullCube = new ApiError(500, null);
+    renderPage();
+    const edit = await screen.findByRole("button", { name: de.cubePage.edit });
+    await vi.waitFor(() => expect(notifyError).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(notifyError).mock.calls[0][0]).toMatch(new RegExp(`^${de.cubePage.editLoadFailed}: `));
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    fullCube = CUBE;
+    await act(async () => {
+      fireEvent.click(edit);
+    });
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
   });
 });
