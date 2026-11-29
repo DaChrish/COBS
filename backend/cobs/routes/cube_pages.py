@@ -57,6 +57,7 @@ async def get_cube_overview_zip(cube_id: uuid.UUID, db: AsyncSession = Depends(g
     try:
         # Off the event loop: a big ZIP must not stall the live tournament.
         await run_in_threadpool(write_overview_zip, data, settings.upload_dir, spool)
+        size = spool.seek(0, 2)
         spool.seek(0)
     except BaseException:
         spool.close()
@@ -64,5 +65,8 @@ async def get_cube_overview_zip(cube_id: uuid.UUID, db: AsyncSession = Depends(g
     return StreamingResponse(
         _chunks(spool),
         media_type="application/zip",
-        headers={"Content-Disposition": _content_disposition(f"{data.cube.name}.zip")},
+        headers={
+            "Content-Disposition": _content_disposition(f"{data.cube.name}.zip"),
+            "Content-Length": str(size),
+        },
     )

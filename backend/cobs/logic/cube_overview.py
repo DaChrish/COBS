@@ -14,8 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from cobs.logic.filenames import _safe_filename
-from cobs.logic.standings import rank_pod
-from cobs.logic.swiss import MatchResult
+from cobs.logic.standings import matches_to_results, rank_pod
 from cobs.models.cube import Cube, TournamentCube
 from cobs.models.draft import Draft, Pod, PodPlayer
 from cobs.models.match import Match
@@ -63,19 +62,6 @@ class CubeOverviewData:
             decks=[item.deck for item in self.decks],
             totals=self.totals,
         )
-
-
-def _results(matches: list[Match]) -> list[MatchResult]:
-    return [
-        MatchResult(
-            player1_id=str(m.player1_id),
-            player2_id=str(m.player2_id) if m.player2_id else None,
-            player1_wins=m.player1_wins,
-            player2_wins=m.player2_wins,
-            is_bye=m.is_bye,
-        )
-        for m in matches
-    ]
 
 
 async def _votes(db: AsyncSession, cube_id: uuid.UUID) -> list[CubeVotes]:
@@ -174,7 +160,7 @@ async def build_cube_overview(db: AsyncSession, cube_id: uuid.UUID) -> CubeOverv
         player_ids = [
             str(pp.tournament_player_id) for pp in sorted(pod.players, key=lambda p: p.seat_number)
         ]
-        ranks[pod.id] = rank_pod(player_ids, _results(matches_by_pod[pod.id]))
+        ranks[pod.id] = rank_pod(player_ids, matches_to_results(matches_by_pod[pod.id]))
         for pp in pod.players:
             usernames[pp.tournament_player_id] = pp.tournament_player.user.username
             people.add(pp.tournament_player.user_id)
@@ -228,11 +214,21 @@ async def build_cube_overview(db: AsyncSession, cube_id: uuid.UUID) -> CubeOverv
     )
 
 
+_FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _cell(value):
+    """Text a spreadsheet would run as a formula gets a leading apostrophe."""
+    if isinstance(value, str) and value.startswith(_FORMULA_START):
+        return f"'{value}"
+    return value
+
+
 def _csv_bytes(header: list[str], rows: list[list]) -> bytes:
     buf = io.StringIO()
     writer = csv.writer(buf, delimiter=";")
     writer.writerow(header)
-    writer.writerows(rows)
+    writer.writerows([[_cell(value) for value in row] for row in rows])
     # BOM so Excel opens it as UTF-8 right away.
     return buf.getvalue().encode("utf-8-sig")
 

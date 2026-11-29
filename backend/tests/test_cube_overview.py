@@ -475,3 +475,73 @@ async def test_fixed_number_of_queries(client: AsyncClient, db_session: AsyncSes
     # The same eight accounts played both times.
     assert ov["totals"] == {"tournaments": 2, "pods": 2, "players": 8}
     assert len(ov["decks"]) == 16
+
+
+async def test_csv_cells_cannot_start_formulas(client: AsyncClient, db_session: AsyncSession):
+    tid, cube_id = await _finished_tournament_with_photos(client, db_session)
+    await db_session.execute(
+        update(User).where(User.username == "Spieler 1").values(username='=HYPERLINK("x")')
+    )
+    await db_session.commit()
+    await _rename(db_session, tid, "@Turnier")
+
+    ov = await _overview(client, cube_id)
+    assert '=HYPERLINK("x")' in {d["username"] for d in ov["decks"]}
+
+    zf = await _zip(client, cube_id)
+    decks = _csv(zf, "decks.csv")[1:]
+    assert "'=HYPERLINK(\"x\")" in {row[1] for row in decks}
+    assert not any(row[1].startswith("=") for row in decks)
+    assert {row[2] for row in decks} == {"'@Turnier"}
+    assert _csv(zf, "usages.csv")[1][0] == "'@Turnier"
+    assert _csv(zf, "votes.csv")[1][0] == "'@Turnier"
+    # Numbers stay numbers.
+    assert all(row[0].isdigit() for row in decks)
+
+
+async def test_zip_headers_survive_odd_cube_names(client: AsyncClient, db_session: AsyncSession):
+    _tid, cube_id = await _finished_tournament_with_photos(client, db_session)
+    name = 'a"b\\c\r\nd/e;f'
+    await db_session.execute(update(Cube).where(Cube.id == uuid.UUID(cube_id)).values(name=name))
+    await db_session.commit()
+
+    r = await client.get(f"/cubes/{cube_id}/overview.zip")
+    assert r.status_code == 200, r.text
+    disposition = r.headers["content-disposition"]
+    assert "\r" not in disposition and "\n" not in disposition
+    assert disposition == (
+        'attachment; filename="a_b_c__d_e;f.zip"; '
+        "filename*=UTF-8''a%22b%5Cc%0D%0Ad%2Fe%3Bf.zip"
+    )
+    assert r.headers["content-length"] == str(len(r.content))
+    assert zipfile.ZipFile(io.BytesIO(r.content)).testzip() is None
+
+
+async def test_deck_photo_from_another_draft_is_not_shown(
+    client: AsyncClient, db_session: AsyncSession, upload_dir
+):
+    tid, cube_id = await _finished_tournament_with_photos(client, db_session)
+    tid_uuid = uuid.UUID(tid)
+    tp_id = (
+        await db_session.execute(
+            select(TournamentPlayer.id).where(TournamentPlayer.tournament_id == tid_uuid).limit(1)
+        )
+    ).scalar_one()
+    other = Draft(tournament_id=tid_uuid, round_number=2)
+    db_session.add(other)
+    await db_session.flush()
+    filename = f"{uuid.uuid4()}.jpg"
+    (upload_dir / filename).write_bytes(b"other draft deck")
+    db_session.add(
+        DraftPhoto(
+            draft_id=other.id, tournament_player_id=tp_id,
+            photo_type=PhotoType.DECK, filename=filename,
+        )
+    )
+    await db_session.commit()
+
+    ov = await _overview(client, cube_id)
+    assert len(ov["decks"]) == 8
+    assert f"/uploads/{filename}" not in {d["url"] for d in ov["decks"]}
+    zf = await _zip(client, cube_id)
+    assert all(zf.read(n) != b"other draft deck" for n in zf.namelist())

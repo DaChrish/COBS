@@ -1,5 +1,4 @@
 import uuid
-from collections.abc import Iterable
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
@@ -10,8 +9,12 @@ from sqlalchemy.orm import selectinload
 from cobs.auth.dependencies import require_tournament_manager
 from cobs.database import get_db
 from cobs.logic.pdf import generate_standings_pdf
-from cobs.logic.standings import StandingsEntry, calculate_standings, rank_pod
-from cobs.logic.swiss import MatchResult
+from cobs.logic.standings import (
+    StandingsEntry,
+    calculate_standings,
+    matches_to_results,
+    rank_pod,
+)
 from cobs.models.cube import TournamentCube
 from cobs.models.draft import Draft, Pod, PodPlayer
 from cobs.models.match import Match
@@ -27,19 +30,6 @@ router = APIRouter(prefix="/tournaments/{tournament_id}/standings", tags=["stand
 pod_router = APIRouter(
     prefix="/tournaments/{tournament_id}/drafts/{draft_id}/standings", tags=["standings"]
 )
-
-
-def _to_results(matches: Iterable[Match]) -> list[MatchResult]:
-    return [
-        MatchResult(
-            player1_id=str(m.player1_id),
-            player2_id=str(m.player2_id) if m.player2_id else None,
-            player1_wins=m.player1_wins,
-            player2_wins=m.player2_wins,
-            is_bye=m.is_bye,
-        )
-        for m in matches
-    ]
 
 
 def _entry_response(e: StandingsEntry, username: str) -> StandingsEntryResponse:
@@ -89,7 +79,7 @@ async def get_standings(
     )
     matches = match_result.scalars().all()
 
-    results = _to_results(matches)
+    results = matches_to_results(matches)
 
     dropped_ids = {str(tp.id) for tp in tournament_players if tp.dropped}
     player_ids = [str(tp.id) for tp in tournament_players]
@@ -140,7 +130,7 @@ async def get_standings_pdf(
     )
     matches = match_result.scalars().all()
 
-    results = _to_results(matches)
+    results = matches_to_results(matches)
 
     dropped_ids = {str(tp.id) for tp in tournament_players if tp.dropped}
     player_ids = [str(tp.id) for tp in tournament_players]
@@ -204,7 +194,7 @@ async def get_pod_standings(
         tp_map = {str(pp.tournament_player_id): pp.tournament_player for pp in pod_players}
         player_ids = [str(pp.tournament_player_id) for pp in pod_players]
 
-        results = _to_results(matches_by_pod[pod.id])
+        results = matches_to_results(matches_by_pod[pod.id])
         entries = calculate_standings(player_ids, results)
         ranks = rank_pod(player_ids, results)
 

@@ -1,7 +1,10 @@
 """Standings and tiebreaker calculations. Port of swiss.ts tiebreaker logic."""
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
+
 from cobs.logic.swiss import MatchResult
+from cobs.models.match import Match
 
 
 @dataclass
@@ -27,6 +30,20 @@ class StandingsEntry:
     gw_percent: float = 0.33
     ogw_percent: float = 0.33
     dropped: bool = False
+
+
+def matches_to_results(matches: Iterable[Match]) -> list[MatchResult]:
+    """Match rows as the input of the standings calculation."""
+    return [
+        MatchResult(
+            player1_id=str(m.player1_id),
+            player2_id=str(m.player2_id) if m.player2_id else None,
+            player1_wins=m.player1_wins,
+            player2_wins=m.player2_wins,
+            is_bye=m.is_bye,
+        )
+        for m in matches
+    ]
 
 
 def calculate_points(results: list[MatchResult]) -> dict[str, PlayerStats]:
