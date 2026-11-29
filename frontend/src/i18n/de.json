@@ -140,7 +140,8 @@
     "finalResults": "Endergebnis",
     "drafts": "Drafts",
     "maxDrafts": "Max Drafts",
-    "cubeList": "Cube-Liste"
+    "cubeList": "Cube-Liste",
+    "casualWaiting": "Warte, bis der Turnierleiter den Draft startet."
   },
   "cubeGallery": {
     "title": "Cubes",

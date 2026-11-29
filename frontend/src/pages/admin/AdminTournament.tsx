@@ -531,7 +531,10 @@ function PlayersTab({
   const [dropping, setDropping] = useState(false);
   const [dropError, setDropError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const { data: voteSummary } = useApi<CubeVoteSummary[]>(`/tournaments/${tournament.id}/votes/summary`);
+  const casual = tournament.is_casual;
+  const { data: voteSummary } = useApi<CubeVoteSummary[]>(
+    casual ? null : `/tournaments/${tournament.id}/votes/summary`
+  );
 
   const playerVotes = useMemo(() => {
     if (!voteSummary) return {};
@@ -602,7 +605,7 @@ function PlayersTab({
               <Table.Th ta="right">W</Table.Th>
               <Table.Th ta="right">L</Table.Th>
               <Table.Th>Status</Table.Th>
-              <Table.Th>{t("adminTournament.votes")}</Table.Th>
+              {!casual && <Table.Th>{t("adminTournament.votes")}</Table.Th>}
               <Table.Th />
             </Table.Tr>
           </Table.Thead>
@@ -638,19 +641,21 @@ function PlayersTab({
                     </Badge>
                   )}
                 </Table.Td>
-                <Table.Td>
-                  {(() => {
-                    const pv = playerVotes[p.username];
-                    if (!pv) return "—";
-                    return (
-                      <Group gap={4}>
-                        {pv.desired > 0 && <Badge size="xs" color="green" variant="light">{pv.desired}D</Badge>}
-                        {pv.neutral > 0 && <Badge size="xs" color="gray" variant="light">{pv.neutral}N</Badge>}
-                        {pv.avoid > 0 && <Badge size="xs" color="red" variant="light">{pv.avoid}A</Badge>}
-                      </Group>
-                    );
-                  })()}
-                </Table.Td>
+                {!casual && (
+                  <Table.Td>
+                    {(() => {
+                      const pv = playerVotes[p.username];
+                      if (!pv) return "—";
+                      return (
+                        <Group gap={4}>
+                          {pv.desired > 0 && <Badge size="xs" color="green" variant="light">{pv.desired}D</Badge>}
+                          {pv.neutral > 0 && <Badge size="xs" color="gray" variant="light">{pv.neutral}N</Badge>}
+                          {pv.avoid > 0 && <Badge size="xs" color="red" variant="light">{pv.avoid}A</Badge>}
+                        </Group>
+                      );
+                    })()}
+                  </Table.Td>
+                )}
                 <Table.Td>
                   <Group gap="xs" justify="flex-end">
                     <Button
@@ -792,6 +797,8 @@ function DraftsTab({ tournamentId, isTest, tournament, onRefetch }: {
   // Photo status and matches per draft; live events reload only the affected draft.
   const { photoStatus, matchesByDraft, reloadDraft, reloadAllDrafts, forgetDraft, handleEvent } =
     useDraftDetails(tournamentId, drafts, refetch);
+  // Casual tournaments have no photos: no photo status, previews or simulation.
+  const casual = tournament.is_casual;
   useWebSocket(tournamentId, handleEvent);
 
   // The open rescue dialog. Kept as ids, so the dialog always sees the current
@@ -991,7 +998,7 @@ function DraftsTab({ tournamentId, isTest, tournament, onRefetch }: {
               >
                 {draft.status}
               </Badge>
-              {photoStatus[draft.id] && (
+              {!casual && photoStatus[draft.id] && (
                 <Badge
                   size="sm"
                   variant="light"
@@ -1120,7 +1127,7 @@ function DraftsTab({ tournamentId, isTest, tournament, onRefetch }: {
                               : p.vote === "AVOID"
                                 ? "red"
                                 : "gray";
-                          const ps = photoStatus[draft.id]?.players.find(
+                          const ps = casual ? undefined : photoStatus[draft.id]?.players.find(
                             (s) => s.tournament_player_id === p.tournament_player_id
                           );
                           const hasPoolDeck = (ps?.pool.length ?? 0) > 0 && (ps?.deck.length ?? 0) > 0;
@@ -1401,7 +1408,7 @@ function DraftsTab({ tournamentId, isTest, tournament, onRefetch }: {
                     <Button size="xs" variant="light" color="red" loading={simulating === "conflicts"} onClick={() => simulateResults(true)}>{t("adminTournament.simulateResultsConflicts")}</Button>
                   </>
                 )}
-                {(hasPhotoGaps || !hasMatches) && (
+                {!casual && (hasPhotoGaps || !hasMatches) && (
                   <>
                     <Button size="xs" variant="light" color="blue" loading={simulating === "photos"} onClick={() => simulatePhotos(false)}>{t("adminTournament.simulatePhotos")}</Button>
                     <Button size="xs" variant="light" color="orange" loading={simulating === "photos-incomplete"} onClick={() => simulatePhotos(true)}>{t("adminTournament.simulatePhotosIncomplete")}</Button>

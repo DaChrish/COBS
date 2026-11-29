@@ -8,6 +8,8 @@ interface Props {
   playerName: string;
   /** The player drops themselves: they also get the RETURNED photo hint. */
   self: boolean;
+  /** Mentions the RETURNED photo on a self-drop; off where there are no photos (casual). */
+  showReturnedHint?: boolean;
   loading: boolean;
   error: string | null;
   onConfirm: () => void;
@@ -15,7 +17,9 @@ interface Props {
 }
 
 /** Asks before a drop and reminds that all cards go back to the admin. */
-export function DropConfirmModal({ opened, playerName, self, loading, error, onConfirm, onClose }: Props) {
+export function DropConfirmModal({
+  opened, playerName, self, showReturnedHint = true, loading, error, onConfirm, onClose,
+}: Props) {
   const { t } = useTranslation();
   const isMobile = useIsMobile();
   // While the drop is on its way the dialog stays, so its outcome is seen.
@@ -33,7 +37,7 @@ export function DropConfirmModal({ opened, playerName, self, loading, error, onC
     >
       <Stack gap="md">
         <Text>{t("drop.cardsHint")}</Text>
-        {self && <Text>{t("drop.returnedHint")}</Text>}
+        {self && showReturnedHint && <Text>{t("drop.returnedHint")}</Text>}
         {error && (
           <Alert color="red" icon={<IconAlertCircle size={20} />}>{error}</Alert>
         )}

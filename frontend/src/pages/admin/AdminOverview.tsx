@@ -20,6 +20,7 @@ import {
 import { IconPlus, IconTestPipe, IconCube, IconX, IconAdjustments } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "../../hooks/useApi";
+import { useIsMobile } from "../../hooks/useIsMobile";
 import { apiFetch } from "../../api/client";
 import { notifyError } from "../../utils/notify";
 import { describeError } from "../../utils/errors";
@@ -37,6 +38,7 @@ const STATUS_COLORS: Record<string, string> = {
 
 export function AdminOverview() {
   const { t } = useTranslation();
+  const isMobile = useIsMobile();
   const { data: tournaments, refetch } = useApi<Tournament[]>("/tournaments");
   const { data: allCubes } = useApi<Cube[]>("/cubes");
   const navigate = useNavigate();
@@ -176,6 +178,7 @@ export function AdminOverview() {
         onClose={() => setCreateOpen(false)}
         title={t("admin.newTournament")}
         size="md"
+        fullScreen={isMobile}
       >
         <Stack>
           <TextInput

@@ -633,3 +633,57 @@ describe("DraftPage pod table", () => {
     expect(standingsCalls()).toBe(0);
   });
 });
+
+describe("DraftPage casual", () => {
+  const CASUAL = { ...TOURNAMENT, is_casual: true } as TournamentDetail;
+  const photoCalls = () => mockFetch.mock.calls.filter(([path]) => String(path).includes("/photos"));
+  const roundThree = (): Match => ({ ...openMatch(1), swiss_round: 3 });
+
+  it("casual draft page shows no photo section and no photo hint", async () => {
+    tournament = CASUAL;
+    mockFetch.mockResolvedValue(NO_PHOTOS);
+    const { container, rerender } = renderPage();
+
+    expect(await screen.findByText(de.draft.waitingForPairings)).toBeInTheDocument();
+    await act(async () => {});
+    expect(screen.queryByText(de.draft.photos)).not.toBeInTheDocument();
+    expect(container.querySelector("#photos-section")).toBeNull();
+    expect(screen.queryByText(de.draft.uploadReminderTitle)).not.toBeInTheDocument();
+    expect(fileInputs(container)).toHaveLength(0);
+    // Only the "waiting for pairings" card spins.
+    expect(photoLoaders(container)).toBe(0);
+    expect(photoCalls()).toEqual([]);
+
+    // A live event reloads the drafts; still no photos are asked for.
+    act(() => sendEvent({ event: "reconnected", data: {} }));
+    drafts = DRAFTS.map((d) => ({ ...d }));
+    tournament = { ...CASUAL };
+    rerender(pageTree());
+    await act(async () => {});
+    expect(photoCalls()).toEqual([]);
+  });
+
+  it("casual match card does not ask for a checkout photo", async () => {
+    tournament = CASUAL;
+    matches = [roundThree()];
+    mockFetch.mockResolvedValue(NO_PHOTOS);
+    renderPage();
+
+    expect(await screen.findByRole("button", { name: de.match.report })).toBeInTheDocument();
+    expect(screen.queryByText(de.match.checkoutRequired)).not.toBeInTheDocument();
+    expect(photoCalls()).toEqual([]);
+  });
+
+  it("normal tournament keeps all photo UI", async () => {
+    matches = [roundThree()];
+    mockFetch.mockResolvedValue(NO_PHOTOS);
+    const { container } = renderPage();
+
+    expect(await screen.findByText(de.match.checkoutRequired)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: de.match.report })).not.toBeInTheDocument();
+    expect(screen.getByText(de.draft.photos)).toBeInTheDocument();
+    expect(container.querySelector("#photos-section")).not.toBeNull();
+    expect(fileInputs(container)).toHaveLength(3);
+    expect(mockFetch).toHaveBeenCalledWith("/tournaments/t1/drafts/d1/photos/mine");
+  });
+});

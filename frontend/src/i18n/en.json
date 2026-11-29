@@ -140,7 +140,8 @@
     "finalResults": "Final Results",
     "drafts": "Drafts",
     "maxDrafts": "Max Drafts",
-    "cubeList": "Cube list"
+    "cubeList": "Cube list",
+    "casualWaiting": "Wait until the organizer starts the draft."
   },
   "cubeGallery": {
     "title": "Cubes",

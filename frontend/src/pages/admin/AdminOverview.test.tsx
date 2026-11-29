@@ -20,9 +20,14 @@ vi.mock("../../hooks/useApi", () => ({
   }),
 }));
 
+// Phone width or not; the create dialog follows it.
+let mobile = false;
+vi.mock("../../hooks/useIsMobile", () => ({ useIsMobile: () => mobile }));
+
 const mockFetch = vi.mocked(apiFetch);
 
 beforeEach(() => {
+  mobile = false;
   mockFetch.mockReset();
   mockFetch.mockResolvedValue({ id: "t1" } as never);
 });
@@ -45,6 +50,16 @@ function sentName() {
 }
 
 describe("AdminOverview", () => {
+  it.each([true, false])("the create dialog is full screen only on a phone (mobile: %s)", async (isMobile) => {
+    mobile = isMobile;
+    const user = userEvent.setup();
+    renderWithProviders(<AdminOverview />);
+    await user.click(screen.getByRole("button", { name: de.admin.newTournament }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog.hasAttribute("data-full-screen")).toBe(isMobile);
+  });
+
   it("sends the trimmed tournament name", async () => {
     const input = await createWithName("  Mittwoch  ");
 

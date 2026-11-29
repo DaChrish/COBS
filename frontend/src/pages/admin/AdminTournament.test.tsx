@@ -856,6 +856,65 @@ describe("AdminTournament casual", () => {
     expect(calls("GET /tournaments/t1/votes/summary")).toBe(0);
   });
 
+  /** Photo status with max listed but without photos, so his badge would show a camera. */
+  function withPlayerPhotoStatus() {
+    const base = mockFetch.getMockImplementation()!;
+    const status: DraftPhotoStatus = {
+      ...NO_PHOTOS,
+      players: [{ tournament_player_id: "tp1", user_id: "u1", username: "max", pool: [], deck: [], returned: [] }],
+    };
+    mockFetch.mockImplementation(async (path: string, init?: RequestInit) =>
+      (path.endsWith("/photos/status") ? status : base(path, init)) as never);
+  }
+
+  it("casual drafts tab hides photo status", async () => {
+    tournament = { ...casual, status: "DRAFTING", is_test: true } as TournamentDetail;
+    drafts = [draft("d1", 1)];
+    withPlayerPhotoStatus();
+    const user = await openDraftsTab();
+
+    expect(await screen.findByRole("button", { name: de.adminTournament.pairings })).toBeInTheDocument();
+    await act(async () => {});
+    expect(screen.queryByText(new RegExp(`${de.adminTournament.ready}$`))).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: de.adminTournament.simulatePhotos })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: de.adminTournament.simulatePhotosIncomplete })).not.toBeInTheDocument();
+    expect(document.querySelector(".tabler-icon-camera, .tabler-icon-camera-off")).toBeNull();
+
+    // The player badge opens no photo preview.
+    await user.click(screen.getByText("max"));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("normal drafts tab keeps the photo status", async () => {
+    tournament = { ...tournamentBase, is_test: true } as TournamentDetail;
+    drafts = [draft("d1", 1)];
+    withPlayerPhotoStatus();
+    const user = await openDraftsTab();
+
+    expect(await screen.findByText(`0/2 ${de.adminTournament.ready}`)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: de.adminTournament.simulatePhotos })).toBeInTheDocument();
+    expect(document.querySelector(".tabler-icon-camera-off")).not.toBeNull();
+
+    await user.click(screen.getByText("max"));
+    expect(await screen.findByRole("dialog", { name: "max" })).toBeInTheDocument();
+  });
+
+  it("casual players tab loads no votes and has no votes column", async () => {
+    tournament = casual;
+    await openPlayersTab();
+
+    await waitFor(() => playerRow("eva"));
+    expect(screen.queryByRole("columnheader", { name: de.adminTournament.votes })).not.toBeInTheDocument();
+    expect(calls("GET /tournaments/t1/votes/summary")).toBe(0);
+  });
+
+  it("normal players tab keeps the votes column", async () => {
+    await openPlayersTab();
+
+    await waitFor(() => playerRow("eva"));
+    expect(screen.getByRole("columnheader", { name: de.adminTournament.votes })).toBeInTheDocument();
+  });
+
   it("still offers adding a cube to a normal tournament", async () => {
     tournament = { ...withCube, is_casual: false } as TournamentDetail;
     const user = userEvent.setup();

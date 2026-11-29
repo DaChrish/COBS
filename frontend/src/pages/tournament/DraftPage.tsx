@@ -50,6 +50,8 @@ export function DraftPage() {
   });
 
   const [reportMatch, setReportMatch] = useState<Match | null>(null);
+  // Casual tournaments have no photos; null until the tournament is known.
+  const casual = tournament ? tournament.is_casual === true : null;
 
   // The reloaded matches show the open match as reported (by me, or settled):
   // nothing left to report, so the dialog closes like the report button goes.
@@ -83,7 +85,7 @@ export function DraftPage() {
 
   // Load existing photos
   useEffect(() => {
-    if (!draft) return;
+    if (!draft || casual !== false) return;
     let current = true;
     apiFetch<PhotoMap>(`/tournaments/${id}/drafts/${draft.id}/photos/mine`)
       .then((photos) => {
@@ -104,7 +106,7 @@ export function DraftPage() {
     return () => {
       current = false;
     };
-  }, [id, draft]);
+  }, [id, draft, casual]);
 
   const refreshPhotos = async () => {
     if (!draft) return;
@@ -248,11 +250,11 @@ export function DraftPage() {
         </Button>
       </Group>
 
-      {isDraftActive && myMatches.length === 0 && !photosLoaded && (
+      {!casual && isDraftActive && myMatches.length === 0 && !photosLoaded && (
         photosError ? photosErrorHint : <Center mb="md"><Loader size="sm" /></Center>
       )}
 
-      {isDraftActive && myMatches.length === 0 && photosLoaded && (myPhotos.POOL.length === 0 || myPhotos.DECK.length === 0) && (
+      {!casual && isDraftActive && myMatches.length === 0 && photosLoaded && (myPhotos.POOL.length === 0 || myPhotos.DECK.length === 0) && (
         <Alert
           color="yellow"
           icon={<IconCamera size={20} />}
@@ -328,7 +330,7 @@ export function DraftPage() {
                   {rounds.length > 1 && <Text size="xs" c="dimmed" fw={600}>Swiss {round}</Text>}
                   {roundMatches.map((m) => (
                     <MatchCard key={m.id} match={m} myPlayerId={myPlayer?.id} onReport={setReportMatch} tableNumber={m.table_number ?? undefined}
-                      needsCheckoutPhoto={photosLoaded && m.swiss_round >= 3 && myPhotos.RETURNED.length === 0} />
+                      needsCheckoutPhoto={!casual && photosLoaded && m.swiss_round >= 3 && myPhotos.RETURNED.length === 0} />
                   ))}
                 </Stack>
               );
@@ -364,88 +366,92 @@ export function DraftPage() {
         );
       })()}
 
-      <Text id="photos-section" fw={500} mb="xs" c="dimmed" size="sm" tt="uppercase">{t("draft.photos")}</Text>
-      {/* Shown once: up top while the upload reminder would be there, else here. */}
-      {photosError && !(isDraftActive && myMatches.length === 0 && !photosLoaded) && photosErrorHint}
-      <Stack gap="xs">
-        {(["POOL", "DECK", "RETURNED"] as const).map((type) => {
-          const items = myPhotos[type];
-          const count = items.length;
-          const uploadingHere = upload?.type === type;
-          return (
-            <Card key={type} withBorder padding="sm" radius="md">
-              <Stack gap="xs">
-                <Group gap="xs" align="center">
-                  <Text size="sm" fw={500}>{type}</Text>
-                  {type === "RETURNED" && (
-                    <Text size="xs" c="dimmed">{t("draft.afterLastRound")}</Text>
-                  )}
-                  {!photosLoaded ? (
-                    !photosError && <Loader size="xs" />
-                  ) : count > 0 ? (
-                    <Badge color="green" size="xs" variant="light">{count}</Badge>
-                  ) : (
-                    <Badge color="gray" size="xs" variant="light">{t("common.missing")}</Badge>
-                  )}
-                  {uploadingHere && (
-                    <Group gap={6} align="center">
-                      <Loader size="xs" />
-                      <Text size="xs" c="dimmed">
-                        {t("draft.uploadProgress", { done: upload.done + 1, total: upload.total })}
-                      </Text>
-                    </Group>
-                  )}
-                </Group>
-                {isDraftActive && (
-                  <FileInput
-                    size="md"
-                    multiple
-                    // A new [] on every render makes Mantine clear the native input,
-                    // so the same file can be chosen again (DraftPage.test.tsx).
-                    value={[]}
-                    clearable={false}
-                    placeholder={count > 0 ? t("draft.addMore") : t("draft.upload")}
-                    accept="image/*"
-                    leftSection={<IconUpload size={18} />}
-                    onChange={(f) => uploadFiles(f ?? [], type)}
-                    disabled={upload !== null}
-                  />
-                )}
-              </Stack>
-              {count > 0 && (
-                <SimpleGrid cols={{ base: 2, sm: 3 }} spacing="xs" mt="xs">
-                  {items.map((item) => (
-                    <div key={item.id} style={{ position: "relative" }}>
-                      <LazyImage
-                        src={`/api${item.url}`}
-                        radius="md"
-                        fit="cover"
-                        h={120}
-                        style={{ cursor: "pointer" }}
-                        onClick={() => setFullscreenPhoto(`/api${item.url}`)}
-                      />
-                      {isDraftActive && (
-                        <ActionIcon
-                          size="sm"
-                          variant="filled"
-                          color="dark"
-                          opacity={0.75}
-                          style={{ position: "absolute", top: 4, right: 4 }}
-                          aria-label={t("common.delete")}
-                          disabled={upload !== null}
-                          onClick={() => deletePhoto(item.id)}
-                        >
-                          <IconTrash size={14} />
-                        </ActionIcon>
+      {!casual && (
+        <>
+          <Text id="photos-section" fw={500} mb="xs" c="dimmed" size="sm" tt="uppercase">{t("draft.photos")}</Text>
+          {/* Shown once: up top while the upload reminder would be there, else here. */}
+          {photosError && !(isDraftActive && myMatches.length === 0 && !photosLoaded) && photosErrorHint}
+          <Stack gap="xs">
+            {(["POOL", "DECK", "RETURNED"] as const).map((type) => {
+              const items = myPhotos[type];
+              const count = items.length;
+              const uploadingHere = upload?.type === type;
+              return (
+                <Card key={type} withBorder padding="sm" radius="md">
+                  <Stack gap="xs">
+                    <Group gap="xs" align="center">
+                      <Text size="sm" fw={500}>{type}</Text>
+                      {type === "RETURNED" && (
+                        <Text size="xs" c="dimmed">{t("draft.afterLastRound")}</Text>
                       )}
-                    </div>
-                  ))}
-                </SimpleGrid>
-              )}
-            </Card>
-          );
-        })}
-      </Stack>
+                      {!photosLoaded ? (
+                        !photosError && <Loader size="xs" />
+                      ) : count > 0 ? (
+                        <Badge color="green" size="xs" variant="light">{count}</Badge>
+                      ) : (
+                        <Badge color="gray" size="xs" variant="light">{t("common.missing")}</Badge>
+                      )}
+                      {uploadingHere && (
+                        <Group gap={6} align="center">
+                          <Loader size="xs" />
+                          <Text size="xs" c="dimmed">
+                            {t("draft.uploadProgress", { done: upload.done + 1, total: upload.total })}
+                          </Text>
+                        </Group>
+                      )}
+                    </Group>
+                    {isDraftActive && (
+                      <FileInput
+                        size="md"
+                        multiple
+                        // A new [] on every render makes Mantine clear the native input,
+                        // so the same file can be chosen again (DraftPage.test.tsx).
+                        value={[]}
+                        clearable={false}
+                        placeholder={count > 0 ? t("draft.addMore") : t("draft.upload")}
+                        accept="image/*"
+                        leftSection={<IconUpload size={18} />}
+                        onChange={(f) => uploadFiles(f ?? [], type)}
+                        disabled={upload !== null}
+                      />
+                    )}
+                  </Stack>
+                  {count > 0 && (
+                    <SimpleGrid cols={{ base: 2, sm: 3 }} spacing="xs" mt="xs">
+                      {items.map((item) => (
+                        <div key={item.id} style={{ position: "relative" }}>
+                          <LazyImage
+                            src={`/api${item.url}`}
+                            radius="md"
+                            fit="cover"
+                            h={120}
+                            style={{ cursor: "pointer" }}
+                            onClick={() => setFullscreenPhoto(`/api${item.url}`)}
+                          />
+                          {isDraftActive && (
+                            <ActionIcon
+                              size="sm"
+                              variant="filled"
+                              color="dark"
+                              opacity={0.75}
+                              style={{ position: "absolute", top: 4, right: 4 }}
+                              aria-label={t("common.delete")}
+                              disabled={upload !== null}
+                              onClick={() => deletePhoto(item.id)}
+                            >
+                              <IconTrash size={14} />
+                            </ActionIcon>
+                          )}
+                        </div>
+                      ))}
+                    </SimpleGrid>
+                  )}
+                </Card>
+              );
+            })}
+          </Stack>
+        </>
+      )}
 
       <PhotoViewer src={fullscreenPhoto} onClose={() => setFullscreenPhoto(null)} />
 

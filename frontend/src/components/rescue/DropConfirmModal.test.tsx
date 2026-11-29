@@ -35,6 +35,14 @@ describe("DropConfirmModal", () => {
     expect(screen.getByRole("button", { name: "Austreten" })).toBeInTheDocument();
   });
 
+  it("self-drop in casual has no RETURNED hint", () => {
+    renderModal({ self: true, showReturnedHint: false });
+
+    expect(screen.getByText("Aus dem Turnier austreten?")).toBeInTheDocument();
+    expect(screen.getByText("Alle Karten sind beim Admin abzugeben, und das wird geprüft.")).toBeInTheDocument();
+    expect(screen.queryByText(/RETURNED/)).not.toBeInTheDocument();
+  });
+
   it("calls onConfirm only on the confirm button", async () => {
     const { onConfirm, onClose, user } = renderModal();
 

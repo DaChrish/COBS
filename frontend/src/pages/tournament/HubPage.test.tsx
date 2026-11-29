@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nextProvider } from "react-i18next";
 import { Route, Routes, MemoryRouter } from "react-router-dom";
 import { apiFetch } from "../../api/client";
-import type { TournamentDetail } from "../../api/types";
+import type { Draft, TournamentDetail } from "../../api/types";
 import type { WSEvent } from "../../hooks/useWebSocket";
 import i18n from "../../i18n";
 import { HubPage } from "./HubPage";
@@ -38,6 +38,15 @@ const tournamentBase = {
   cubes: [],
 } as unknown as TournamentDetail;
 let tournament: TournamentDetail;
+let drafts: Draft[] = [];
+
+const ACTIVE_DRAFT: Draft = {
+  id: "d1", round_number: 1, status: "ACTIVE",
+  pods: [{
+    id: "p1", pod_number: 1, pod_size: 8, cube_name: "Vintage", cube_id: "c1", timer_ends_at: null, timer_paused_remaining: null,
+    players: [{ tournament_player_id: "tp1", username: "max", seat_number: 1, vote: null, match_points: 0 }],
+  }],
+};
 
 /** The tournament with the own player (max, tp1) changed. */
 function withMe(change: { dropped?: boolean; status?: string }): TournamentDetail {
@@ -53,7 +62,7 @@ const refetch: Record<string, ReturnType<typeof vi.fn>> = {};
 vi.mock("../../hooks/useApi", () => ({
   useApi: (path: string) => {
     refetch[path] ??= vi.fn();
-    const data = path === "/tournaments/t1" ? tournament : [];
+    const data = path === "/tournaments/t1" ? tournament : path === "/tournaments/t1/drafts" ? drafts : [];
     return { data, error: null, loading: false, refetch: refetch[path] };
   },
 }));
@@ -83,6 +92,7 @@ beforeEach(() => {
   for (const key of Object.keys(refetch)) delete refetch[key];
   sendEvent = () => {};
   tournament = tournamentBase;
+  drafts = [];
   mockFetch.mockReset();
   mockFetch.mockResolvedValue({ ok: true } as never);
 });
@@ -190,5 +200,53 @@ describe("HubPage self-drop", () => {
 
     expect(screen.getByText("Cube Night")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Aus dem Turnier austreten" })).not.toBeInTheDocument();
+  });
+});
+
+describe("HubPage casual", () => {
+  const casual = (status: string) =>
+    ({ ...withMe({ status }), is_casual: true }) as TournamentDetail;
+
+  it("casual hub has no vote buttons and a waiting text in SETUP", () => {
+    tournament = casual("SETUP");
+    renderPage();
+
+    expect(screen.getByText("Warte, bis der Turnierleiter den Draft startet.")).toBeInTheDocument();
+    expect(screen.queryByText(/Voting/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Jetzt abstimmen" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Meine Votes" })).not.toBeInTheDocument();
+  });
+
+  it.each(["DRAFTING", "FINISHED"])("casual hub offers no 'Meine Votes' in %s", (status) => {
+    tournament = casual(status);
+    drafts = [ACTIVE_DRAFT];
+    renderPage();
+
+    expect(screen.getAllByRole("button", { name: /Standings|Endergebnis/ }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "Meine Votes" })).not.toBeInTheDocument();
+  });
+
+  it("self-drop in casual has no RETURNED hint", async () => {
+    tournament = casual("DRAFTING");
+    drafts = [ACTIVE_DRAFT];
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(screen.getByRole("button", { name: "Aus dem Turnier austreten" }));
+    const dialog = await screen.findByRole("dialog", { name: "Aus dem Turnier austreten?" });
+    expect(within(dialog).getByText("Alle Karten sind beim Admin abzugeben, und das wird geprüft.")).toBeInTheDocument();
+    expect(within(dialog).queryByText(/RETURNED/)).not.toBeInTheDocument();
+  });
+
+  it("normal tournament keeps 'Meine Votes' and the voting wait text", () => {
+    tournament = withMe({ status: "DRAFTING" });
+    drafts = [ACTIVE_DRAFT];
+    const { unmount } = renderPage();
+    expect(screen.getByRole("button", { name: "Meine Votes" })).toBeInTheDocument();
+    unmount();
+
+    tournament = withMe({ status: "SETUP" });
+    renderPage();
+    expect(screen.getByText("Das Turnier wurde noch nicht gestartet. Voting beginnt bald.")).toBeInTheDocument();
   });
 });

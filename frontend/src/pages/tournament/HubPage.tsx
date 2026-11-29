@@ -42,6 +42,8 @@ export function HubPage() {
   if (loading || !tournament) return <Center h="50vh"><Loader /></Center>;
 
   const myPlayer = tournament.players.find((p) => p.user_id === user?.id);
+  // Casual: one fixed cube, no voting.
+  const casual = tournament.is_casual;
 
   const dropSelf = async () => {
     if (!myPlayer) return;
@@ -77,16 +79,18 @@ export function HubPage() {
 
       {tournament.status === "SETUP" && (
         <Alert color="gray" title={t("hub.waitingForAdmin")} mb="md">
-          {t("hub.waitingForAdminDesc")}
+          {casual ? t("hub.casualWaiting") : t("hub.waitingForAdminDesc")}
         </Alert>
       )}
 
       {tournament.status === "VOTING" && (
         <Stack gap="md">
-          <Button size="lg" fullWidth leftSection={<IconHandFinger size={20} />}
-            onClick={() => navigate(`/tournament/${id}/vote`)}>
-            {t("hub.voteNow")}
-          </Button>
+          {!casual && (
+            <Button size="lg" fullWidth leftSection={<IconHandFinger size={20} />}
+              onClick={() => navigate(`/tournament/${id}/vote`)}>
+              {t("hub.voteNow")}
+            </Button>
+          )}
           <InfoCards tournament={tournament} />
         </Stack>
       )}
@@ -150,10 +154,12 @@ export function HubPage() {
               onClick={() => navigate(`/tournament/${id}/standings`)}>
               {t("hub.standings")}
             </Button>
-            <Button variant="light" leftSection={<IconHandFinger size={16} />}
-              onClick={() => navigate(`/tournament/${id}/vote`)}>
-              {t("hub.myVotes")}
-            </Button>
+            {!casual && (
+              <Button variant="light" leftSection={<IconHandFinger size={16} />}
+                onClick={() => navigate(`/tournament/${id}/vote`)}>
+                {t("hub.myVotes")}
+              </Button>
+            )}
           </Group>
         </Stack>
       )}
@@ -168,10 +174,12 @@ export function HubPage() {
               onClick={() => navigate(`/tournament/${id}/standings`)}>
               {t("hub.finalResults")}
             </Button>
-            <Button variant="light" leftSection={<IconHandFinger size={16} />}
-              onClick={() => navigate(`/tournament/${id}/vote`)}>
-              {t("hub.myVotes")}
-            </Button>
+            {!casual && (
+              <Button variant="light" leftSection={<IconHandFinger size={16} />}
+                onClick={() => navigate(`/tournament/${id}/vote`)}>
+                {t("hub.myVotes")}
+              </Button>
+            )}
           </Group>
           {drafts && drafts.length > 0 && (
             <Stack gap="xs">
@@ -208,6 +216,7 @@ export function HubPage() {
             opened={dropOpen}
             playerName={myPlayer.username}
             self
+            showReturnedHint={!casual}
             loading={dropping}
             error={dropError}
             onConfirm={dropSelf}
