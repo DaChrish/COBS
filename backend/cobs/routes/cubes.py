@@ -6,8 +6,10 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from PIL import Image, ImageOps
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
-from cobs.auth.dependencies import require_admin
+from cobs.auth import permissions
+from cobs.auth.dependencies import require_cube_editor, require_organizer, require_sysadmin
 from cobs.config import settings
 from cobs.database import get_db
 from cobs.logic.cubecobra import fetch_cubecobra_metadata
@@ -18,18 +20,53 @@ from cobs.schemas.cube import CubeCreate, CubeResponse, CubeUpdate
 router = APIRouter(prefix="/cubes", tags=["cubes"])
 
 
+async def _load_cube(db: AsyncSession, cube_id: uuid.UUID) -> Cube | None:
+    """The cube with its owner; reloads an instance already in the session."""
+    result = await db.execute(
+        select(Cube)
+        .options(selectinload(Cube.owner))
+        .where(Cube.id == cube_id)
+        .execution_options(populate_existing=True)
+    )
+    return result.scalar_one_or_none()
+
+
+async def _resolve_owner(
+    db: AsyncSession, user: User, owner_id: uuid.UUID | None
+) -> uuid.UUID | None:
+    """Check that `user` may set the owner and that `owner_id` is an account."""
+    if not await permissions.is_organizer(db, user):
+        raise HTTPException(
+            status_code=403, detail="Nur TOs und Bereichsleitungen ändern den Besitzer"
+        )
+    if owner_id is None:
+        return None
+    owner = await db.get(User, owner_id)
+    if owner is None:
+        raise HTTPException(status_code=404, detail="User not found")
+    if owner.is_guest:
+        raise HTTPException(status_code=400, detail="Gäste können keine Cubes besitzen")
+    return owner.id
+
+
 @router.get("", response_model=list[CubeResponse])
 async def list_cubes(db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(Cube).order_by(Cube.name))
+    result = await db.execute(
+        select(Cube).options(selectinload(Cube.owner)).order_by(Cube.name)
+    )
     return result.scalars().all()
 
 
 @router.post("", response_model=CubeResponse, status_code=201)
 async def create_cube(
     body: CubeCreate,
-    admin: User = Depends(require_admin),
+    user: User = Depends(require_organizer),
     db: AsyncSession = Depends(get_db),
 ):
+    owner_id = None
+    if body.owner_id is not None:
+        owner_id = await _resolve_owner(db, user, body.owner_id)
+
     if body.cubecobra_id:
         # Check if cubecobra_id already exists
         existing = await db.execute(
@@ -67,6 +104,7 @@ async def create_cube(
             image_url=meta["image_url"],
             artist=meta["artist"],
             max_players=body.max_players if body.max_players is not None else meta.get("max_players"),
+            owner_id=owner_id,
         )
     else:
         # Fallback: manual creation (for tests / backwards compat)
@@ -87,18 +125,18 @@ async def create_cube(
             image_url=body.image_url,
             artist=body.artist,
             max_players=body.max_players,
+            owner_id=owner_id,
         )
 
     db.add(cube)
     await db.commit()
-    await db.refresh(cube)
-    return cube
+    return await _load_cube(db, cube.id)
 
 
 @router.get("/cubecobra/{cubecobra_id}")
 async def preview_cubecobra(
     cubecobra_id: str,
-    admin: User = Depends(require_admin),
+    user: User = Depends(require_organizer),
 ):
     """Preview CubeCobra metadata without creating a cube."""
     try:
@@ -110,8 +148,7 @@ async def preview_cubecobra(
 
 @router.get("/{cube_id}", response_model=CubeResponse)
 async def get_cube(cube_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(Cube).where(Cube.id == cube_id))
-    cube = result.scalar_one_or_none()
+    cube = await _load_cube(db, cube_id)
     if not cube:
         raise HTTPException(status_code=404, detail="Cube not found")
     return cube
@@ -121,7 +158,7 @@ async def get_cube(cube_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
 async def update_cube(
     cube_id: uuid.UUID,
     body: CubeUpdate,
-    admin: User = Depends(require_admin),
+    user: User = Depends(require_cube_editor),
     db: AsyncSession = Depends(get_db),
 ):
     result = await db.execute(select(Cube).where(Cube.id == cube_id))
@@ -129,6 +166,8 @@ async def update_cube(
     if not cube:
         raise HTTPException(status_code=404, detail="Cube not found")
 
+    if "owner_id" in body.model_fields_set:
+        cube.owner_id = await _resolve_owner(db, user, body.owner_id)
     if body.name is not None:
         cube.name = body.name
     if body.max_players is not None:
@@ -137,14 +176,13 @@ async def update_cube(
         cube.notes = body.notes
 
     await db.commit()
-    await db.refresh(cube)
-    return cube
+    return await _load_cube(db, cube_id)
 
 
 @router.post("/{cube_id}/refresh", response_model=CubeResponse)
 async def refresh_cube(
     cube_id: uuid.UUID,
-    admin: User = Depends(require_admin),
+    user: User = Depends(require_cube_editor),
     db: AsyncSession = Depends(get_db),
 ):
     """Re-fetch metadata from CubeCobra."""
@@ -170,15 +208,14 @@ async def refresh_cube(
         cube.max_players = meta["max_players"]
 
     await db.commit()
-    await db.refresh(cube)
-    return cube
+    return await _load_cube(db, cube_id)
 
 
 @router.post("/{cube_id}/image", response_model=CubeResponse)
 async def upload_cube_image(
     cube_id: uuid.UUID,
     file: UploadFile = File(...),
-    admin: User = Depends(require_admin),
+    user: User = Depends(require_cube_editor),
     db: AsyncSession = Depends(get_db),
 ):
     result = await db.execute(select(Cube).where(Cube.id == cube_id))
@@ -211,14 +248,13 @@ async def upload_cube_image(
 
     cube.image_url = f"/uploads/{filename}"
     await db.commit()
-    await db.refresh(cube)
-    return cube
+    return await _load_cube(db, cube_id)
 
 
 @router.delete("/{cube_id}", status_code=204)
 async def delete_cube(
     cube_id: uuid.UUID,
-    admin: User = Depends(require_admin),
+    admin: User = Depends(require_sysadmin),
     db: AsyncSession = Depends(get_db),
 ):
     result = await db.execute(select(Cube).where(Cube.id == cube_id))

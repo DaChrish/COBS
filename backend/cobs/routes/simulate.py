@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from cobs.auth.dependencies import require_admin
+from cobs.auth.dependencies import require_sysadmin
 from cobs.config import settings
 from cobs.database import get_db
 from cobs.logic.simulate import generate_match_results, generate_photo_image
@@ -51,7 +51,7 @@ async def _get_test_tournament(
 async def simulate_results(
     tournament_id: uuid.UUID,
     body: SimulateResultsRequest = SimulateResultsRequest(),
-    admin: User = Depends(require_admin),
+    admin: User = Depends(require_sysadmin),
     db: AsyncSession = Depends(get_db),
 ):
     """Simulate match results for the latest draft of a test tournament."""
@@ -168,7 +168,7 @@ class SimulatePhotosResponse(BaseModel):
 async def simulate_photos(
     tournament_id: uuid.UUID,
     body: SimulatePhotosRequest = SimulatePhotosRequest(),
-    admin: User = Depends(require_admin),
+    admin: User = Depends(require_sysadmin),
     db: AsyncSession = Depends(get_db),
 ):
     """Simulate draft photos for the latest draft of a test tournament."""

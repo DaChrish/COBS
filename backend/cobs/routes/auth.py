@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from cobs.auth.dependencies import get_current_user, require_admin
+from cobs.auth.dependencies import get_current_user, require_sysadmin
 from cobs.auth.permissions import describe_access
 from cobs.auth.jwt import create_access_token, hash_password, verify_password
 from cobs.database import get_db
@@ -149,7 +149,7 @@ async def setup_admin(
 @router.post("/impersonate", response_model=TokenResponse)
 async def impersonate(
     body: ImpersonateRequest,
-    admin: User = Depends(require_admin),
+    admin: User = Depends(require_sysadmin),
     db: AsyncSession = Depends(get_db),
 ):
     result = await db.execute(select(User).where(User.id == body.user_id))

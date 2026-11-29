@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from cobs.auth.dependencies import require_admin, require_tournament_manager
+from cobs.auth.dependencies import require_staff, require_tournament_manager
 from cobs.database import get_db
 from cobs.logic.optimizer_settings import settings_for, stored_value
 from cobs.models.tournament import Tournament
@@ -15,7 +15,7 @@ router = APIRouter(tags=["optimizer"])
 
 
 @router.get("/optimizer-config/defaults", response_model=OptimizerSettings)
-async def get_optimizer_defaults(admin: User = Depends(require_admin)):
+async def get_optimizer_defaults(user: User = Depends(require_staff)):
     """The one shared set of optimizer defaults."""
     return OptimizerSettings()
 

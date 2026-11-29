@@ -6,7 +6,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from cobs.auth.dependencies import require_admin
+from cobs.auth.dependencies import require_sysadmin
 from cobs.auth.jwt import hash_password
 from cobs.database import get_db
 from cobs.logic.areas import get_default_area
@@ -41,7 +41,7 @@ class TestTournamentResponse(BaseModel):
 @router.post("/tournament", response_model=TestTournamentResponse, status_code=201)
 async def create_test_tournament(
     body: TestTournamentRequest,
-    admin: User = Depends(require_admin),
+    admin: User = Depends(require_sysadmin),
     db: AsyncSession = Depends(get_db),
 ):
     """Create a test tournament with pre-filled players and random votes."""

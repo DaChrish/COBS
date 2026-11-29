@@ -8,7 +8,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from cobs.auth.dependencies import require_admin
+from cobs.auth.dependencies import require_sysadmin
 from cobs.database import get_db
 from cobs.logic.batch_simulator import (
     PlayerProfile,
@@ -26,7 +26,7 @@ router = APIRouter(prefix="/batch-analysis", tags=["batch-analysis"])
 @router.post("", response_model=BatchAnalysisResponse, status_code=201)
 async def run_batch_analysis(
     body: BatchAnalysisRequest,
-    admin: User = Depends(require_admin),
+    admin: User = Depends(require_sysadmin),
     db: AsyncSession = Depends(get_db),
 ):
     """Run N tournament simulations and persist aggregated results."""
@@ -111,7 +111,7 @@ async def run_batch_analysis(
 
 @router.get("", response_model=list[BatchAnalysisResponse])
 async def list_batch_analyses(
-    admin: User = Depends(require_admin),
+    admin: User = Depends(require_sysadmin),
     db: AsyncSession = Depends(get_db),
 ):
     """List all batch analyses."""
@@ -125,7 +125,7 @@ async def list_batch_analyses(
 @router.delete("/{analysis_id}", status_code=204)
 async def delete_batch_analysis(
     analysis_id: uuid.UUID,
-    admin: User = Depends(require_admin),
+    admin: User = Depends(require_sysadmin),
     db: AsyncSession = Depends(get_db),
 ):
     """Delete a batch analysis."""
@@ -142,7 +142,7 @@ async def delete_batch_analysis(
 @router.get("/{analysis_id}/csv")
 async def export_csv(
     analysis_id: uuid.UUID,
-    admin: User = Depends(require_admin),
+    admin: User = Depends(require_sysadmin),
     db: AsyncSession = Depends(get_db),
 ):
     """Export simulation results as CSV."""

@@ -79,14 +79,6 @@ async def get_current_user(
     return user
 
 
-async def require_admin(
-    user: User = Depends(get_current_user),
-) -> User:
-    if not user.is_sysadmin:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin required")
-    return user
-
-
 # Order in every dependency below: token (401), guest scope (403) in
 # get_current_user, then sysadmin passes without any further query, then the
 # object is loaded (404), then the right is checked (403).

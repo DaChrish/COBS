@@ -5,17 +5,32 @@ Each row sends one request per role of the world (tests/roles_world.py). A role 
 4xx for a random `X` id counts as passed). Every other role gets 403.
 """
 
+import io
 from dataclasses import dataclass
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
+from fastapi.dependencies.models import Dependant
+from fastapi.routing import APIRoute, iter_route_contexts
 from httpx import AsyncClient
+from PIL import Image
 from sqlalchemy.ext.asyncio import AsyncSession
 
+import cobs.auth.dependencies
+import cobs.routes.cubes
+from cobs.app import create_app
+from cobs.auth.dependencies import (
+    require_area_lead,
+    require_cube_editor,
+    require_organizer,
+    require_sysadmin,
+    require_staff,
+    require_tournament_manager,
+)
 from cobs.schemas.optimizer import OptimizerSettings
+from tests.conftest import PW
 from tests.roles_world import ROLES, World, build_world
-
-pytestmark = pytest.mark.asyncio
 
 MANAGERS = frozenset({"sys", "lead_a", "to_team", "helper"})
 ORGANIZERS = frozenset({"sys", "lead_a", "lead_b", "to_team", "to_a"})
@@ -42,8 +57,11 @@ T = {"tournament_id": "T"}
 TD = {"tournament_id": "T", "draft_id": "X"}
 TDP = {"tournament_id": "T", "draft_id": "X", "pod_id": "X"}
 TP = {"tournament_id": "T", "pod_id": "X"}
+C = {"cube_id": "C"}
 SCORE = {"player1_wins": 2, "player2_wins": 0}
 OPTIMIZER = OptimizerSettings().model_dump()
+BATCH = {"num_players": 8, "num_cubes": 1, "max_rounds": 1, "swiss_rounds_per_draft": 1,
+         "num_simulations": 1}
 
 MATRIX: list[Row] = [
     Row("r01", "PATCH", "/tournaments/{tournament_id}", T, MANAGERS, json={"name": "Neu"}),
@@ -89,11 +107,120 @@ MATRIX: list[Row] = [
     Row("r30", "DELETE", "/tournaments/{tournament_id}/optimizer-config", T, MANAGERS),
     Row("r34", "PATCH", "/tournaments/{tournament_id}/players/{tp_id}/drop",
         {"tournament_id": "T", "tp_id": "TP_P"}, MANAGERS | {"player"}),
+    # The player drops someone else (the guest's seat): only managers and the guest.
+    Row("r34b", "PATCH", "/tournaments/{tournament_id}/players/{tp_id}/drop",
+        {"tournament_id": "T", "tp_id": "TP_G"}, MANAGERS | {"guest"}),
     Row("r35", "PATCH", "/tournaments/{tournament_id}", T, SYS, json={"area_id": "{B}"}),
     Row("r36", "POST", "/tournaments", {}, frozenset({"sys", "lead_a", "to_team", "to_a"}),
         json={"name": "Neu", "area_id": "{A}"}),
     Row("r37", "GET", "/tournaments", {}, STAFF),
+    Row("r38", "GET", "/optimizer-config/defaults", {}, STAFF),
+    Row("r39", "POST", "/cubes", {}, ORGANIZERS, json={"name": "Neu"}),
+    Row("r40", "GET", "/cubes/cubecobra/{cubecobra_id}", {"cubecobra_id": "X"}, ORGANIZERS),
+    Row("r41", "PATCH", "/cubes/{cube_id}", C, CUBE_EDITORS, json={"notes": "Neu"}),
+    Row("r42", "PATCH", "/cubes/{cube_id}", C, ORGANIZERS, json={"owner_id": "{U}"}),
+    Row("r43", "POST", "/cubes/{cube_id}/refresh", C, CUBE_EDITORS),
+    Row("r44", "POST", "/cubes/{cube_id}/image", C, CUBE_EDITORS, upload=True),
+    Row("r45", "DELETE", "/cubes/{cube_id}", C, SYS),
+    Row("r46", "POST", "/auth/impersonate", {}, SYS, json={"user_id": "{U}"}),
+    Row("r47", "POST", "/batch-analysis", {}, SYS, json=BATCH),
+    Row("r48", "GET", "/batch-analysis", {}, SYS),
+    Row("r49", "DELETE", "/batch-analysis/{analysis_id}", {"analysis_id": "X"}, SYS),
+    Row("r50", "GET", "/batch-analysis/{analysis_id}/csv", {"analysis_id": "X"}, SYS),
+    Row("r51", "POST", "/test/tournament", {}, SYS, json={"num_players": 2, "num_cubes": 1}),
+    Row("r52", "POST", "/test/tournaments/{tournament_id}/simulate-results", T, SYS, json={}),
+    Row("r53", "POST", "/test/tournaments/{tournament_id}/simulate-photos", T, SYS, json={}),
 ]
+
+# Dependencies that grant or deny access; a route using one must be in MATRIX.
+GUARDS = {
+    require_sysadmin,
+    require_staff,
+    require_organizer,
+    require_tournament_manager,
+    require_area_lead,
+    require_cube_editor,
+}
+# Routes that check rights in the route body instead of a guard.
+INLINE_CHECKED = {("PATCH", "/tournaments/{tournament_id}/players/{tp_id}/drop")}
+
+# Every (method, template) that used require_admin before this package: rows 1-30
+# and 36-53 of the design table (42 shares its template with 41, 35 with 1).
+FORMER_ADMIN_ROUTES: frozenset[tuple[str, str]] = frozenset({
+    ("PATCH", "/tournaments/{tournament_id}"),
+    ("POST", "/tournaments/{tournament_id}/cubes"),
+    ("DELETE", "/tournaments/{tournament_id}/cubes/{cube_id}"),
+    ("GET", "/tournaments/{tournament_id}/votes/summary"),
+    ("POST", "/tournaments/{tournament_id}/drafts"),
+    ("GET", "/tournaments/{tournament_id}/drafts/{draft_id}/pods/pdf"),
+    ("POST", "/tournaments/{tournament_id}/drafts/{draft_id}/pairings"),
+    ("POST", "/tournaments/{tournament_id}/drafts/{draft_id}/pods/{pod_id}/pairings"),
+    ("POST", "/tournaments/{tournament_id}/drafts/{draft_id}/matches/{match_id}/resolve"),
+    ("GET", "/tournaments/{tournament_id}/drafts/{draft_id}/pairings/pdf"),
+    ("GET", "/tournaments/{tournament_id}/drafts/{draft_id}/photos/status"),
+    ("POST", "/tournaments/{tournament_id}/drafts/{draft_id}/pods/{pod_id}/reset-round"),
+    ("POST", "/tournaments/{tournament_id}/drafts/{draft_id}/reset"),
+    ("PATCH", "/tournaments/{tournament_id}/drafts/{draft_id}/pods/{pod_id}"),
+    ("POST", "/tournaments/{tournament_id}/pods/{pod_id}/timer"),
+    ("POST", "/tournaments/{tournament_id}/pods/{pod_id}/timer/pause"),
+    ("POST", "/tournaments/{tournament_id}/pods/{pod_id}/timer/resume"),
+    ("POST", "/tournaments/{tournament_id}/pods/{pod_id}/timer/adjust"),
+    ("GET", "/tournaments/{tournament_id}/standings/pdf"),
+    ("GET", "/tournaments/{tournament_id}/drafts/{draft_id}/export"),
+    ("GET", "/tournaments/{tournament_id}/export"),
+    ("POST", "/tournaments/{tournament_id}/simulate-draft"),
+    ("POST", "/tournaments/{tournament_id}/simulate-draft-multi"),
+    ("GET", "/tournaments/{tournament_id}/simulations"),
+    ("DELETE", "/tournaments/{tournament_id}/simulations/{simulation_id}"),
+    ("GET", "/tournaments/{tournament_id}/join-link"),
+    ("POST", "/tournaments/{tournament_id}/join-link/rotate"),
+    ("GET", "/tournaments/{tournament_id}/optimizer-config"),
+    ("PUT", "/tournaments/{tournament_id}/optimizer-config"),
+    ("DELETE", "/tournaments/{tournament_id}/optimizer-config"),
+    ("POST", "/tournaments"),
+    ("GET", "/tournaments"),
+    ("GET", "/optimizer-config/defaults"),
+    ("POST", "/cubes"),
+    ("GET", "/cubes/cubecobra/{cubecobra_id}"),
+    ("PATCH", "/cubes/{cube_id}"),
+    ("POST", "/cubes/{cube_id}/refresh"),
+    ("POST", "/cubes/{cube_id}/image"),
+    ("DELETE", "/cubes/{cube_id}"),
+    ("POST", "/auth/impersonate"),
+    ("POST", "/batch-analysis"),
+    ("GET", "/batch-analysis"),
+    ("DELETE", "/batch-analysis/{analysis_id}"),
+    ("GET", "/batch-analysis/{analysis_id}/csv"),
+    ("POST", "/test/tournament"),
+    ("POST", "/test/tournaments/{tournament_id}/simulate-results"),
+    ("POST", "/test/tournaments/{tournament_id}/simulate-photos"),
+})
+
+CUBECOBRA_META = {
+    "name": "CubeCobra Cube",
+    "image_url": None,
+    "artist": None,
+    "description": "https://cubecobra.com/cube/overview/x",
+    "short_id": "x",
+    "card_count": 360,
+    "max_players": 8,
+}
+
+
+@pytest.fixture(autouse=True)
+def no_cubecobra(monkeypatch):
+    """Cube routes never reach the network in these tests."""
+
+    async def fake_fetch(cubecobra_id: str) -> dict:
+        return dict(CUBECOBRA_META)
+
+    monkeypatch.setattr(cobs.routes.cubes, "fetch_cubecobra_metadata", fake_fetch)
+
+
+def _png() -> bytes:
+    buf = io.BytesIO()
+    Image.new("RGB", (4, 4), "red").save(buf, "PNG")
+    return buf.getvalue()
 
 
 def _fill(value, w: World):
@@ -118,7 +245,7 @@ async def _send(client: AsyncClient, row: Row, w: World, role: str):
     if row.query is not None:
         kwargs["params"] = _fill(row.query, w)
     if row.upload:
-        kwargs["files"] = {"file": ("x.png", b"\x89PNG\r\n\x1a\n", "image/png")}
+        kwargs["files"] = {"file": ("x.png", _png(), "image/png")}
     return await client.request(row.method, _url(row, w), **kwargs)
 
 
@@ -131,3 +258,83 @@ async def test_matrix(client: AsyncClient, db_session: AsyncSession, row: Row, r
         assert r.status_code not in (401, 403), (r.status_code, r.text)
     else:
         assert r.status_code == 403, (r.status_code, r.text)
+
+
+@pytest.mark.parametrize(
+    ("key", "role", "detail"),
+    [
+        ("r01", "to_a", "Kein Zugriff auf dieses Turnier"),
+        ("r37", "owner", "Kein Zugriff auf die Verwaltung"),
+        ("r39", "helper", "Nur für TOs und Bereichsleitungen"),
+        ("r41", "player", "Kein Recht, diesen Cube zu bearbeiten"),
+        ("r45", "lead_a", "Nur für Sysadmins"),
+        ("r34b", "player", "Not allowed"),
+    ],
+)
+async def test_matrix_denial_detail(
+    client: AsyncClient, db_session: AsyncSession, key: str, role: str, detail: str
+):
+    w = await build_world(db_session)
+    row = next(r for r in MATRIX if r.key == key)
+    r = await _send(client, row, w, role)
+    assert (r.status_code, r.json()["detail"]) == (403, detail)
+
+
+def _dependency_calls(dependant: Dependant) -> set:
+    calls = set()
+    for dep in dependant.dependencies:
+        calls.add(dep.call)
+        calls |= _dependency_calls(dep)
+    return calls
+
+
+def test_matrix_covers_every_guarded_route():
+    # FastAPI wraps included routers; iter_route_contexts yields their routes with
+    # the full path and the effective dependencies.
+    app = create_app()
+    guarded = {
+        (m, r.path)
+        for r in iter_route_contexts(app.routes)
+        if isinstance(r.original_route, APIRoute)
+        if _dependency_calls(r.dependant) & GUARDS
+        for m in r.methods
+    }
+    assert guarded, "no guarded routes found"
+    assert guarded | INLINE_CHECKED <= {(row.method, row.template) for row in MATRIX}
+
+
+def test_require_admin_is_gone():
+    assert not hasattr(cobs.auth.dependencies, "require_admin")
+    route_files = list((Path(__file__).parents[1] / "cobs" / "routes").glob("*.py"))
+    assert route_files
+    assert not [p for p in route_files if "require_admin" in p.read_text()]
+
+
+def test_former_admin_routes_all_open_to_sysadmin():
+    assert len(FORMER_ADMIN_ROUTES) == 47
+    rows = {(r.method, r.template): r for r in MATRIX}
+    assert FORMER_ADMIN_ROUTES <= rows.keys()
+    assert all("sys" in rows[k].allowed for k in FORMER_ADMIN_ROUTES)
+
+
+async def test_former_admin_keeps_every_route(client: AsyncClient, db_session: AsyncSession):
+    # The first admin, created the way the admin before the migration was.
+    setup = await client.post("/auth/admin/setup", json={"username": "admin", "password": PW})
+    assert setup.status_code == 201
+    w = await build_world(db_session)
+    w.headers["admin"] = {"Authorization": f"Bearer {setup.json()['access_token']}"}
+
+    # One request per route, in MATRIX order: the requests share one world, and
+    # the order keeps it consistent (r03 takes cube C out of T before r45 deletes C).
+    rows: dict[tuple[str, str], Row] = {}
+    for row in MATRIX:
+        rows.setdefault((row.method, row.template), row)
+    responses = {
+        k: await _send(client, row, w, "admin")
+        for k, row in rows.items()
+        if k in FORMER_ADMIN_ROUTES
+    }
+
+    assert len(responses) == 47
+    denied = {k: r.status_code for k, r in responses.items() if r.status_code in (401, 403)}
+    assert not denied
