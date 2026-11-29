@@ -177,7 +177,9 @@
     "points": "Pts",
     "dropped": "Drop",
     "noResults": "No results in this pod yet.",
-    "loadFailed": "Pod table could not be loaded"
+    "loadFailed": "Pod table could not be loaded",
+    "show": "Show pod table",
+    "hide": "Hide pod table"
   },
   "admin": {
     "tournaments": "Tournaments",

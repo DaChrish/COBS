@@ -177,7 +177,9 @@
     "points": "Pkt.",
     "dropped": "Drop",
     "noResults": "Noch keine Ergebnisse in diesem Pod.",
-    "loadFailed": "Pod-Tabelle konnte nicht geladen werden"
+    "loadFailed": "Pod-Tabelle konnte nicht geladen werden",
+    "show": "Pod-Tabelle anzeigen",
+    "hide": "Pod-Tabelle ausblenden"
   },
   "admin": {
     "tournaments": "Turniere",

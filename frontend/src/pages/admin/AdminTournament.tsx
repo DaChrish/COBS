@@ -65,6 +65,7 @@ import { PodTimerControls } from "../../components/rescue/PodTimerControls";
 import { ResetRoundModal } from "../../components/rescue/ResetRoundModal";
 import { ResetDraftModal } from "../../components/rescue/ResetDraftModal";
 import { CubeSwapModal } from "../../components/rescue/CubeSwapModal";
+import { AdminPodStandings } from "../../components/standings/AdminPodStandings";
 import { countPhotos } from "../../components/rescue/counts";
 import { useIsMobile } from "../../hooks/useIsMobile";
 import { hasTimer } from "../../utils/timer";
@@ -1155,6 +1156,7 @@ function DraftsTab({ tournamentId, isTest, tournament, onRefetch }: {
                       const swissRounds = [...new Set(podMatches.map((m) => m.swiss_round))].sort();
                       const latestRound = Math.max(...swissRounds);
                       return (
+                        <>
                         <Accordion variant="separated" mt="sm" key={`pod-${pod.id}-rounds-${swissRounds.length}`} defaultValue={`swiss-${latestRound}`}
                           styles={{ item: { borderRadius: 8 }, content: { padding: '4px 0' } }}>
                           {swissRounds.map((round) => {
@@ -1235,6 +1237,9 @@ function DraftsTab({ tournamentId, isTest, tournament, onRefetch }: {
                             );
                           })}
                         </Accordion>
+                        <AdminPodStandings tournamentId={tournamentId} draftId={draft.id} podId={pod.id}
+                          podMatches={podMatches} players={tournament.players} />
+                        </>
                       );
                     })()}
                     {draft.status !== "FINISHED" && (() => {
