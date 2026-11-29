@@ -29,7 +29,8 @@ export function UserPicker({
 }: {
   label: string;
   excludeIds?: string[];
-  onPick: (u: UserSummary) => void;
+  /** The picked account, or null once the choice is cleared again (deselect). */
+  onPick: (u: UserSummary | null) => void;
   disabled?: boolean;
 }) {
   const { t } = useTranslation();
@@ -80,7 +81,7 @@ export function UserPicker({
       onChange={(id) => {
         const user = options.find((u) => u.id === id) ?? null;
         setPicked(user);
-        if (user) onPick(user);
+        onPick(user);
       }}
     />
   );

@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { Button, Card, Group, Stack, Table, Text, Title } from "@mantine/core";
 import { useTranslation } from "react-i18next";
-import { apiFetch } from "../../api/client";
+import { useNavigate } from "react-router-dom";
+import { ApiError, apiFetch } from "../../api/client";
+import { useAuth } from "../../hooks/useAuth";
 import type { TeamMember, UserSummary } from "../../api/types";
 import { describeFailure } from "../../utils/errors";
 import { notifyError } from "../../utils/notify";
@@ -10,6 +12,8 @@ import { UserPicker } from "./UserPicker";
 /** The people who manage a tournament: list, remove (never the last), add via search. */
 export function TournamentTeamCard({ tournamentId }: { tournamentId: string }) {
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  const { user, refreshUser } = useAuth();
   const [team, setTeam] = useState<TeamMember[] | null>(null);
   const [picked, setPicked] = useState<UserSummary | null>(null);
   // A new key empties the picker after an add.
@@ -56,8 +60,20 @@ export function TournamentTeamCard({ tournamentId }: { tournamentId: string }) {
     }
   };
 
-  const remove = (userId: string) =>
-    save(`/tournaments/${tournamentId}/team/${userId}`, { method: "DELETE" });
+  const remove = async (userId: string) => {
+    const ok = await save(`/tournaments/${tournamentId}/team/${userId}`, { method: "DELETE" });
+    if (!ok || userId !== user?.id) return;
+    // Removed oneself: without an area role there is no access left to this tournament.
+    try {
+      await apiFetch(`/tournaments/${tournamentId}/team`);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 403) {
+        // The menu and the overview follow the rights that are left.
+        await refreshUser().catch(() => {});
+        navigate("/admin");
+      }
+    }
+  };
 
   const last = team?.length === 1;
 
