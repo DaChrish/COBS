@@ -18,9 +18,20 @@ const mockFetch = vi.mocked(apiFetch);
 
 let authUser: Record<string, unknown> | null = null;
 const setToken = vi.fn();
-vi.mock("../hooks/useAuth", () => ({
-  useAuth: () => ({ user: authUser, setToken, loading: false }),
-}));
+const logout = vi.fn();
+// Logging out clears the user and re-renders, like the real provider.
+vi.mock("../hooks/useAuth", async () => {
+  const { useReducer } = await import("react");
+  return {
+    useAuth: () => {
+      const [, rerender] = useReducer((n: number) => n + 1, 0);
+      return {
+        user: authUser, setToken, loading: false,
+        logout: () => { logout(); authUser = null; rerender(); },
+      };
+    },
+  };
+});
 
 const casualInfo: JoinLinkInfo = {
   tournament_id: "t1",
@@ -66,6 +77,7 @@ beforeEach(() => {
   posts = {};
   setToken.mockReset();
   setToken.mockResolvedValue(undefined);
+  logout.mockReset();
   mockFetch.mockReset();
   mockFetch.mockImplementation(async (path: string, options?: RequestInit) => {
     const answer = options?.method === "POST" ? posts[path] : path === "/join-links/tok1" ? info : undefined;
@@ -154,6 +166,36 @@ describe("JoinLinkPage", () => {
     expect(setToken).not.toHaveBeenCalled();
     // An account does not get the guest name field.
     expect(screen.queryByLabelText("Dein Name", { exact: false })).toBeNull();
+  });
+
+  it("shows a signed-in account only its own button until it logs out", async () => {
+    authUser = { id: "u1", username: "Chris", is_admin: false, is_guest: false, guest_tournament_id: null };
+    renderPage();
+
+    expect(await screen.findByRole("button", { name: "Als Chris beitreten" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Anna" })).toBeNull();
+    expect(screen.queryByText("Ich bin schon dabei")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ich habe einen Account" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Mit Account beitreten" })).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: "Nicht du? Abmelden" }));
+
+    expect(logout).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: "Als Chris beitreten" })).toBeNull();
+    expect(screen.getByLabelText("Dein Name", { exact: false })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Anna" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ich habe einen Account" })).toBeInTheDocument();
+  });
+
+  it("non-casual link shows a signed-in account only its own button", async () => {
+    authUser = { id: "u1", username: "Chris", is_admin: false, is_guest: false, guest_tournament_id: null };
+    info = { ...casualInfo, is_casual: false, guests: [] };
+    renderPage();
+
+    expect(await screen.findByRole("button", { name: "Als Chris beitreten" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Mit Account beitreten" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Nicht du? Abmelden" }));
+    expect(screen.getByRole("button", { name: "Mit Account beitreten" })).toBeVisible();
   });
 
   it("offers 'Weiter als' to a guest of this tournament", async () => {

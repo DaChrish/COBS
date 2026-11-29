@@ -36,7 +36,7 @@ export function JoinLinkPage() {
   const { token } = useParams<{ token: string }>();
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { user, setToken, loading: authLoading } = useAuth();
+  const { user, setToken, logout, loading: authLoading } = useAuth();
   const [loaded, setLoaded] = useState<Loaded>({ state: "loading" });
   const [guestName, setGuestName] = useState("");
   const [username, setUsername] = useState("");
@@ -79,7 +79,8 @@ export function JoinLinkPage() {
   const ownGuest = user?.is_guest && user.guest_tournament_id === info.tournament_id ? user : null;
   const account = user && !user.is_guest ? user : null;
   const loggedOut = !ownGuest && !account;
-  const accountFormShown = !info.is_casual || accountOpen;
+  // A signed-in account only gets its one-tap button (and a way out).
+  const accountFormShown = !account && (!info.is_casual || accountOpen);
 
   /** Runs one way of joining; a token from the server becomes the session. */
   const join = async (request: () => Promise<string | null>) => {
@@ -136,6 +137,9 @@ export function JoinLinkPage() {
             {t("joinLink.joinAs", { name: account.username })}
           </Button>
         )}
+        {account && (
+          <Button variant="subtle" size="sm" onClick={logout} disabled={busy}>{t("joinLink.notYou")}</Button>
+        )}
 
         {loggedOut && info.is_casual && (info.registration_open ? (
           <Paper withBorder p="md" radius="md">
@@ -151,7 +155,7 @@ export function JoinLinkPage() {
           <Text>{t("joinLink.closed")}</Text>
         ))}
 
-        {info.is_casual && info.guests.length > 0 && (
+        {!account && info.is_casual && info.guests.length > 0 && (
           <Stack gap="xs">
             <Divider label={t("joinLink.alreadyIn")} labelPosition="center" />
             <Text size="sm" c="dimmed" ta="center">{t("joinLink.ownNameOnly")}</Text>
@@ -165,7 +169,7 @@ export function JoinLinkPage() {
           </Stack>
         )}
 
-        {info.is_casual && (
+        {!account && info.is_casual && (
           <Button fullWidth size="md" variant="subtle" onClick={() => setAccountOpen((open) => !open)}
             rightSection={accountOpen ? <IconChevronUp size={16} /> : <IconChevronDown size={16} />}
             aria-expanded={accountOpen}>

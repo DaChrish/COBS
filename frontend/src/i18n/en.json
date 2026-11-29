@@ -71,7 +71,8 @@
     "joinWithAccount": "Join with account",
     "closed": "Registration is closed. You can only find your name again.",
     "failed": "Joining failed",
-    "loadFailed": "Could not load the link"
+    "loadFailed": "Could not load the link",
+    "notYou": "Not you? Log out"
   },
   "dashboard": {
     "myTournaments": "My Tournaments",

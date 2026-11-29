@@ -71,7 +71,8 @@
     "joinWithAccount": "Mit Account beitreten",
     "closed": "Die Anmeldung ist geschlossen. Du kannst nur deinen Namen wiederfinden.",
     "failed": "Beitreten fehlgeschlagen",
-    "loadFailed": "Link konnte nicht geladen werden"
+    "loadFailed": "Link konnte nicht geladen werden",
+    "notYou": "Nicht du? Abmelden"
   },
   "dashboard": {
     "myTournaments": "Meine Turniere",
