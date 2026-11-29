@@ -708,7 +708,8 @@ function DraftsTab({ tournamentId, isTest, tournament, onRefetch }: {
     setSettingTimer("all");
     setError(null);
     try {
-      for (const pod of draftPods) {
+      // A running or paused timer stays as it is; only pods without one get the new timer.
+      for (const pod of draftPods.filter((p) => !hasTimer(p))) {
         await apiFetch(`/tournaments/${tournamentId}/pods/${pod.id}/timer`, {
           method: "POST",
           body: JSON.stringify({ minutes }),
@@ -1336,13 +1337,18 @@ function DraftsTab({ tournamentId, isTest, tournament, onRefetch }: {
                         value={timerMinutes["_bulk"] ?? 50}
                         onChange={(v) => setTimerMinutes((prev) => ({ ...prev, _bulk: v }))}
                         min={1} max={MAX_TIMER_MINUTES} suffix="m" />
-                      <Button size="xs" variant="light" color="orange"
-                        loading={settingTimer === "all"}
-                        disabled={!isTimerMinutes(timerMinutes["_bulk"] ?? 50)}
-                        leftSection={<IconClock size={14} />}
-                        onClick={() => setTimerForAllPods(draft.pods, Number(timerMinutes["_bulk"] ?? 50))}>
-                        {t("adminTournament.timer")}
-                      </Button>
+                      <Tooltip label={t("adminTournament.allPodsHaveTimer")}
+                        disabled={draft.pods.some((p) => !hasTimer(p))}>
+                        <span>
+                          <Button size="xs" variant="light" color="orange"
+                            loading={settingTimer === "all"}
+                            disabled={!isTimerMinutes(timerMinutes["_bulk"] ?? 50) || draft.pods.every(hasTimer)}
+                            leftSection={<IconClock size={14} />}
+                            onClick={() => setTimerForAllPods(draft.pods, Number(timerMinutes["_bulk"] ?? 50))}>
+                            {t("adminTournament.timer")}
+                          </Button>
+                        </span>
+                      </Tooltip>
                     </Group>
                   )}
                 </Group>

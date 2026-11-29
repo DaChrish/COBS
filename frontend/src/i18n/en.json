@@ -211,6 +211,7 @@
     "pairings": "Pairings",
     "nextRound": "Next Round",
     "timer": "Timer",
+    "allPodsHaveTimer": "Every pod already has a timer",
     "forceOverride": "Continue Anyway",
     "podsPdf": "Pods PDF",
     "pairingsPdf": "Pairings PDF",

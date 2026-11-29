@@ -446,6 +446,39 @@ describe("AdminTournament", () => {
     expect(await screen.findByRole("dialog", { name: de.adminTournament.cancelTimer })).toBeInTheDocument();
   });
 
+  it("the timer for all pods leaves pods with a timer alone", async () => {
+    const d1 = draft("d1", 1);
+    d1.pods = [
+      { ...d1.pods[0], timer_ends_at: null, timer_paused_remaining: 300 },
+      { ...d1.pods[0], id: "d1-p2", pod_number: 2, timer_ends_at: null, timer_paused_remaining: null },
+    ];
+    drafts = [d1];
+    matches = { d1: [match("d1"), { ...match("d1"), id: "m2", pod_id: "d1-p2" }] };
+    const user = await openDraftsTab();
+    await screen.findByText(de.timer.paused);
+
+    // The pod without a timer offers its own input; the last button is the one for all pods.
+    const buttons = await screen.findAllByRole("button", { name: de.adminTournament.timer });
+    await user.click(buttons[buttons.length - 1]);
+
+    await waitFor(() => expect(calls("POST /tournaments/t1/pods/d1-p2/timer")).toBe(1));
+    expect(calls("POST /tournaments/t1/pods/d1-p1/timer")).toBe(0);
+  });
+
+  it("the timer for all pods is disabled once every pod has a timer", async () => {
+    const d1 = draft("d1", 1);
+    d1.pods[0] = { ...d1.pods[0], timer_ends_at: null, timer_paused_remaining: 300 };
+    drafts = [d1];
+    matches = { d1: [match("d1")] };
+    const user = await openDraftsTab();
+    await screen.findByText(de.timer.paused);
+
+    const button = screen.getByRole("button", { name: de.adminTournament.timer });
+    expect(button).toBeDisabled();
+    await user.click(button);
+    expect(calls("POST /tournaments/t1/pods/d1-p1/timer")).toBe(0);
+  });
+
   it("the timer buttons are disabled while the minutes field is empty", async () => {
     drafts = [draft("d1", 1)];
     matches = { d1: [match("d1")] };
