@@ -12,6 +12,13 @@ from sqlalchemy.orm import selectinload
 from cobs.auth.dependencies import get_current_user, require_admin
 from cobs.auth.jwt import create_access_token, hash_password, verify_password
 from cobs.database import get_db
+from cobs.logic.players import (
+    add_player_to_tournament,
+    broadcast_player_joined,
+    find_player,
+    registration_open,
+)
+from cobs.models.base import new_join_token
 from cobs.models.cube import Cube, TournamentCube
 from cobs.models.draft import Draft
 from cobs.models.tournament import Tournament, TournamentPlayer, TournamentStatus
@@ -19,6 +26,7 @@ from cobs.models.user import User
 from cobs.models.vote import CubeVote, VoteType
 from cobs.routes.auth import find_user_by_login_name, username_taken
 from cobs.schemas.auth import TokenResponse
+from cobs.schemas.join_link import JoinLinkToken
 from cobs.schemas.tournament import (
     JoinTournamentRequest,
     TournamentCreate,
@@ -264,6 +272,49 @@ async def update_tournament(
     )
 
 
+async def resolve_account(db: AsyncSession, username: str, password: str) -> User:
+    """Find the account by login name and check the password, or create it.
+
+    Only flushes; the caller commits once joining succeeded."""
+    user = await find_user_by_login_name(db, username)
+
+    if user:
+        if not verify_password(password, user.password_hash):
+            raise HTTPException(status_code=401, detail="Invalid password")
+        return user
+
+    # New accounts follow the same rules as /auth/register.
+    username = username.strip()
+    if not 1 <= len(username) <= 50:
+        raise HTTPException(status_code=422, detail="username: 1 bis 50 Zeichen")
+    if len(password) < 8:
+        raise HTTPException(status_code=422, detail="password: mindestens 8 Zeichen")
+    # The name belongs to an account we could not pick unambiguously
+    # (e.g. legacy "Max " and " Max"): never create a second one.
+    if await username_taken(db, username):
+        raise HTTPException(status_code=401, detail="Invalid password")
+    user = User(
+        username=username,
+        password_hash=hash_password(password),
+    )
+    db.add(user)
+    await db.flush()
+    return user
+
+
+async def _check_casual_registration(
+    db: AsyncSession, tournament: Tournament, user: User
+) -> None:
+    """Casual tournaments take new players only while registration is open."""
+    if not tournament.is_casual:
+        return
+    if await find_player(db, tournament.id, user.id) is not None:
+        return
+    if not await registration_open(db, tournament):
+        await db.rollback()
+        raise HTTPException(status_code=400, detail="Anmeldung ist geschlossen")
+
+
 @router.post("/join", response_model=TokenResponse)
 async def join_tournament(
     body: JoinTournamentRequest,
@@ -280,62 +331,16 @@ async def join_tournament(
     if tournament.status == TournamentStatus.FINISHED:
         raise HTTPException(status_code=400, detail="Tournament is finished")
 
-    # Find or create user
-    user = await find_user_by_login_name(db, body.username)
-
-    if user:
-        if not verify_password(body.password, user.password_hash):
-            raise HTTPException(status_code=401, detail="Invalid password")
-    else:
-        # New accounts follow the same rules as /auth/register.
-        username = body.username.strip()
-        if not 1 <= len(username) <= 50:
-            raise HTTPException(status_code=422, detail="username: 1 bis 50 Zeichen")
-        if len(body.password) < 8:
-            raise HTTPException(status_code=422, detail="password: mindestens 8 Zeichen")
-        # The name belongs to an account we could not pick unambiguously
-        # (e.g. legacy "Max " and " Max"): never create a second one.
-        if await username_taken(db, username):
-            raise HTTPException(status_code=401, detail="Invalid password")
-        user = User(
-            username=username,
-            password_hash=hash_password(body.password),
-        )
-        db.add(user)
-        await db.flush()
-
-    # Check if already joined
-    result = await db.execute(
-        select(TournamentPlayer).where(
-            TournamentPlayer.tournament_id == tournament.id,
-            TournamentPlayer.user_id == user.id,
-        )
-    )
-    if result.scalar_one_or_none():
-        token = create_access_token(str(user.id))
-        return TokenResponse(access_token=token, user_id=user.id, is_admin=False)
-
-    # Create tournament player
-    tp = TournamentPlayer(tournament_id=tournament.id, user_id=user.id)
-    db.add(tp)
-    await db.flush()
-
-    # Auto-create NEUTRAL votes for all cubes in this tournament
-    tc_result = await db.execute(
-        select(TournamentCube).where(TournamentCube.tournament_id == tournament.id)
-    )
-    for tc in tc_result.scalars().all():
-        vote = CubeVote(
-            tournament_player_id=tp.id,
-            tournament_cube_id=tc.id,
-            vote=VoteType.NEUTRAL,
-        )
-        db.add(vote)
-
+    user = await resolve_account(db, body.username, body.password)
+    await _check_casual_registration(db, tournament, user)
+    tp, created = await add_player_to_tournament(db, tournament, user)
+    tournament_id, user_id = tournament.id, user.id
     await db.commit()
 
-    token = create_access_token(str(user.id))
-    return TokenResponse(access_token=token, user_id=user.id, is_admin=False)
+    if created:
+        await broadcast_player_joined(tournament_id, tp)
+    token = create_access_token(str(user_id))
+    return TokenResponse(access_token=token, user_id=user_id, is_admin=False)
 
 
 class JoinByCodeRequest(PydanticBaseModel):
@@ -359,33 +364,43 @@ async def join_tournament_authenticated(
     if tournament.status == TournamentStatus.FINISHED:
         raise HTTPException(status_code=400, detail="Turnier ist beendet")
 
-    # Check if already joined
-    existing = await db.execute(
-        select(TournamentPlayer).where(
-            TournamentPlayer.tournament_id == tournament.id,
-            TournamentPlayer.user_id == user.id,
-        )
-    )
-    if existing.scalar_one_or_none():
-        return {"ok": True, "tournament_id": str(tournament.id)}
-
-    tp = TournamentPlayer(tournament_id=tournament.id, user_id=user.id)
-    db.add(tp)
-    await db.flush()
-
-    tc_result = await db.execute(
-        select(TournamentCube).where(TournamentCube.tournament_id == tournament.id)
-    )
-    for tc in tc_result.scalars().all():
-        vote = CubeVote(
-            tournament_player_id=tp.id,
-            tournament_cube_id=tc.id,
-            vote=VoteType.NEUTRAL,
-        )
-        db.add(vote)
-
+    await _check_casual_registration(db, tournament, user)
+    tp, created = await add_player_to_tournament(db, tournament, user)
+    tournament_id = tournament.id
     await db.commit()
-    return {"ok": True, "tournament_id": str(tournament.id)}
+
+    if created:
+        await broadcast_player_joined(tournament_id, tp)
+    return {"ok": True, "tournament_id": str(tournament_id)}
+
+
+@router.get("/{tournament_id}/join-link", response_model=JoinLinkToken)
+async def get_join_link(
+    tournament_id: uuid.UUID,
+    admin: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    tournament = await db.get(Tournament, tournament_id)
+    if not tournament:
+        raise HTTPException(status_code=404, detail="Tournament not found")
+    return JoinLinkToken(join_token=tournament.join_token)
+
+
+@router.post("/{tournament_id}/join-link/rotate", response_model=JoinLinkToken)
+async def rotate_join_link(
+    tournament_id: uuid.UUID,
+    admin: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """Replace the join link; the old one stops working at once. Existing
+    sessions stay valid."""
+    tournament = await db.get(Tournament, tournament_id)
+    if not tournament:
+        raise HTTPException(status_code=404, detail="Tournament not found")
+    tournament.join_token = new_join_token()
+    join_token = tournament.join_token
+    await db.commit()
+    return JoinLinkToken(join_token=join_token)
 
 
 @router.patch("/{tournament_id}/players/{tp_id}/drop")

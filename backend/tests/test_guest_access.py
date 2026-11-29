@@ -148,6 +148,51 @@ class TestGuestAccess:
         )
         assert rd.status_code == 200, rd.text
 
+    async def test_impersonated_guest_blocked_in_other_tournament(
+        self, client: AsyncClient, db_session: AsyncSession
+    ):
+        ah, tid, _, gh = await _casual_with_guest(client, db_session)
+        guest_id = (await client.get("/auth/me", headers=gh)).json()["id"]
+        r = await client.post("/auth/impersonate", json={"user_id": guest_id}, headers=ah)
+        assert r.status_code == 200, r.text
+        ih = {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+        other = (await client.post("/tournaments", json={"name": "Anderes"}, headers=ah)).json()["id"]
+        r = await client.put(f"/tournaments/{other}/votes", json={"votes": []}, headers=ih)
+        assert r.status_code == 403
+        assert r.json()["detail"] == GUEST_DENIED
+        assert (await client.get("/tournaments", headers=ih)).status_code == 403
+        # The own tournament still passes the guard.
+        r = await client.put(f"/tournaments/{tid}/votes", json={"votes": []}, headers=ih)
+        assert r.status_code == 400
+
+    async def test_guest_blocked_on_foreign_photo_routes(
+        self, client: AsyncClient, db_session: AsyncSession, upload_dir
+    ):
+        ah, _, _, gh = await _casual_with_guest(client, db_session)
+        other = await make_casual(client, ah, await make_cube(client, ah, "Other"))
+        await add_account_players(client, other, 8)
+        r = await client.post(f"/tournaments/{other}/drafts", headers=ah)
+        assert r.status_code == 201, r.text
+        did = r.json()["id"]
+
+        r = await client.post(
+            f"/tournaments/{other}/drafts/{did}/photos/POOL",
+            files={"file": ("pool.jpg", b"not really a jpeg", "image/jpeg")},
+            headers=gh,
+        )
+        assert r.status_code == 403
+        assert r.json()["detail"] == GUEST_DENIED
+        r = await client.get(f"/tournaments/{other}/drafts/{did}/photos/mine", headers=gh)
+        assert r.status_code == 403
+        assert r.json()["detail"] == GUEST_DENIED
+        r = await client.delete(
+            f"/tournaments/{other}/drafts/{did}/photos/item/{uuid.uuid4()}", headers=gh
+        )
+        assert r.status_code == 403
+        assert r.json()["detail"] == GUEST_DENIED
+        assert list(upload_dir.iterdir()) == []
+
     async def test_mine_lists_only_own(self, client: AsyncClient, db_session: AsyncSession):
         ah, tid, _, gh = await _casual_with_guest(client, db_session)
         other = await make_casual(client, ah, await make_cube(client, ah, "Other"))
