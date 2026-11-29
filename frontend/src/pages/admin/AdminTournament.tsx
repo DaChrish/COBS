@@ -55,6 +55,7 @@ import { apiFetch } from "../../api/client";
 import { useAuth } from "../../hooks/useAuth";
 import { useWebSocket } from "../../hooks/useWebSocket";
 import { STANDINGS_EVENTS } from "../../hooks/usePodStandings";
+import { usePodRefresh } from "../../hooks/usePodRefresh";
 import { useDraftDetails } from "../../hooks/useDraftDetails";
 import { notifyError } from "../../utils/notify";
 import { describeError, describeFailure } from "../../utils/errors";
@@ -1582,13 +1583,11 @@ function StandingsTab({ tournamentId, standingsSignal }: { tournamentId: string;
   const { data: standings, loading, refetch: refetchStandings } = useApi<StandingsEntry[]>(
     `/tournaments/${tournamentId}/standings`
   );
-  const { data: drafts, error: draftsError, refetch: refetchDrafts } = useApi<Draft[]>(
-    `/tournaments/${tournamentId}/drafts`
-  );
   const [mode, setMode] = useState<string>("tournament");
-  // Counts reloads of the drafts; the pod tables reload after each one.
-  const [podRefresh, setPodRefresh] = useState(0);
-  const latestReload = useRef(0);
+  // The drafts load only once the pod view was chosen.
+  const [podsChosen, setPodsChosen] = useState(false);
+  const { drafts, error: draftsError, refreshKey: podRefreshKey, reload: reloadPods } =
+    usePodRefresh(tournamentId, podsChosen);
   const seenSignal = useRef(standingsSignal);
 
   // A live event on the main page's connection: both tables reload, the pod
@@ -1597,13 +1596,8 @@ function StandingsTab({ tournamentId, standingsSignal }: { tournamentId: string;
     if (seenSignal.current === standingsSignal) return;
     seenSignal.current = standingsSignal;
     void refetchStandings();
-    const reload = ++latestReload.current;
-    void (async () => {
-      await refetchDrafts();
-      // An earlier reload may finish with drafts a later one replaces.
-      if (reload === latestReload.current) setPodRefresh((n) => n + 1);
-    })();
-  }, [standingsSignal, refetchStandings, refetchDrafts]);
+    void reloadPods();
+  }, [standingsSignal, refetchStandings, reloadPods]);
 
   if (loading) {
     return (
@@ -1616,7 +1610,10 @@ function StandingsTab({ tournamentId, standingsSignal }: { tournamentId: string;
   return (
     <Stack gap="md">
       <Group>
-        <SegmentedControl value={mode} onChange={setMode} data={[
+        <SegmentedControl value={mode} onChange={(value) => {
+          setMode(value);
+          if (value === "pods") setPodsChosen(true);
+        }} data={[
           { value: "tournament", label: t("standings.modeTournament") },
           { value: "pods", label: t("standings.modePods") },
         ]} />
@@ -1640,7 +1637,7 @@ function StandingsTab({ tournamentId, standingsSignal }: { tournamentId: string;
             </Alert>
           )}
           {drafts ? (
-            <PodStandingsBrowser tournamentId={tournamentId} drafts={drafts} refreshKey={String(podRefresh)} />
+            <PodStandingsBrowser tournamentId={tournamentId} drafts={drafts} refreshKey={podRefreshKey} />
           ) : !draftsError && <Center><Loader size="sm" /></Center>}
         </>
       ) : (!standings || standings.length === 0) ? (

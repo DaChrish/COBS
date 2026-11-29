@@ -137,6 +137,26 @@ describe("StandingsPage", () => {
     expect(screen.queryByText(/^Pod \d · /)).not.toBeInTheDocument();
   });
 
+  it("loads the drafts only once Pods is chosen", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole("cell", { name: "anna" });
+    const standingsBefore = calls("/tournaments/t1/standings");
+
+    await act(async () => sendEvent({ event: "match_reported", data: {} }));
+    await waitFor(() => expect(calls("/tournaments/t1/standings")).toBe(standingsBefore + 1));
+    expect(calls("/tournaments/t1/drafts")).toBe(0);
+
+    await user.click(screen.getByText(de.standings.modePods));
+    await screen.findByText("Pod 2 · Legacy");
+    expect(calls("/tournaments/t1/drafts")).toBe(1);
+
+    // Back on the tournament table the drafts stay live for the next switch.
+    await user.click(screen.getByText(de.standings.modeTournament));
+    await act(async () => sendEvent({ event: "match_reported", data: {} }));
+    await waitFor(() => expect(calls("/tournaments/t1/drafts")).toBe(2));
+  });
+
   it("reloads both tables on match_reported", async () => {
     await openPods();
     const standingsBefore = calls("/tournaments/t1/standings");

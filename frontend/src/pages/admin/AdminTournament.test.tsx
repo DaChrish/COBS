@@ -734,6 +734,21 @@ describe("AdminTournament standings", () => {
     expect(calls("GET /tournaments/t1/drafts")).toBe(draftsBefore + 1);
   });
 
+  it("standings tab loads the drafts only once Pods is chosen", async () => {
+    drafts = [draft("d1", 1), draft("d2", 2)];
+    const user = await openStandingsTab();
+    const draftsBefore = calls("GET /tournaments/t1/drafts");
+    const standingsBefore = calls("GET /tournaments/t1/standings");
+
+    await act(async () => sendEvent({ event: "match_reported", data: {} }));
+    await waitFor(() => expect(calls("GET /tournaments/t1/standings")).toBe(standingsBefore + 1));
+    expect(calls("GET /tournaments/t1/drafts")).toBe(draftsBefore);
+
+    await user.click(screen.getByText(de.standings.modePods));
+    await screen.findByText("Pod 1 · Vintage");
+    expect(calls("GET /tournaments/t1/drafts")).toBe(draftsBefore + 1);
+  });
+
   it("standings tab does not reload on events that do not touch the standings", async () => {
     await openStandingsTab();
     const before = calls("GET /tournaments/t1/standings");

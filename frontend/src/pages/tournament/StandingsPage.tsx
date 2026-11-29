@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { Alert, Button, Container, Group, Title, Table, Badge, Text, Center, Loader, ScrollArea, SegmentedControl, Tooltip } from "@mantine/core";
 import { IconAlertCircle, IconArrowLeft } from "@tabler/icons-react";
@@ -6,9 +6,10 @@ import { useTranslation } from "react-i18next";
 import { useApi } from "../../hooks/useApi";
 import { useAuth } from "../../hooks/useAuth";
 import { STANDINGS_EVENTS } from "../../hooks/usePodStandings";
+import { usePodRefresh } from "../../hooks/usePodRefresh";
 import { useWebSocket } from "../../hooks/useWebSocket";
 import { PodStandingsBrowser } from "../../components/standings/PodStandingsBrowser";
-import type { Draft, StandingsEntry, TournamentDetail } from "../../api/types";
+import type { StandingsEntry, TournamentDetail } from "../../api/types";
 
 export function StandingsPage() {
   const { id } = useParams<{ id: string }>();
@@ -17,23 +18,17 @@ export function StandingsPage() {
   const { t } = useTranslation();
   const { data: standings, loading, refetch: refetchStandings } = useApi<StandingsEntry[]>(`/tournaments/${id}/standings`);
   const { data: tournament } = useApi<TournamentDetail>(`/tournaments/${id}`);
-  const { data: drafts, error: draftsError, refetch: refetchDrafts } = useApi<Draft[]>(`/tournaments/${id}/drafts`);
   const [mode, setMode] = useState<string>("tournament");
-  // Counts reloads of the drafts; the pod tables reload after each one.
-  const [podRefresh, setPodRefresh] = useState(0);
-  const latestReload = useRef(0);
+  // The drafts load only once the pod view was chosen.
+  const [podsChosen, setPodsChosen] = useState(false);
+  const { drafts, error: draftsError, refreshKey: podRefreshKey, reload: reloadPods } = usePodRefresh(id, podsChosen);
 
   // Both tables live. The pod tables wait for the fresh drafts, so they never
   // ask for a draft that is gone (e.g. reset) and show no 404 for it.
   useWebSocket(id, (event) => {
     if (!STANDINGS_EVENTS.includes(event.event)) return;
     void refetchStandings();
-    const reload = ++latestReload.current;
-    void (async () => {
-      await refetchDrafts();
-      // An earlier reload may finish with drafts a later one replaces.
-      if (reload === latestReload.current) setPodRefresh((n) => n + 1);
-    })();
+    void reloadPods();
   });
 
   if (loading) return <Center h="50vh"><Loader /></Center>;
@@ -49,7 +44,10 @@ export function StandingsPage() {
           {t("common.back")}
         </Button>
       </Group>
-      <SegmentedControl mb="md" value={mode} onChange={setMode} data={[
+      <SegmentedControl mb="md" value={mode} onChange={(value) => {
+        setMode(value);
+        if (value === "pods") setPodsChosen(true);
+      }} data={[
         { value: "tournament", label: t("standings.modeTournament") },
         { value: "pods", label: t("standings.modePods") },
       ]} />
@@ -62,7 +60,7 @@ export function StandingsPage() {
           )}
           {drafts && id ? (
             <PodStandingsBrowser tournamentId={id} drafts={drafts} highlightPlayerId={myPlayer?.id}
-              refreshKey={String(podRefresh)} />
+              refreshKey={podRefreshKey} />
           ) : !draftsError && <Center><Loader size="sm" /></Center>}
         </>
       )}
