@@ -145,3 +145,9 @@ def assign_ranks(entries: list[StandingsEntry]) -> list[int]:
         else:
             ranks.append(i + 1)
     return ranks
+
+
+def rank_pod(player_ids: list[str], results: list[MatchResult]) -> dict[str, int]:
+    """Place of each player in one pod's table (shared by pod standings and cube page)."""
+    entries = calculate_standings(player_ids, results)
+    return {e.player_id: rank for e, rank in zip(entries, assign_ranks(entries))}

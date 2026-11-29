@@ -10,7 +10,7 @@ from sqlalchemy.orm import selectinload
 from cobs.auth.dependencies import require_tournament_manager
 from cobs.database import get_db
 from cobs.logic.pdf import generate_standings_pdf
-from cobs.logic.standings import StandingsEntry, assign_ranks, calculate_standings
+from cobs.logic.standings import StandingsEntry, calculate_standings, rank_pod
 from cobs.logic.swiss import MatchResult
 from cobs.models.cube import TournamentCube
 from cobs.models.draft import Draft, Pod, PodPlayer
@@ -204,8 +204,9 @@ async def get_pod_standings(
         tp_map = {str(pp.tournament_player_id): pp.tournament_player for pp in pod_players}
         player_ids = [str(pp.tournament_player_id) for pp in pod_players]
 
-        entries = calculate_standings(player_ids, _to_results(matches_by_pod[pod.id]))
-        ranks = assign_ranks(entries)
+        results = _to_results(matches_by_pod[pod.id])
+        entries = calculate_standings(player_ids, results)
+        ranks = rank_pod(player_ids, results)
 
         response.append(PodStandingsResponse(
             pod_id=pod.id,
@@ -215,9 +216,9 @@ async def get_pod_standings(
                 PodStandingsEntryResponse(
                     **_entry_response(e, tp_map[e.player_id].user.username).model_dump()
                     | {"dropped": tp_map[e.player_id].dropped},
-                    rank=rank,
+                    rank=ranks[e.player_id],
                 )
-                for e, rank in zip(entries, ranks)
+                for e in entries
             ],
         ))
     return response

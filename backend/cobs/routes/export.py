@@ -1,6 +1,5 @@
 import io
 import os
-import re
 import uuid
 import zipfile
 
@@ -13,6 +12,7 @@ from sqlalchemy.orm import selectinload
 from cobs.auth.dependencies import require_tournament_manager
 from cobs.config import settings
 from cobs.database import get_db
+from cobs.logic.filenames import _safe_filename
 from cobs.logic.pdf import generate_pods_pdf, generate_results_pdf, generate_standings_pdf
 from cobs.logic.standings import calculate_points, calculate_standings
 from cobs.logic.swiss import MatchResult
@@ -25,11 +25,6 @@ from cobs.models.user import User
 from cobs.routes.matches import MATCH_ORDER
 
 router = APIRouter(tags=["export"])
-
-
-def _safe_filename(name: str) -> str:
-    """Replace special characters with underscores for filesystem safety."""
-    return re.sub(r"[^\w\-.]", "_", name)
 
 
 async def _build_standings_data(
