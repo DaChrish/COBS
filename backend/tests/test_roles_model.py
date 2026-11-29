@@ -114,7 +114,8 @@ async def test_setup_admin_is_sysadmin(client: AsyncClient, db_session):
 
     headers = {"Authorization": f"Bearer {setup.json()['access_token']}"}
     me = await client.get("/auth/me", headers=headers)
-    assert me.json()["is_admin"] is True
+    assert me.json()["is_sysadmin"] is True
+    assert "is_admin" not in me.json()
 
     login = await client.post(
         "/auth/login", json={"username": "admin", "password": PW}
@@ -122,4 +123,4 @@ async def test_setup_admin_is_sysadmin(client: AsyncClient, db_session):
     login_me = await client.get(
         "/auth/me", headers={"Authorization": f"Bearer {login.json()['access_token']}"}
     )
-    assert login_me.json()["is_admin"] is True
+    assert login_me.json()["is_sysadmin"] is True

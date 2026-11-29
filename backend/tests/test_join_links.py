@@ -123,7 +123,7 @@ class TestGuests:
         assert r.status_code == 201, r.text
         me = await client.get("/auth/me", headers=_bearer(r.json()["access_token"]))
         assert me.status_code == 200
-        assert me.json()["is_admin"] is False
+        assert me.json()["is_sysadmin"] is False
         assert me.json()["username"] == "Anna" and me.json()["is_guest"] is True
         assert me.json()["guest_tournament_id"] == tid
 

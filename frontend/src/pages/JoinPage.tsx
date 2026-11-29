@@ -13,6 +13,8 @@ export function JoinPage() {
   const [joinCode, setJoinCode] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const { user, setToken } = useAuth();
@@ -42,7 +44,12 @@ export function JoinPage() {
     try {
       const res = await apiFetch<{ access_token: string }>("/tournaments/join", {
         method: "POST",
-        body: JSON.stringify({ join_code: joinCode, username, password }),
+        // Names are only needed for a new account; empty ones are left out.
+        body: JSON.stringify({
+          join_code: joinCode, username, password,
+          ...(firstName.trim() ? { first_name: firstName } : {}),
+          ...(lastName.trim() ? { last_name: lastName } : {}),
+        }),
       });
       await setToken(res.access_token);
       navigate("/");
@@ -99,6 +106,10 @@ export function JoinPage() {
                 maxLength={50} />
               <PasswordInput label={t("join.password")} description={t("join.passwordDescription")}
                 required value={password} onChange={(e) => setPassword(e.target.value)} />
+              <TextInput label={t("profile.firstName")} description={t("join.namesOnlyNew")} autoComplete="given-name"
+                value={firstName} onChange={(e) => setFirstName(e.target.value)} maxLength={100} />
+              <TextInput label={t("profile.lastName")} description={t("join.namesOnlyNew")} autoComplete="family-name"
+                value={lastName} onChange={(e) => setLastName(e.target.value)} maxLength={100} />
               <Button type="submit" fullWidth loading={loading}>{t("join.joinButton")}</Button>
             </Stack>
           </form>

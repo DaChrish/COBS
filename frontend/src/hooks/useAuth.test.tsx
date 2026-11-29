@@ -2,9 +2,11 @@ import type { ReactNode } from "react";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { navigation } from "../api/client";
-import { AuthProvider, useAuth } from "./useAuth";
+import { makeAuthUser } from "../test/authUser";
+import { AuthProvider, hasLeadRole, meets, useAuth } from "./useAuth";
 
 afterEach(() => {
+  sessionStorage.clear();
   vi.restoreAllMocks();
   navigation.leaving = false;
   window.history.pushState({}, "", "/");
@@ -53,9 +55,35 @@ describe("useAuth", () => {
     expect(result.current.connectionError).toBe(true);
   });
 
+  it("login clears the dismissed prompt flag", async () => {
+    sessionStorage.setItem("profilePromptDismissed", "1");
+    const user = makeAuthUser({ first_name: null, last_name: null, profile_complete: false });
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ access_token: "tok", token_type: "bearer", user_id: "u1" }, 200))
+      .mockResolvedValueOnce(jsonResponse(user, 200)));
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    await act(async () => { await result.current.login("max", "geheim123"); });
+    expect(sessionStorage.getItem("profilePromptDismissed")).toBeNull();
+    expect(result.current.user).toEqual(user);
+  });
+
+  it("refreshUser reloads /auth/me", async () => {
+    localStorage.setItem("token", "abc");
+    const before = makeAuthUser({ first_name: null, last_name: null, profile_complete: false });
+    const after = makeAuthUser();
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(jsonResponse(before, 200))
+      .mockResolvedValueOnce(jsonResponse(after, 200)));
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    await waitFor(() => expect(result.current.user).toEqual(before));
+    await act(async () => { await result.current.refreshUser(); });
+    expect(result.current.user).toEqual(after);
+  });
+
   it("retry loads the user once the server answers again", async () => {
     localStorage.setItem("token", "abc");
-    const user = { id: "u1", username: "max", is_admin: false };
+    const user = makeAuthUser();
     vi.stubGlobal("fetch", vi.fn()
       .mockRejectedValueOnce(new TypeError("Failed to fetch"))
       .mockResolvedValueOnce(jsonResponse(user, 200)));
@@ -126,5 +154,41 @@ describe("useAuth", () => {
     expect(localStorage.getItem("token")).toBe("new-token");
     expect(nav.assign).not.toHaveBeenCalled();
     expect(nav.reload).not.toHaveBeenCalled();
+  });
+});
+
+describe("meets", () => {
+  const lead = makeAuthUser({
+    is_staff: true, can_create_tournaments: true,
+    area_roles: [{ area_id: "a1", area_name: "Bonn", role: "LEAD" }],
+  });
+  const to = makeAuthUser({
+    is_staff: true, can_create_tournaments: true,
+    area_roles: [{ area_id: "a1", area_name: "Bonn", role: "TO" }],
+  });
+  const helper = makeAuthUser({ is_staff: true });
+  const player = makeAuthUser();
+  const sysadmin = makeAuthUser({ is_sysadmin: true, is_staff: true, can_create_tournaments: true });
+
+  it.each([
+    ["sysadmin", sysadmin, [true, true, true]],
+    ["lead", lead, [true, true, true]],
+    ["TO", to, [true, true, false]],
+    ["helper", helper, [true, false, false]],
+    ["player", player, [false, false, false]],
+  ] as const)("gives a %s the right stages", (_, user, [staff, organizer, areas]) => {
+    expect([meets(user, "staff"), meets(user, "organizer"), meets(user, "areas")])
+      .toEqual([staff, organizer, areas]);
+  });
+
+  it("hasLeadRole sees a lead role in any area", () => {
+    expect(hasLeadRole(lead)).toBe(true);
+    expect(hasLeadRole(to)).toBe(false);
+    expect(hasLeadRole(makeAuthUser({
+      area_roles: [
+        { area_id: "a1", area_name: "Bonn", role: "TO" },
+        { area_id: "a2", area_name: "Köln", role: "LEAD" },
+      ],
+    }))).toBe(true);
   });
 });

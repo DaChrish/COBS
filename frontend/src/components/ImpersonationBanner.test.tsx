@@ -3,10 +3,13 @@ import { describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../test/render";
 import { ImpersonationBanner } from "./ImpersonationBanner";
 
-const htmlName = "<img src=x onerror=alert(1)>";
-vi.mock("../hooks/useAuth", () => ({
-  useAuth: () => ({ user: { id: "u1", username: htmlName, is_admin: false }, setToken: vi.fn() }),
-}));
+// Hoisted with the mock below, which reads it while the module loads.
+const { htmlName } = vi.hoisted(() => ({ htmlName: "<img src=x onerror=alert(1)>" }));
+vi.mock("../hooks/useAuth", async () => {
+  const { makeAuthUser } = await import("../test/authUser");
+  const user = makeAuthUser({ id: "u1", username: htmlName });
+  return { useAuth: () => ({ user, setToken: vi.fn() }) };
+});
 
 describe("ImpersonationBanner", () => {
   it("renders a username containing HTML as text", () => {

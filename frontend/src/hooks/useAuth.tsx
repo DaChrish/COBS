@@ -8,14 +8,42 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { ApiError, apiFetch } from "../api/client";
+import type { AreaRoleInfo } from "../api/types";
 
-interface AuthUser {
+/** GET /auth/me: the account and its rights, read from the database per request. */
+export interface AuthUser {
   id: string;
   username: string;
-  is_admin: boolean;
+  first_name: string | null;
+  last_name: string | null;
+  is_sysadmin: boolean;
   /** A guest (name only) of one casual tournament; has no account page. */
   is_guest: boolean;
   guest_tournament_id: string | null;
+  /** Both names set, or a guest (guests are never asked for names). */
+  profile_complete: boolean;
+  /** Any management access: an area role or a place in a tournament's team. */
+  is_staff: boolean;
+  /** Sysadmin, or lead or TO of at least one area. */
+  can_create_tournaments: boolean;
+  area_roles: AreaRoleInfo[];
+}
+
+/** Lead of at least one area. */
+export function hasLeadRole(user: AuthUser): boolean {
+  return user.area_roles.some((r) => r.role === "LEAD");
+}
+
+/** The stage a management page needs: any access, an area role, or areas to run. */
+export type AdminNeed = "staff" | "organizer" | "areas";
+
+export function meets(user: AuthUser, need: AdminNeed): boolean {
+  if (user.is_sysadmin) return true;
+  switch (need) {
+    case "staff": return user.is_staff;
+    case "organizer": return user.can_create_tournaments;
+    case "areas": return hasLeadRole(user);
+  }
 }
 
 interface AuthContextType {
@@ -24,6 +52,8 @@ interface AuthContextType {
   login: (username: string, password: string) => Promise<void>;
   logout: () => void;
   setToken: (token: string) => Promise<void>;
+  /** Loads /auth/me again, e.g. after the own profile changed. */
+  refreshUser: () => Promise<void>;
   loading: boolean;
   /** /auth/me failed for a reason other than a rejected token; the token is kept. */
   connectionError: boolean;
@@ -99,12 +129,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     fetchMe();
   }, [fetchMe]);
 
+  const refreshUser = useCallback(async () => {
+    setUser(await apiFetch<AuthUser>("/auth/me"));
+  }, []);
+
   const login = useCallback(async (username: string, password: string) => {
     const res = await apiFetch<{ access_token: string }>("/auth/login", {
       method: "POST",
       body: JSON.stringify({ username, password }),
     });
     localStorage.removeItem("admin_token");
+    // "Später" in the name dialog holds until the next login (ProfilePrompt).
+    sessionStorage.removeItem("profilePromptDismissed");
     localStorage.setItem("token", res.access_token);
     setTokenState(res.access_token);
     // Fetch user immediately so AuthGuard sees user on redirect
@@ -121,7 +157,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, token, login, logout, setToken, loading, connectionError, retry }}>
+    <AuthContext.Provider value={{ user, token, login, logout, setToken, refreshUser, loading, connectionError, retry }}>
       {children}
     </AuthContext.Provider>
   );

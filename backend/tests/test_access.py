@@ -40,7 +40,7 @@ async def test_me_for_sysadmin(client: AsyncClient):
         True, True, True, []
     )
     assert me["profile_complete"] is False
-    assert me["is_admin"] is True
+    assert "is_admin" not in me
     assert (me["first_name"], me["last_name"]) == (None, None)
 
 

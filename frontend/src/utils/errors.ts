@@ -17,8 +17,8 @@ const playerCount = (_: RegExpMatchArray, message: string) =>
 
 /**
  * Whole messages the server sends (see backend/cobs/routes/), checked in
- * order. Messages that only a programming error can cause (an invented id,
- * a missing admin right) are not listed and are shown as they are.
+ * order. Messages that only a programming error can cause (an invented id)
+ * are not listed and are shown as they are.
  */
 const SERVER_MESSAGES: Rule[] = [
   { pattern: /^Invalid credentials$/, key: "errors.server.invalidCredentials" },
@@ -75,6 +75,27 @@ const SERVER_MESSAGES: Rule[] = [
   { pattern: /^Casual-Turnier hat kein Voting$/, key: "errors.server.casualNoVoting" },
   { pattern: /^Casual-Turnier ohne Fotos$/, key: "errors.server.casualNoPhotos" },
   { pattern: /^Zu viele Spieler für einen Cube \(höchstens 11\)$/, key: "errors.server.casualTooManyPlayers" },
+  { pattern: /^Nur für Sysadmins$/, key: "errors.server.sysadminOnly" },
+  { pattern: /^Kein Zugriff auf die Verwaltung$/, key: "errors.server.noStaffAccess" },
+  { pattern: /^Nur für TOs und Bereichsleitungen$/, key: "errors.server.organizerOnly" },
+  { pattern: /^Kein Zugriff auf dieses Turnier$/, key: "errors.server.noTournamentAccess" },
+  { pattern: /^Kein Zugriff auf diesen Bereich$/, key: "errors.server.noAreaAccess" },
+  { pattern: /^Kein Recht, diesen Cube zu bearbeiten$/, key: "errors.server.noCubeAccess" },
+  { pattern: /^Nur Sysadmins verschieben Turniere$/, key: "errors.server.moveSysadminOnly" },
+  { pattern: /^Kein Recht in diesem Bereich$/, key: "errors.server.noRightInArea" },
+  { pattern: /^Nur TOs und Bereichsleitungen ändern den Besitzer$/, key: "errors.server.ownerChangeOrganizerOnly" },
+  { pattern: /^Nur Sysadmins ernennen Bereichsleitungen$/, key: "errors.server.leadSysadminOnly" },
+  { pattern: /^Bereich nicht gefunden$/, key: "errors.server.areaNotFound" },
+  { pattern: /^Nicht im Team$/, key: "errors.server.notInTeam" },
+  { pattern: /^Keine Rolle in diesem Bereich$/, key: "errors.server.noRoleInArea" },
+  { pattern: /^User not found$/, key: "errors.server.userNotFound" },
+  { pattern: /^Bereich gibt es schon$/, key: "errors.server.areaExists" },
+  { pattern: /^Standard-Bereich kann nicht gelöscht werden$/, key: "errors.server.defaultAreaUndeletable" },
+  { pattern: /^Bereich hat noch Turniere$/, key: "errors.server.areaHasTournaments" },
+  { pattern: /^Team braucht mindestens eine Person$/, key: "errors.server.teamNeedsMember" },
+  { pattern: /^Es muss mindestens einen Sysadmin geben$/, key: "errors.server.lastSysadmin" },
+  { pattern: /^Gäste können keine Rolle bekommen$/, key: "errors.server.guestNoRole" },
+  { pattern: /^Gäste können keine Cubes besitzen$/, key: "errors.server.guestNoCube" },
   // Formerly translateError on the admin page; matched anywhere, any case.
   { pattern: /missing pool\/deck photo/i, key: "translateError.missingPoolDeck", values: playerCount },
   { pattern: /missing returned photo/i, key: "translateError.missingReturned", values: playerCount },
@@ -103,6 +124,7 @@ const VALIDATION_MESSAGES: Rule[] = [
   { pattern: /^darf nicht leer sein$/, key: "errors.validation.notEmpty" },
   { pattern: /^darf nicht 0 sein$/, key: "errors.validation.notZero" },
   { pattern: /^Casual-Turnier braucht genau einen Cube$/, key: "errors.validation.casualOneCube" },
+  { pattern: /^Bitte einen Bereich wählen$/, key: "errors.validation.chooseArea" },
 ];
 
 /** Field names in validation messages → the label the form shows. */
@@ -116,6 +138,9 @@ const FIELD_LABELS: Record<string, string> = {
   minutes: "errors.fields.minutes",
   max_players: "errors.fields.maxPlayers",
   cube_ids: "errors.fields.cubes",
+  area_id: "errors.fields.area",
+  first_name: "errors.fields.firstName",
+  last_name: "errors.fields.lastName",
 };
 
 function lookup(rules: Rule[], message: string, t: TFunction): string | null {

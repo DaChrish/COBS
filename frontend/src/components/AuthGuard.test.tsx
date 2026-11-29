@@ -4,12 +4,13 @@ import { describe, expect, it, vi } from "vitest";
 import de from "../i18n/de.json";
 import { renderWithProviders } from "../test/render";
 import { AuthProvider } from "../hooks/useAuth";
+import { makeAuthUser } from "../test/authUser";
 import { AuthGuard } from "./AuthGuard";
 
 describe("AuthGuard", () => {
   it("offers a retry instead of the login page when /auth/me is unreachable", async () => {
     localStorage.setItem("token", "abc");
-    const user = { id: "u1", username: "max", is_admin: false };
+    const user = makeAuthUser();
     vi.stubGlobal("fetch", vi.fn()
       .mockRejectedValueOnce(new TypeError("Failed to fetch"))
       .mockResolvedValueOnce(new Response(JSON.stringify(user), { status: 200 })));

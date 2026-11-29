@@ -6,8 +6,10 @@ import { I18nextProvider } from "react-i18next";
 import { MemoryRouter, Route, Routes, useParams } from "react-router-dom";
 import { ApiError, apiFetch } from "../api/client";
 import type { JoinLinkInfo } from "../api/types";
+import type { AuthUser } from "../hooks/useAuth";
 import de from "../i18n/de.json";
 import i18n from "../i18n";
+import { makeAuthUser } from "../test/authUser";
 import { JoinLinkPage } from "./JoinLinkPage";
 
 vi.mock("../api/client", async (importOriginal) => {
@@ -16,7 +18,7 @@ vi.mock("../api/client", async (importOriginal) => {
 });
 const mockFetch = vi.mocked(apiFetch);
 
-let authUser: Record<string, unknown> | null = null;
+let authUser: AuthUser | null = null;
 const setToken = vi.fn();
 const logout = vi.fn();
 // Logging out clears the user and re-renders, like the real provider.
@@ -96,7 +98,7 @@ describe("JoinLinkPage", () => {
   });
 
   it("joins as a guest and opens the tournament", async () => {
-    posts["/join-links/tok1/guests"] = { access_token: "guest-tok", user_id: "g1", is_admin: false };
+    posts["/join-links/tok1/guests"] = { access_token: "guest-tok", user_id: "g1" };
     renderPage();
 
     await userEvent.type(await screen.findByLabelText("Dein Name", { exact: false }), "Anna");
@@ -108,7 +110,7 @@ describe("JoinLinkPage", () => {
   });
 
   it("lets a guest pick their name again", async () => {
-    posts["/join-links/tok1/guests/tp1/session"] = { access_token: "again", user_id: "g1", is_admin: false };
+    posts["/join-links/tok1/guests/tp1/session"] = { access_token: "again", user_id: "g1" };
     renderPage();
 
     expect(await screen.findByText("Ich bin schon dabei")).toBeInTheDocument();
@@ -155,7 +157,7 @@ describe("JoinLinkPage", () => {
   });
 
   it("joins a logged-in account with one tap", async () => {
-    authUser = { id: "u1", username: "Chris", is_admin: false, is_guest: false, guest_tournament_id: null };
+    authUser = makeAuthUser({ id: "u1", username: "Chris" });
     posts["/join-links/tok1/me"] = { tournament_id: "t1" };
     renderPage();
 
@@ -169,7 +171,7 @@ describe("JoinLinkPage", () => {
   });
 
   it("shows a signed-in account only its own button until it logs out", async () => {
-    authUser = { id: "u1", username: "Chris", is_admin: false, is_guest: false, guest_tournament_id: null };
+    authUser = makeAuthUser({ id: "u1", username: "Chris" });
     renderPage();
 
     expect(await screen.findByRole("button", { name: "Als Chris beitreten" })).toBeInTheDocument();
@@ -188,7 +190,7 @@ describe("JoinLinkPage", () => {
   });
 
   it("non-casual link shows a signed-in account only its own button", async () => {
-    authUser = { id: "u1", username: "Chris", is_admin: false, is_guest: false, guest_tournament_id: null };
+    authUser = makeAuthUser({ id: "u1", username: "Chris" });
     info = { ...casualInfo, is_casual: false, guests: [] };
     renderPage();
 
@@ -199,7 +201,7 @@ describe("JoinLinkPage", () => {
   });
 
   it("offers 'Weiter als' to a guest of this tournament", async () => {
-    authUser = { id: "g1", username: "Anna", is_admin: false, is_guest: true, guest_tournament_id: "t1" };
+    authUser = makeAuthUser({ id: "g1", username: "Anna", is_guest: true, guest_tournament_id: "t1" });
     renderPage();
 
     await userEvent.click(await screen.findByRole("button", { name: "Weiter als Anna" }));
@@ -210,7 +212,7 @@ describe("JoinLinkPage", () => {
   });
 
   it("treats a guest of another tournament as logged out", async () => {
-    authUser = { id: "g2", username: "Bert", is_admin: false, is_guest: true, guest_tournament_id: "t9" };
+    authUser = makeAuthUser({ id: "g2", username: "Bert", is_guest: true, guest_tournament_id: "t9" });
     renderPage();
 
     expect(await screen.findByLabelText("Dein Name", { exact: false })).toBeInTheDocument();
@@ -229,7 +231,7 @@ describe("JoinLinkPage", () => {
   });
 
   it("joins with an account from the folded section", async () => {
-    posts["/join-links/tok1/account"] = { access_token: "acc-tok", user_id: "u1", is_admin: false };
+    posts["/join-links/tok1/account"] = { access_token: "acc-tok", user_id: "u1" };
     renderPage();
 
     await userEvent.click(await screen.findByRole("button", { name: "Ich habe einen Account" }));
@@ -240,6 +242,29 @@ describe("JoinLinkPage", () => {
     expect(await screen.findByText("Turnier t1")).toBeInTheDocument();
     expect(postBody("/join-links/tok1/account")).toEqual({ username: " Chris ", password: "geheim123" });
     expect(setToken).toHaveBeenCalledWith("acc-tok");
+  });
+
+  it("sends the names with an account join only when filled", async () => {
+    posts["/join-links/tok1/account"] = { access_token: "acc-tok", user_id: "u1" };
+    info = { ...casualInfo, is_casual: false, guests: [] };
+    renderPage();
+
+    const first = await screen.findByLabelText(de.profile.firstName, { exact: false });
+    const last = screen.getByLabelText(de.profile.lastName, { exact: false });
+    expect(first).toHaveAttribute("maxlength", "100");
+    expect(last).toHaveAttribute("maxlength", "100");
+    expect(screen.getAllByText(de.join.namesOnlyNew).length).toBeGreaterThan(0);
+
+    await userEvent.type(screen.getByLabelText(de.join.username, { exact: false }), "Neu");
+    await userEvent.type(screen.getByLabelText(de.join.password, { exact: false }), "geheim123");
+    await userEvent.type(first, "Erika");
+    await userEvent.type(last, "Muster");
+    await userEvent.click(screen.getByRole("button", { name: "Mit Account beitreten" }));
+
+    expect(await screen.findByText("Turnier t1")).toBeInTheDocument();
+    expect(postBody("/join-links/tok1/account")).toEqual({
+      username: "Neu", password: "geheim123", first_name: "Erika", last_name: "Muster",
+    });
   });
 
   it("non-casual link shows only the account form", async () => {

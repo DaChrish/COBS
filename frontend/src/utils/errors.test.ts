@@ -136,6 +136,57 @@ describe("describeError", () => {
     expect(en.errors.server[key]).not.toBe(de.errors.server[key]);
   });
 
+  it("translates the new permission messages", async () => {
+    expect(describeError(new ApiError(403, "Kein Zugriff auf dieses Turnier"), t))
+      .toBe(de.errors.server.noTournamentAccess);
+    expect(describeError(new ApiError(409, "Es muss mindestens einen Sysadmin geben"), t))
+      .toBe(de.errors.server.lastSysadmin);
+    await i18n.changeLanguage("en");
+    expect(describeError(new ApiError(403, "Kein Zugriff auf dieses Turnier"), t))
+      .toBe(en.errors.server.noTournamentAccess);
+  });
+
+  it.each([
+    ["Nur für Sysadmins", "sysadminOnly"],
+    ["Kein Zugriff auf die Verwaltung", "noStaffAccess"],
+    ["Nur für TOs und Bereichsleitungen", "organizerOnly"],
+    ["Kein Zugriff auf dieses Turnier", "noTournamentAccess"],
+    ["Kein Zugriff auf diesen Bereich", "noAreaAccess"],
+    ["Kein Recht, diesen Cube zu bearbeiten", "noCubeAccess"],
+    ["Nur Sysadmins verschieben Turniere", "moveSysadminOnly"],
+    ["Kein Recht in diesem Bereich", "noRightInArea"],
+    ["Nur TOs und Bereichsleitungen ändern den Besitzer", "ownerChangeOrganizerOnly"],
+    ["Nur Sysadmins ernennen Bereichsleitungen", "leadSysadminOnly"],
+    ["Bereich nicht gefunden", "areaNotFound"],
+    ["Nicht im Team", "notInTeam"],
+    ["Keine Rolle in diesem Bereich", "noRoleInArea"],
+    ["User not found", "userNotFound"],
+    ["Bereich gibt es schon", "areaExists"],
+    ["Standard-Bereich kann nicht gelöscht werden", "defaultAreaUndeletable"],
+    ["Bereich hat noch Turniere", "areaHasTournaments"],
+    ["Team braucht mindestens eine Person", "teamNeedsMember"],
+    ["Es muss mindestens einen Sysadmin geben", "lastSysadmin"],
+    ["Gäste können keine Rolle bekommen", "guestNoRole"],
+    ["Gäste können keine Cubes besitzen", "guestNoCube"],
+  ] as const)("translates the role and area message %s", async (detail, key) => {
+    expect(describeError(new ApiError(403, detail), t)).toBe(de.errors.server[key]);
+    await i18n.changeLanguage("en");
+    expect(describeError(new ApiError(403, detail), t)).toBe(en.errors.server[key]);
+    expect(en.errors.server[key]).not.toBe(de.errors.server[key]);
+  });
+
+  it("translates the area choice and the missing names with field labels", async () => {
+    expect(describeError(new ApiError(422, "area_id: Bitte einen Bereich wählen"), t))
+      .toBe(`${de.errors.fields.area}: ${de.errors.validation.chooseArea}`);
+    expect(describeError(new ApiError(422, "first_name: Field required; last_name: Field required"), t))
+      .toBe(`${de.errors.fields.firstName}: fehlt; ${de.errors.fields.lastName}: fehlt`);
+    await i18n.changeLanguage("en");
+    expect(describeError(new ApiError(422, "area_id: Bitte einen Bereich wählen"), t))
+      .toBe(`${en.errors.fields.area}: ${en.errors.validation.chooseArea}`);
+    expect(describeError(new ApiError(422, "last_name: String should have at most 100 characters"), t))
+      .toBe(`${en.errors.fields.lastName}: at most 100 characters`);
+  });
+
   it("translates the casual cube rule with the field label", async () => {
     const err = new ApiError(422, "cube_ids: Casual-Turnier braucht genau einen Cube");
     expect(describeError(err, t)).toBe(`${de.errors.fields.cubes}: ${de.errors.validation.casualOneCube}`);

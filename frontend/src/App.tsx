@@ -38,7 +38,7 @@ export function App() {
           <Route path="/tournament/:id/standings" element={<AuthGuard><StandingsPage /></AuthGuard>} />
           <Route path="/admin" element={<AdminGuard><AdminOverview /></AdminGuard>} />
           <Route path="/admin/tournament/:id" element={<AdminGuard><AdminTournament /></AdminGuard>} />
-          <Route path="/admin/cubes" element={<AdminGuard><AdminCubes /></AdminGuard>} />
+          <Route path="/admin/cubes" element={<AdminGuard need="organizer"><AdminCubes /></AdminGuard>} />
           <Route path="/admin/optimizer" element={<AdminGuard><OptimizerPlayground /></AdminGuard>} />
         </Route>
       </Routes>

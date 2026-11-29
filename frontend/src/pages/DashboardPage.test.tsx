@@ -6,6 +6,8 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { apiFetch } from "../api/client";
 import de from "../i18n/de.json";
 import i18n from "../i18n";
+import type { AuthUser } from "../hooks/useAuth";
+import { makeAuthUser } from "../test/authUser";
 import { DashboardPage } from "./DashboardPage";
 
 vi.mock("../api/client", async (importOriginal) => {
@@ -14,7 +16,7 @@ vi.mock("../api/client", async (importOriginal) => {
 });
 const mockFetch = vi.mocked(apiFetch);
 
-let authUser: Record<string, unknown> | null = null;
+let authUser: AuthUser | null = null;
 vi.mock("../hooks/useAuth", () => ({
   useAuth: () => ({ user: authUser }),
 }));
@@ -41,7 +43,7 @@ beforeEach(() => {
 
 describe("DashboardPage", () => {
   it("sends a guest straight to their tournament", async () => {
-    authUser = { id: "g1", username: "Anna", is_admin: false, is_guest: true, guest_tournament_id: "t1" };
+    authUser = makeAuthUser({ id: "g1", username: "Anna", is_guest: true, guest_tournament_id: "t1" });
     renderPage();
 
     expect(await screen.findByText("Turnierseite")).toBeInTheDocument();
@@ -50,7 +52,7 @@ describe("DashboardPage", () => {
   });
 
   it("lists an account's tournaments", async () => {
-    authUser = { id: "u1", username: "Chris", is_admin: false, is_guest: false, guest_tournament_id: null };
+    authUser = makeAuthUser({ id: "u1", username: "Chris" });
     renderPage();
 
     expect(await screen.findByText(de.dashboard.noTournaments)).toBeInTheDocument();

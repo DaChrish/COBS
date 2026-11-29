@@ -41,6 +41,8 @@ export function JoinLinkPage() {
   const [guestName, setGuestName] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
   const [accountOpen, setAccountOpen] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -110,7 +112,13 @@ export function JoinLinkPage() {
 
   const joinWithAccount = (e: React.FormEvent) => {
     e.preventDefault();
-    void join(async () => (await post("/account", { username, password })).access_token);
+    // Names are only needed for a new account; empty ones are left out.
+    const body = {
+      username, password,
+      ...(firstName.trim() ? { first_name: firstName } : {}),
+      ...(lastName.trim() ? { last_name: lastName } : {}),
+    };
+    void join(async () => (await post("/account", body)).access_token);
   };
 
   return (
@@ -185,6 +193,12 @@ export function JoinLinkPage() {
                   value={username} onChange={(e) => setUsername(e.target.value)} />
                 <PasswordInput label={t("join.password")} description={t("join.passwordDescription")} size="md"
                   required value={password} onChange={(e) => setPassword(e.target.value)} />
+                <TextInput label={t("profile.firstName")} description={t("join.namesOnlyNew")} size="md"
+                  autoComplete="given-name" maxLength={100}
+                  value={firstName} onChange={(e) => setFirstName(e.target.value)} />
+                <TextInput label={t("profile.lastName")} description={t("join.namesOnlyNew")} size="md"
+                  autoComplete="family-name" maxLength={100}
+                  value={lastName} onChange={(e) => setLastName(e.target.value)} />
                 <Button type="submit" fullWidth size="md" loading={busy}>{t("joinLink.joinWithAccount")}</Button>
               </Stack>
             </form>

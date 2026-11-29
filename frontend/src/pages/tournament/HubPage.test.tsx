@@ -16,9 +16,11 @@ vi.mock("../../api/client", async (importOriginal) => {
 });
 const mockFetch = vi.mocked(apiFetch);
 
-vi.mock("../../hooks/useAuth", () => ({
-  useAuth: () => ({ user: { id: "u1", username: "max", is_admin: false } }),
-}));
+vi.mock("../../hooks/useAuth", async () => {
+  const { makeAuthUser } = await import("../../test/authUser");
+  const user = makeAuthUser({ id: "u1", username: "max" });
+  return { useAuth: () => ({ user }) };
+});
 
 // The page's live event handler, so a test can send events.
 let sendEvent: (event: WSEvent) => void = () => {};

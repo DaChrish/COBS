@@ -116,7 +116,6 @@ async def build_user_response(db: AsyncSession, user: User) -> UserResponse:
             AreaRoleInfo(area_id=area_id, area_name=name, role=role)
             for area_id, name, role in access.area_roles
         ],
-        is_admin=access.is_sysadmin,
     )
 
 

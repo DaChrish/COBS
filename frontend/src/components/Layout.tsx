@@ -5,6 +5,7 @@ import { Outlet, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../hooks/useAuth";
 import { ImpersonationBanner } from "./ImpersonationBanner";
+import { ProfilePrompt } from "./ProfilePrompt";
 
 export function Layout() {
   const { colorScheme, toggleColorScheme } = useMantineColorScheme();
@@ -45,8 +46,8 @@ export function Layout() {
                       {t("layout.account")}
                     </Menu.Item>
                   )}
-                  {user.is_admin && (
-                    <Menu.Item onClick={() => navigate("/admin")}>{t("layout.admin")}</Menu.Item>
+                  {user.is_staff && (
+                    <Menu.Item onClick={() => navigate("/admin")}>{t("layout.manage")}</Menu.Item>
                   )}
                   <Menu.Divider />
                   <Menu.Item color="red" leftSection={<IconLogout size={14} />} onClick={() => { logout(); navigate("/login"); }}>
@@ -61,6 +62,7 @@ export function Layout() {
       <AppShell.Main>
         <Outlet />
       </AppShell.Main>
+      <ProfilePrompt />
     </AppShell>
   );
 }

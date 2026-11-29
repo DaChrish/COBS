@@ -57,8 +57,6 @@ class UserResponse(BaseModel):
     is_staff: bool
     can_create_tournaments: bool
     area_roles: list[AreaRoleInfo]
-    # Compatibility name for the frontend until it reads is_sysadmin (Task 7).
-    is_admin: bool
 
 
 class ChangePasswordRequest(BaseModel):

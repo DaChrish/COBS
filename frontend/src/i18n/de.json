@@ -27,7 +27,7 @@
   },
   "layout": {
     "account": "Account",
-    "admin": "Admin",
+    "manage": "Verwaltung",
     "logout": "Logout"
   },
   "impersonation": {
@@ -54,6 +54,7 @@
     "username": "Username",
     "password": "Password",
     "passwordDescription": "Neuer Account wird erstellt falls nötig, dafür braucht das Passwort mindestens 8 Zeichen; bestehende Accounts verwenden ihr bisheriges Passwort.",
+    "namesOnlyNew": "Nur nötig, wenn du noch keinen Account hast",
     "alreadyHaveAccount": "Schon einen Account?",
     "loginLink": "Login"
   },
@@ -81,6 +82,13 @@
     "rotateText": "Der bisherige Link und QR-Code funktionieren danach nicht mehr. Wer schon beigetreten ist, bleibt angemeldet.",
     "rotateFailed": "Neuer Link konnte nicht erzeugt werden",
     "adminFinished": "Das Turnier ist beendet; der Link funktioniert nicht mehr."
+  },
+  "profile": {
+    "title": "Bitte ergänze deinen Namen",
+    "intro": "Vor- und Nachname sieht nur die Turnierleitung, nie die anderen Spieler.",
+    "firstName": "Vorname",
+    "lastName": "Nachname",
+    "later": "Später"
   },
   "dashboard": {
     "myTournaments": "Meine Turniere",
@@ -525,7 +533,28 @@
       "casualHasCube": "Ein Casual-Turnier hat schon seinen Cube.",
       "casualNoVoting": "Ein Casual-Turnier hat kein Voting.",
       "casualNoPhotos": "In einem Casual-Turnier gibt es keine Fotos.",
-      "casualTooManyPlayers": "Zu viele Spieler für einen Cube (höchstens 11)."
+      "casualTooManyPlayers": "Zu viele Spieler für einen Cube (höchstens 11).",
+      "sysadminOnly": "Das dürfen nur Sysadmins.",
+      "noStaffAccess": "Du hast keinen Zugriff auf die Verwaltung.",
+      "organizerOnly": "Das dürfen nur TOs und Bereichsleitungen.",
+      "noTournamentAccess": "Du verwaltest dieses Turnier nicht.",
+      "noAreaAccess": "Du hast keinen Zugriff auf diesen Bereich.",
+      "noCubeAccess": "Du darfst diesen Cube nicht bearbeiten.",
+      "moveSysadminOnly": "Nur Sysadmins können Turniere verschieben.",
+      "noRightInArea": "Du hast in diesem Bereich keine Rolle.",
+      "ownerChangeOrganizerOnly": "Nur TOs und Bereichsleitungen können den Besitzer ändern.",
+      "leadSysadminOnly": "Nur Sysadmins können Bereichsleitungen ernennen.",
+      "areaNotFound": "Bereich nicht gefunden.",
+      "notInTeam": "Die Person ist nicht im Team.",
+      "noRoleInArea": "Die Person hat keine Rolle in diesem Bereich.",
+      "userNotFound": "Account nicht gefunden.",
+      "areaExists": "Einen Bereich mit diesem Namen gibt es schon.",
+      "defaultAreaUndeletable": "Der Standard-Bereich kann nicht gelöscht werden.",
+      "areaHasTournaments": "Der Bereich hat noch Turniere und kann nicht gelöscht werden.",
+      "teamNeedsMember": "Ein Turnier braucht mindestens eine Person im Team.",
+      "lastSysadmin": "Es muss mindestens einen Sysadmin geben.",
+      "guestNoRole": "Gäste können keine Rolle bekommen.",
+      "guestNoCube": "Gäste können keine Cubes besitzen."
     },
     "validation": {
       "minLength_one": "mindestens {{count}} Zeichen",
@@ -540,7 +569,8 @@
       "notZero": "darf nicht 0 sein",
       "casualOneCube": "Ein Casual-Turnier braucht genau einen Cube",
       "finite": "muss eine endliche Zahl sein",
-      "unknownField": "unbekanntes Feld"
+      "unknownField": "unbekanntes Feld",
+      "chooseArea": "Bitte einen Bereich wählen"
     },
     "fields": {
       "password": "Passwort",
@@ -550,7 +580,10 @@
       "maxRounds": "Rundenzahl",
       "minutes": "Minuten",
       "maxPlayers": "Max. Spieler",
-      "cubes": "Cubes"
+      "cubes": "Cubes",
+      "area": "Bereich",
+      "firstName": "Vorname",
+      "lastName": "Nachname"
     }
   }
 }

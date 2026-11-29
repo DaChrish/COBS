@@ -27,6 +27,15 @@ export interface TournamentPlayer {
   is_guest: boolean;
 }
 
+export type AreaRoleType = "LEAD" | "TO";
+
+/** One of the own roles in /auth/me: lead or TO of an area. */
+export interface AreaRoleInfo {
+  area_id: string;
+  area_name: string;
+  role: AreaRoleType;
+}
+
 /** A guest on a join link's page, to find oneself again. */
 export interface JoinLinkGuest {
   tournament_player_id: string;

@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { apiFetch } from "../api/client";
 import de from "../i18n/de.json";
 import { AuthProvider } from "../hooks/useAuth";
+import { makeAuthUser } from "../test/authUser";
 import { renderWithProviders } from "../test/render";
 import { LoginPage } from "./LoginPage";
 
@@ -27,7 +28,7 @@ describe("LoginPage", () => {
     mockFetch.mockReset();
     mockFetch
       .mockResolvedValueOnce({ access_token: "tok" })
-      .mockResolvedValueOnce({ id: "u1", username: "Max", is_admin: false });
+      .mockResolvedValueOnce(makeAuthUser({ username: "Max" }));
     renderPage();
 
     await userEvent.type(screen.getByLabelText(de.login.username, { exact: false }), " Max ");
