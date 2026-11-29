@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
-import { useParams, useNavigate } from "react-router-dom";
-import { ActionIcon, Alert, Button, Container, Title, Text, Stack, Card, Group, Center, Loader, FileInput, Badge, Image, SimpleGrid } from "@mantine/core";
+import { Link, useParams, useNavigate } from "react-router-dom";
+import { ActionIcon, Alert, Anchor, Button, Container, Title, Text, Stack, Card, Group, Center, Loader, FileInput, Badge, Image, SimpleGrid } from "@mantine/core";
 import { IconUpload, IconChevronLeft, IconChevronRight, IconTrophy, IconTrash, IconCamera, IconAlertCircle } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "../../hooks/useApi";
@@ -137,6 +137,17 @@ export function DraftPage() {
     onChanged: refreshPhotos,
   });
 
+  // The drafts are loaded, but this one is gone (e.g. reset by the admin).
+  if (drafts && !draft) {
+    return (
+      <Container size="sm">
+        <Stack align="center" mt="xl" gap="sm">
+          <Text>{t("draft.notFound")}</Text>
+          <Anchor component={Link} to={`/tournament/${id}`}>{t("draft.backToTournament")}</Anchor>
+        </Stack>
+      </Container>
+    );
+  }
   if (!tournament || !draft) return <Center h="50vh"><Loader /></Center>;
 
   const myPlayer = tournament.players.find((p) => p.user_id === user?.id);

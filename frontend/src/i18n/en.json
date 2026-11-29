@@ -143,6 +143,8 @@
   },
   "draft": {
     "title": "Draft {{round}}",
+    "notFound": "This draft no longer exists.",
+    "backToTournament": "Back to the tournament",
     "standings": "Standings",
     "yourPod": "Your Pod",
     "matches": "Matches",

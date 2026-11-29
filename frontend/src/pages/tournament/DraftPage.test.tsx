@@ -135,6 +135,19 @@ describe("DraftPage timer", () => {
   });
 });
 
+describe("DraftPage missing draft", () => {
+  it("says the draft is gone and links back to the tournament", async () => {
+    mockFetch.mockResolvedValue(NO_PHOTOS);
+    drafts = [];
+    renderPage();
+
+    expect(await screen.findByText(de.draft.notFound)).toBeInTheDocument();
+    expect(document.querySelector(".mantine-Loader-root")).toBeNull();
+    const link = screen.getByRole("link", { name: de.draft.backToTournament });
+    expect(link).toHaveAttribute("href", "/tournament/t1");
+  });
+});
+
 describe("DraftPage photos", () => {
   it("shows no 'missing' hint until the own photos are loaded", async () => {
     const load = deferred<unknown>();
