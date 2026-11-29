@@ -61,6 +61,7 @@ import { notifyError } from "../../utils/notify";
 import { describeError, describeFailure } from "../../utils/errors";
 import { downloadFile } from "../../utils/download";
 import i18n from "../../i18n";
+import { JoinLinkCard } from "../../components/JoinLinkCard";
 import { PhotoViewer } from "../../components/PhotoViewer";
 import { LazyImage } from "../../components/LazyImage";
 import { DropConfirmModal } from "../../components/rescue/DropConfirmModal";
@@ -180,6 +181,7 @@ function OverviewTab({
           {error}
         </Alert>
       )}
+      <JoinLinkCard tournament={tournament} />
       <Table>
         <Table.Tbody>
           <Table.Tr>
@@ -188,6 +190,12 @@ function OverviewTab({
             </Table.Td>
             <Table.Td>{tournament.name}</Table.Td>
           </Table.Tr>
+          {tournament.is_casual && (
+            <Table.Tr>
+              <Table.Td fw={500}>{t("adminTournament.type")}</Table.Td>
+              <Table.Td>{t("adminTournament.casual")}</Table.Td>
+            </Table.Tr>
+          )}
           <Table.Tr>
             <Table.Td fw={500}>Status</Table.Td>
             <Table.Td>
@@ -203,7 +211,8 @@ function OverviewTab({
                   disabled={saving}
                   data={[
                     { value: "SETUP", label: "SETUP" },
-                    { value: "VOTING", label: "VOTING" },
+                    // A casual tournament has no voting.
+                    ...(tournament.is_casual ? [] : [{ value: "VOTING", label: "VOTING" }]),
                     { value: "DRAFTING", label: "DRAFTING" },
                     { value: "FINISHED", label: "FINISHED" },
                   ]}
@@ -250,7 +259,12 @@ function OverviewTab({
 function CubesTab({ tournament, onRefetch }: { tournament: TournamentDetail; onRefetch: Reload }) {
   const { t } = useTranslation();
   const { data: allCubes, refetch: refetchCubes } = useApi<Cube[]>("/cubes");
-  const { data: voteSummary } = useApi<CubeVoteSummary[]>(`/tournaments/${tournament.id}/votes/summary`);
+  // A casual tournament has no voting, and only one cube.
+  const casual = tournament.is_casual;
+  const { data: voteSummary } = useApi<CubeVoteSummary[]>(
+    casual ? null : `/tournaments/${tournament.id}/votes/summary`
+  );
+  const canAdd = !(casual && tournament.cubes.length >= 1);
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -364,20 +378,22 @@ function CubesTab({ tournament, onRefetch }: { tournament: TournamentDetail; onR
         </Alert>
       )}
 
-      <Group>
-        <Select
-          placeholder={t("admin.addCube")}
-          data={availableCubes.map((c) => ({ value: c.id, label: `${c.name}${c.max_players ? ` (max ${c.max_players})` : ""}` }))}
-          searchable
-          disabled={adding}
-          value={null}
-          onChange={(v) => { if (v) addCube(v); }}
-          style={{ flex: 1 }}
-        />
-        <Button leftSection={<IconPlus size={16} />} variant="light" onClick={() => setCreateOpen(true)}>
-          {t("adminTournament.newCube")}
-        </Button>
-      </Group>
+      {canAdd && (
+        <Group>
+          <Select
+            placeholder={t("admin.addCube")}
+            data={availableCubes.map((c) => ({ value: c.id, label: `${c.name}${c.max_players ? ` (max ${c.max_players})` : ""}` }))}
+            searchable
+            disabled={adding}
+            value={null}
+            onChange={(v) => { if (v) addCube(v); }}
+            style={{ flex: 1 }}
+          />
+          <Button leftSection={<IconPlus size={16} />} variant="light" onClick={() => setCreateOpen(true)}>
+            {t("adminTournament.newCube")}
+          </Button>
+        </Group>
+      )}
 
       {tournament.cubes.length === 0 ? (
         <Text c="dimmed">{t("adminTournament.noCubesInTournament")}</Text>
@@ -388,7 +404,7 @@ function CubesTab({ tournament, onRefetch }: { tournament: TournamentDetail; onR
               <Table.Tr>
                 <Table.Th>{t("common.name")}</Table.Th>
                 <Table.Th ta="right">{t("adminTournament.maxPlayers")}</Table.Th>
-                <Table.Th>{t("adminTournament.votes")}</Table.Th>
+                {!casual && <Table.Th>{t("adminTournament.votes")}</Table.Th>}
                 <Table.Th />
               </Table.Tr>
             </Table.Thead>
@@ -401,36 +417,38 @@ function CubesTab({ tournament, onRefetch }: { tournament: TournamentDetail; onR
                     ) : c.cube_name}
                   </Table.Td>
                   <Table.Td ta="right">{c.max_players ?? "—"}</Table.Td>
-                  <Table.Td>
-                    {(() => {
-                      const vs = voteSummary?.find((v) => v.tournament_cube_id === c.id);
-                      if (!vs || (vs.desired === 0 && vs.neutral === 0 && vs.avoid === 0)) return "—";
-                      return (
-                        <Popover width={250} position="bottom" withArrow>
-                          <Popover.Target>
-                            <Group gap={4} style={{ cursor: "pointer" }}>
-                              {vs.desired > 0 && <Badge size="xs" color="green" variant="light">{vs.desired}</Badge>}
-                              {vs.neutral > 0 && <Badge size="xs" color="gray" variant="light">{vs.neutral}</Badge>}
-                              {vs.avoid > 0 && <Badge size="xs" color="red" variant="light">{vs.avoid}</Badge>}
-                            </Group>
-                          </Popover.Target>
-                          <Popover.Dropdown>
-                            <Stack gap={2}>
-                              <Text size="xs" fw={600} c="dimmed">{vs.cube_name} — {t("adminTournament.votes")}</Text>
-                              {vs.votes.map((v, i) => (
-                                <Group key={i} justify="space-between">
-                                  <Text size="xs">{v.username}</Text>
-                                  <Badge size="xs" color={v.vote === "DESIRED" ? "green" : v.vote === "AVOID" ? "red" : "gray"} variant="light">
-                                    {v.vote}
-                                  </Badge>
-                                </Group>
-                              ))}
-                            </Stack>
-                          </Popover.Dropdown>
-                        </Popover>
-                      );
-                    })()}
-                  </Table.Td>
+                  {!casual && (
+                    <Table.Td>
+                      {(() => {
+                        const vs = voteSummary?.find((v) => v.tournament_cube_id === c.id);
+                        if (!vs || (vs.desired === 0 && vs.neutral === 0 && vs.avoid === 0)) return "—";
+                        return (
+                          <Popover width={250} position="bottom" withArrow>
+                            <Popover.Target>
+                              <Group gap={4} style={{ cursor: "pointer" }}>
+                                {vs.desired > 0 && <Badge size="xs" color="green" variant="light">{vs.desired}</Badge>}
+                                {vs.neutral > 0 && <Badge size="xs" color="gray" variant="light">{vs.neutral}</Badge>}
+                                {vs.avoid > 0 && <Badge size="xs" color="red" variant="light">{vs.avoid}</Badge>}
+                              </Group>
+                            </Popover.Target>
+                            <Popover.Dropdown>
+                              <Stack gap={2}>
+                                <Text size="xs" fw={600} c="dimmed">{vs.cube_name} — {t("adminTournament.votes")}</Text>
+                                {vs.votes.map((v, i) => (
+                                  <Group key={i} justify="space-between">
+                                    <Text size="xs">{v.username}</Text>
+                                    <Badge size="xs" color={v.vote === "DESIRED" ? "green" : v.vote === "AVOID" ? "red" : "gray"} variant="light">
+                                      {v.vote}
+                                    </Badge>
+                                  </Group>
+                                ))}
+                              </Stack>
+                            </Popover.Dropdown>
+                          </Popover>
+                        );
+                      })()}
+                    </Table.Td>
+                  )}
                   <Table.Td>
                     <Group gap={4} justify="flex-end" wrap="nowrap">
                       {tournament.status === "FINISHED" && (
@@ -594,6 +612,11 @@ function PlayersTab({
                 <Table.Td>
                   <Group gap="xs" wrap="nowrap">
                     <Text fw={500} size="sm">{p.username}</Text>
+                    {p.is_guest && (
+                      <Badge size="xs" variant="light" color="gray">
+                        {t("adminTournament.guest")}
+                      </Badge>
+                    )}
                     {!p.dropped && (
                       <Button size="sm" variant="subtle" color="red" onClick={() => openDrop(p)}>
                         {t("adminTournament.drop")}
@@ -1706,10 +1729,11 @@ export function AdminTournament() {
   // Counts live events that may change the standings; the standings tab
   // reloads on each, so it needs no connection of its own.
   const [standingsSignal, setStandingsSignal] = useState(0);
-  // A drop from another window (or by the player themselves) reloads the
-  // players here, whichever tab is open: the tabs only get the data from here.
+  // A drop from another window (or by the player themselves) or a new player
+  // reloads the players here, whichever tab is open: the tabs only get the
+  // data from here.
   useWebSocket(id, (event) => {
-    if (["player_dropped", "reconnected"].includes(event.event)) refetch();
+    if (["player_dropped", "player_joined", "reconnected"].includes(event.event)) refetch();
     if (STANDINGS_EVENTS.includes(event.event)) setStandingsSignal((n) => n + 1);
   });
 

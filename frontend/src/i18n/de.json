@@ -72,7 +72,15 @@
     "closed": "Die Anmeldung ist geschlossen. Du kannst nur deinen Namen wiederfinden.",
     "failed": "Beitreten fehlgeschlagen",
     "loadFailed": "Link konnte nicht geladen werden",
-    "notYou": "Nicht du? Abmelden"
+    "notYou": "Nicht du? Abmelden",
+    "adminTitle": "Beitritts-Link",
+    "copy": "Link kopieren",
+    "copied": "Kopiert",
+    "rotate": "Neuen Link erzeugen",
+    "rotateTitle": "Neuen Link erzeugen?",
+    "rotateText": "Der bisherige Link und QR-Code funktionieren danach nicht mehr. Wer schon beigetreten ist, bleibt angemeldet.",
+    "rotateFailed": "Neuer Link konnte nicht erzeugt werden",
+    "adminFinished": "Das Turnier ist beendet; der Link funktioniert nicht mehr."
   },
   "dashboard": {
     "myTournaments": "Meine Turniere",
@@ -217,7 +225,9 @@
     "noCubesSelected": "Keine Cubes ausgewählt. Du kannst sie später hinzufügen.",
     "addCube": "Cube hinzufügen...",
     "createTestTournament": "Test-Turnier erstellen",
-    "seed": "Seed (optional)"
+    "seed": "Seed (optional)",
+    "casual": "Casual (Gäste, ohne Fotos, ein Cube)",
+    "casualCube": "Cube"
   },
   "adminTournament": {
     "overview": "Übersicht",
@@ -276,7 +286,10 @@
     "pendingReport": "ausstehend",
     "matchesReported": "{{reported}}/{{total}} Matches gemeldet",
     "podReported": "{{reported}}/{{total}} gemeldet",
-    "image": "Bild"
+    "image": "Bild",
+    "type": "Typ",
+    "casual": "Casual",
+    "guest": "Gast"
   },
   "adminCubes": {
     "title": "Cubes",

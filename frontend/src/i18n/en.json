@@ -72,7 +72,15 @@
     "closed": "Registration is closed. You can only find your name again.",
     "failed": "Joining failed",
     "loadFailed": "Could not load the link",
-    "notYou": "Not you? Log out"
+    "notYou": "Not you? Log out",
+    "adminTitle": "Join link",
+    "copy": "Copy link",
+    "copied": "Copied",
+    "rotate": "Create new link",
+    "rotateTitle": "Create a new link?",
+    "rotateText": "The current link and QR code will stop working. Everyone who already joined stays signed in.",
+    "rotateFailed": "Could not create a new link",
+    "adminFinished": "The tournament is over; the link no longer works."
   },
   "dashboard": {
     "myTournaments": "My Tournaments",
@@ -217,7 +225,9 @@
     "noCubesSelected": "No cubes selected. You can add them later.",
     "addCube": "Add cube...",
     "createTestTournament": "Create Test Tournament",
-    "seed": "Seed (optional)"
+    "seed": "Seed (optional)",
+    "casual": "Casual (guests, no photos, one cube)",
+    "casualCube": "Cube"
   },
   "adminTournament": {
     "overview": "Overview",
@@ -276,7 +286,10 @@
     "pendingReport": "pending",
     "matchesReported": "{{reported}}/{{total}} Matches reported",
     "podReported": "{{reported}}/{{total}} reported",
-    "image": "Image"
+    "image": "Image",
+    "type": "Type",
+    "casual": "Casual",
+    "guest": "Guest"
   },
   "adminCubes": {
     "title": "Cubes",

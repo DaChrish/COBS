@@ -128,6 +128,7 @@ beforeEach(() => {
     if (init?.method && init.method !== "GET") return {} as never;
     if (path === "/tournaments/t1") return tournament as never;
     if (path === "/tournaments/t1/drafts") return drafts as never;
+    if (path === "/tournaments/t1/join-link") return { join_token: "tok1" } as never;
     if (path === "/cubes" || path.endsWith("/votes/summary")) return [] as never;
     if (path === "/tournaments/t1/standings") return STANDINGS as never;
     if (/^\/tournaments\/t1\/drafts\/[^/]+\/standings$/.test(path)) return POD_STANDINGS as never;
@@ -570,6 +571,30 @@ describe("AdminTournament players", () => {
     await waitFor(() => expect(calls("GET /tournaments/t1")).toBe(before + 2));
   });
 
+  it("reloads on player_joined", async () => {
+    renderPage();
+    await screen.findByText(`${window.location.origin}/join/tok1`);
+    const before = calls("GET /tournaments/t1");
+
+    tournament = { ...tournamentBase, player_count: 3 };
+    await act(async () => sendEvent({ event: "player_joined", data: { tournament_player_id: "tp3" } }));
+    await waitFor(() => expect(calls("GET /tournaments/t1")).toBe(before + 1));
+    expect(await screen.findByRole("tab", { name: `${de.adminTournament.players} (3)` })).toBeInTheDocument();
+  });
+
+  it("marks guests in the players tab", async () => {
+    tournament = {
+      ...tournamentBase,
+      is_casual: true,
+      players: tournamentBase.players.map((p) => ({ ...p, is_guest: p.id === "tp2" })),
+    };
+    await openPlayersTab();
+
+    const eva = await waitFor(() => playerRow("eva"));
+    expect(within(eva).getByText(de.adminTournament.guest)).toBeInTheDocument();
+    expect(within(playerRow("max")).queryByText(de.adminTournament.guest)).not.toBeInTheDocument();
+  });
+
   it("a drop while another tab is open shows up in the players tab", async () => {
     const user = await openDraftsTab();
     await screen.findByRole("button", { name: de.adminTournament.generateDraft });
@@ -779,5 +804,65 @@ describe("AdminTournament standings", () => {
     await act(async () => sendEvent({ event: "timer_update", data: {} }));
 
     expect(calls("GET /tournaments/t1/standings")).toBe(before);
+  });
+});
+
+describe("AdminTournament casual", () => {
+  const casual = { ...tournamentBase, status: "SETUP", is_casual: true } as TournamentDetail;
+  const withCube = {
+    ...casual,
+    cubes: [{ id: "tc1", cube_id: "c1", cube_name: "Vintage", cube_description: null, max_players: null }],
+  } as unknown as TournamentDetail;
+
+  it("offers no VOTING status for casual", async () => {
+    tournament = casual;
+    const user = userEvent.setup();
+    renderPage();
+    await waitFor(() => expect(statusSelect()).toHaveValue("SETUP"));
+    expect(screen.getByText(de.adminTournament.casual)).toBeInTheDocument();
+
+    await user.click(statusSelect());
+    expect(await screen.findByRole("option", { name: "DRAFTING", hidden: true })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "VOTING", hidden: true })).not.toBeInTheDocument();
+  });
+
+  it("still offers VOTING and no type row for a normal tournament", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await waitFor(() => expect(statusSelect()).toHaveValue("DRAFTING"));
+    expect(screen.queryByText(de.adminTournament.casual)).not.toBeInTheDocument();
+
+    await user.click(statusSelect());
+    expect(await screen.findByRole("option", { name: "VOTING", hidden: true })).toBeInTheDocument();
+  });
+
+  it("shows the join link card on the overview", async () => {
+    tournament = casual;
+    renderPage();
+
+    expect(await screen.findByText(`${window.location.origin}/join/tok1`)).toBeInTheDocument();
+  });
+
+  it("offers no second cube and no votes for a casual tournament with a cube", async () => {
+    tournament = withCube;
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole("tab", { name: de.common.cubes }));
+
+    expect(await screen.findByText("Vintage")).toBeInTheDocument();
+    expect(screen.queryByPlaceholderText(de.admin.addCube)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: de.adminTournament.newCube })).not.toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: de.adminTournament.votes })).not.toBeInTheDocument();
+    expect(calls("GET /tournaments/t1/votes/summary")).toBe(0);
+  });
+
+  it("still offers adding a cube to a normal tournament", async () => {
+    tournament = { ...withCube, is_casual: false } as TournamentDetail;
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole("tab", { name: de.common.cubes }));
+
+    expect(await screen.findByPlaceholderText(de.admin.addCube)).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: de.adminTournament.votes })).toBeInTheDocument();
   });
 });

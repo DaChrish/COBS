@@ -12,7 +12,12 @@ vi.mock("../../api/client", async (importOriginal) => {
 });
 vi.mock("../../utils/notify", () => ({ notifyError: vi.fn(), notifySuccess: vi.fn() }));
 vi.mock("../../hooks/useApi", () => ({
-  useApi: () => ({ data: [], error: null, loading: false, refetch: vi.fn() }),
+  useApi: (path: string) => ({
+    data: path === "/cubes" ? [{ id: "c1", name: "Vintage" }, { id: "c2", name: "Pauper" }] : [],
+    error: null,
+    loading: false,
+    refetch: vi.fn(),
+  }),
 }));
 
 const mockFetch = vi.mocked(apiFetch);
@@ -51,5 +56,36 @@ describe("AdminOverview", () => {
     await createWithName("   ");
 
     expect(sentName()).toBe("Neues Turnier");
+  });
+
+  it("creates a casual tournament with one cube", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<AdminOverview />);
+    await user.click(screen.getByRole("button", { name: de.admin.newTournament }));
+    const dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByLabelText(de.common.name), "Mittwoch");
+
+    await user.click(within(dialog).getByRole("switch", { name: de.admin.casual }));
+    expect(within(dialog).getByLabelText(de.admin.maxDrafts)).toHaveValue("1");
+    // Without a cube the tournament cannot be created.
+    expect(within(dialog).getByRole("button", { name: de.common.create })).toBeDisabled();
+
+    await user.click(within(dialog).getByRole("textbox", { name: de.admin.casualCube }));
+    await user.click(await screen.findByRole("option", { name: "Vintage", hidden: true }));
+    await user.click(within(dialog).getByRole("button", { name: de.common.create }));
+
+    const [path, init] = mockFetch.mock.calls[0];
+    expect(path).toBe("/tournaments");
+    expect(JSON.parse(String(init?.body))).toEqual({
+      name: "Mittwoch", max_rounds: 1, cube_ids: ["c1"], is_casual: true,
+    });
+  });
+
+  it("sends a normal tournament without the casual flag set", async () => {
+    await createWithName("Normal");
+
+    const body = JSON.parse(String(mockFetch.mock.calls[0][1]?.body));
+    expect(body.is_casual).toBe(false);
+    expect(body.max_rounds).toBe(3);
   });
 });

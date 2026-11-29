@@ -13,6 +13,7 @@ import {
   Stack,
   ScrollArea,
   Select,
+  Switch,
   ActionIcon,
   Text,
 } from "@mantine/core";
@@ -44,6 +45,9 @@ export function AdminOverview() {
   const [name, setName] = useState("");
   const [maxRounds, setMaxRounds] = useState(3);
   const [selectedCubeIds, setSelectedCubeIds] = useState<string[]>([]);
+  // A casual tournament has exactly one cube, chosen here.
+  const [casual, setCasual] = useState(false);
+  const [casualCubeId, setCasualCubeId] = useState<string | null>(null);
   const [numPlayers, setNumPlayers] = useState(16);
   const [numCubes, setNumCubes] = useState(4);
   const [seed, setSeed] = useState<number | undefined>();
@@ -57,12 +61,15 @@ export function AdminOverview() {
         body: JSON.stringify({
           name: name.trim() || "Neues Turnier",
           max_rounds: maxRounds,
-          cube_ids: selectedCubeIds,
+          cube_ids: casual ? [casualCubeId] : selectedCubeIds,
+          is_casual: casual,
         }),
       });
       setCreateOpen(false);
       setName("");
       setSelectedCubeIds([]);
+      setCasual(false);
+      setCasualCubeId(null);
       setMaxRounds(3);
       navigate(`/admin/tournament/${t.id}`);
     } catch (e) {
@@ -177,6 +184,16 @@ export function AdminOverview() {
             onChange={(e) => setName(e.target.value)}
             maxLength={MAX_TOURNAMENT_NAME}
           />
+          <Switch
+            label={t("admin.casual")}
+            checked={casual}
+            onChange={(e) => {
+              const on = e.currentTarget.checked;
+              setCasual(on);
+              // One draft is the usual casual evening; the field stays editable.
+              setMaxRounds(on ? 1 : 3);
+            }}
+          />
           <NumberInput
             label={t("admin.maxDrafts")}
             value={maxRounds}
@@ -184,61 +201,76 @@ export function AdminOverview() {
             min={1}
             max={10}
           />
-          <div>
-            <Text size="sm" fw={500} mb={4}>
-              {t("common.cubes")}
-            </Text>
-            {selectedCubeIds.length === 0 && (
-              <Text size="sm" c="dimmed" mb="xs">
-                {t("admin.noCubesSelected")}
-              </Text>
-            )}
-            <Stack gap={4} mb="xs">
-              {selectedCubeIds.map((id) => {
-                const cube = allCubes?.find((c) => c.id === id);
-                return cube ? (
-                  <Group
-                    key={id}
-                    justify="space-between"
-                    px="xs"
-                    py={2}
-                    style={{
-                      borderRadius: 4,
-                      background: "var(--mantine-color-default-hover)",
-                    }}
-                  >
-                    <Text size="sm">{cube.name}</Text>
-                    <ActionIcon
-                      size="xs"
-                      variant="subtle"
-                      color="red"
-                      onClick={() =>
-                        setSelectedCubeIds((prev) =>
-                          prev.filter((x) => x !== id)
-                        )
-                      }
-                    >
-                      <IconX size={12} />
-                    </ActionIcon>
-                  </Group>
-                ) : null;
-              })}
-            </Stack>
+          {casual ? (
             <Select
-              placeholder={t("admin.addCube")}
-              data={
-                allCubes
-                  ?.filter((c) => !selectedCubeIds.includes(c.id))
-                  .map((c) => ({ value: c.id, label: c.name })) ?? []
-              }
+              label={t("admin.casualCube")}
+              required
+              data={allCubes?.map((c) => ({ value: c.id, label: c.name })) ?? []}
               searchable
-              value={null}
-              onChange={(v) => {
-                if (v) setSelectedCubeIds((prev) => [...prev, v]);
-              }}
+              value={casualCubeId}
+              onChange={setCasualCubeId}
             />
-          </div>
-          <Button onClick={createTournament} loading={loading}>
+          ) : (
+            <div>
+              <Text size="sm" fw={500} mb={4}>
+                {t("common.cubes")}
+              </Text>
+              {selectedCubeIds.length === 0 && (
+                <Text size="sm" c="dimmed" mb="xs">
+                  {t("admin.noCubesSelected")}
+                </Text>
+              )}
+              <Stack gap={4} mb="xs">
+                {selectedCubeIds.map((id) => {
+                  const cube = allCubes?.find((c) => c.id === id);
+                  return cube ? (
+                    <Group
+                      key={id}
+                      justify="space-between"
+                      px="xs"
+                      py={2}
+                      style={{
+                        borderRadius: 4,
+                        background: "var(--mantine-color-default-hover)",
+                      }}
+                    >
+                      <Text size="sm">{cube.name}</Text>
+                      <ActionIcon
+                        size="xs"
+                        variant="subtle"
+                        color="red"
+                        onClick={() =>
+                          setSelectedCubeIds((prev) =>
+                            prev.filter((x) => x !== id)
+                          )
+                        }
+                      >
+                        <IconX size={12} />
+                      </ActionIcon>
+                    </Group>
+                  ) : null;
+                })}
+              </Stack>
+              <Select
+                placeholder={t("admin.addCube")}
+                data={
+                  allCubes
+                    ?.filter((c) => !selectedCubeIds.includes(c.id))
+                    .map((c) => ({ value: c.id, label: c.name })) ?? []
+                }
+                searchable
+                value={null}
+                onChange={(v) => {
+                  if (v) setSelectedCubeIds((prev) => [...prev, v]);
+                }}
+              />
+            </div>
+          )}
+          <Button
+            onClick={createTournament}
+            loading={loading}
+            disabled={casual && !casualCubeId}
+          >
             {t("common.create")}
           </Button>
         </Stack>
