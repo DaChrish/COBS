@@ -458,7 +458,7 @@ async def report_match(
     db: AsyncSession = Depends(get_db),
 ):
     """Player self-reports match result."""
-    match = await _get_match(match_id, db)
+    match = await _get_match(match_id, draft_id, tournament_id, db)
 
     if match.is_bye:
         raise HTTPException(status_code=400, detail="Cannot report a bye")
@@ -541,7 +541,7 @@ async def resolve_match(
     db: AsyncSession = Depends(get_db),
 ):
     """Admin resolves a match conflict or manually sets/edits result."""
-    match = await _get_match(match_id, db)
+    match = await _get_match(match_id, draft_id, tournament_id, db)
 
     if match.is_bye:
         raise HTTPException(status_code=400, detail="Ein Bye hat kein Ergebnis")
@@ -638,8 +638,20 @@ async def _get_draft(draft_id: uuid.UUID, tournament_id: uuid.UUID, db: AsyncSes
     return draft
 
 
-async def _get_match(match_id: uuid.UUID, db: AsyncSession) -> Match:
-    result = await db.execute(select(Match).where(Match.id == match_id))
+async def _get_match(
+    match_id: uuid.UUID, draft_id: uuid.UUID, tournament_id: uuid.UUID, db: AsyncSession
+) -> Match:
+    """Load a match only if it belongs to the draft and tournament of the URL."""
+    result = await db.execute(
+        select(Match)
+        .join(Pod, Pod.id == Match.pod_id)
+        .join(Draft, Draft.id == Pod.draft_id)
+        .where(
+            Match.id == match_id,
+            Draft.id == draft_id,
+            Draft.tournament_id == tournament_id,
+        )
+    )
     match = result.scalar_one_or_none()
     if not match:
         raise HTTPException(status_code=404, detail="Match not found")

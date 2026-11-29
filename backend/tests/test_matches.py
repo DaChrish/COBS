@@ -223,3 +223,77 @@ async def test_rejected_resolve_broadcasts_nothing(client: AsyncClient, monkeypa
     )
     assert resp.status_code == 400
     assert events == []
+
+
+async def _other_tournament(client: AsyncClient, ah: dict) -> tuple[str, str]:
+    """A second tournament with its own draft, created by the same admin."""
+    c = await client.post("/cubes", json={"name": "Other"}, headers=ah)
+    t = await client.post(
+        "/tournaments",
+        json={"name": "Other", "cube_ids": [c.json()["id"]]},
+        headers=ah,
+    )
+    tid = t.json()["id"]
+    code = t.json()["join_code"]
+    await client.patch(f"/tournaments/{tid}", json={"status": "VOTING"}, headers=ah)
+    for i in range(4):
+        j = await client.post(
+            "/tournaments/join",
+            json={"join_code": code, "username": f"other{i}", "password": PW},
+        )
+        assert j.status_code in (200, 201), j.text
+    d = await client.post(f"/tournaments/{tid}/drafts", headers=ah)
+    assert d.status_code == 201, d.text
+    return tid, d.json()["id"]
+
+
+async def _match_state(client: AsyncClient, tid: str, did: str, mid: str) -> dict:
+    r = await client.get(f"/tournaments/{tid}/drafts/{did}/matches")
+    return next(m for m in r.json() if m["id"] == mid)
+
+
+@pytest.mark.parametrize("force", [False, True])
+async def test_resolve_match_of_other_tournament_is_404(client: AsyncClient, force):
+    tid_b, did_b, ah, _, pod_id = await _full_setup(client, 4)
+    match = await _first_real_match(client, tid_b, did_b, ah, pod_id)
+    tid_a, did_a = await _other_tournament(client, ah)
+    before = await _match_state(client, tid_b, did_b, match["id"])
+
+    resp = await client.post(
+        f"/tournaments/{tid_a}/drafts/{did_a}/matches/{match['id']}/resolve",
+        json={"player1_wins": 2, "player2_wins": 0, "force": force},
+        headers=ah,
+    )
+    assert resp.status_code == 404
+    assert resp.json()["detail"] == "Match not found"
+    assert await _match_state(client, tid_b, did_b, match["id"]) == before
+
+
+async def test_resolve_match_under_wrong_draft_of_same_tournament_url_is_404(client: AsyncClient):
+    tid_b, did_b, ah, _, pod_id = await _full_setup(client, 4)
+    match = await _first_real_match(client, tid_b, did_b, ah, pod_id)
+    _, did_a = await _other_tournament(client, ah)
+
+    resp = await client.post(
+        f"/tournaments/{tid_b}/drafts/{did_a}/matches/{match['id']}/resolve",
+        json={"player1_wins": 2, "player2_wins": 0, "force": True},
+        headers=ah,
+    )
+    assert resp.status_code == 404
+    assert resp.json()["detail"] == "Match not found"
+
+
+async def test_report_match_of_other_tournament_is_404(client: AsyncClient):
+    tid_b, did_b, ah, pts, pod_id = await _full_setup(client, 4)
+    match = await _first_real_match(client, tid_b, did_b, ah, pod_id)
+    tid_a, did_a = await _other_tournament(client, ah)
+    before = await _match_state(client, tid_b, did_b, match["id"])
+
+    resp = await client.post(
+        f"/tournaments/{tid_a}/drafts/{did_a}/matches/{match['id']}/report",
+        json={"player1_wins": 2, "player2_wins": 1},
+        headers=_token_for(match["player1_username"], pts),
+    )
+    assert resp.status_code == 404
+    assert resp.json()["detail"] == "Match not found"
+    assert await _match_state(client, tid_b, did_b, match["id"]) == before
