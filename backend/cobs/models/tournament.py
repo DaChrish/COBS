@@ -1,10 +1,11 @@
 import enum
 import uuid
 
+import sqlalchemy as sa
 from sqlalchemy import Boolean, Enum, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from cobs.models.base import Base, TimestampMixin
+from cobs.models.base import Base, TimestampMixin, new_join_token
 
 
 class TournamentStatus(str, enum.Enum):
@@ -26,6 +27,12 @@ class Tournament(TimestampMixin, Base):
     max_rounds: Mapped[int] = mapped_column(Integer, default=3)
     is_test: Mapped[bool] = mapped_column(Boolean, default=False)
     seed: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    is_casual: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=sa.false()
+    )
+    join_token: Mapped[str] = mapped_column(
+        String(32), unique=True, index=True, default=new_join_token
+    )
 
     tournament_cubes: Mapped[list["TournamentCube"]] = relationship(
         back_populates="tournament", cascade="all, delete-orphan"
@@ -33,6 +40,10 @@ class Tournament(TimestampMixin, Base):
     players: Mapped[list["TournamentPlayer"]] = relationship(
         back_populates="tournament", cascade="all, delete-orphan"
     )
+
+    @property
+    def photos_required(self) -> bool:
+        return not self.is_casual
 
 
 class TournamentPlayer(TimestampMixin, Base):

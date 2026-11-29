@@ -80,7 +80,9 @@ async def create_test_tournament(
 
     for i in range(body.num_players):
         username = f"Spieler {i+1}"
-        existing_user = await db.execute(select(User).where(User.username == username))
+        existing_user = await db.execute(
+            select(User).where(User.username == username, User.is_guest.is_(False))
+        )
         user = existing_user.scalar_one_or_none()
         if not user:
             user = User(username=username, password_hash=password_hash)

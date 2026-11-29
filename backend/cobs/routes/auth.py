@@ -29,19 +29,27 @@ async def find_user_by_login_name(db: AsyncSession, username: str) -> User | Non
     3. A stored name that equals the typed name once both are trimmed, if
        exactly one such account exists (legacy "Max " typing "Max").
     """
-    result = await db.execute(select(User).where(User.username == username))
+    result = await db.execute(
+        select(User).where(User.username == username, User.is_guest.is_(False))
+    )
     user = result.scalar_one_or_none()
     if user is not None:
         return user
 
     trimmed = username.strip()
     if trimmed != username:
-        result = await db.execute(select(User).where(User.username == trimmed))
+        result = await db.execute(
+            select(User).where(User.username == trimmed, User.is_guest.is_(False))
+        )
         user = result.scalar_one_or_none()
         if user is not None:
             return user
 
-    result = await db.execute(select(User).where(func.trim(User.username) == trimmed))
+    result = await db.execute(
+        select(User).where(
+            func.trim(User.username) == trimmed, User.is_guest.is_(False)
+        )
+    )
     matches = result.scalars().all()
     return matches[0] if len(matches) == 1 else None
 
@@ -49,7 +57,9 @@ async def find_user_by_login_name(db: AsyncSession, username: str) -> User | Non
 async def username_taken(db: AsyncSession, username: str) -> bool:
     """True if any account's name equals `username` once both are trimmed."""
     result = await db.execute(
-        select(User.id).where(func.trim(User.username) == username.strip()).limit(1)
+        select(User.id)
+        .where(func.trim(User.username) == username.strip(), User.is_guest.is_(False))
+        .limit(1)
     )
     return result.first() is not None
 
