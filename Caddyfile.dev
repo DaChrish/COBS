@@ -1,0 +1,14 @@
+# Caddy der Testinstanz (docker-compose.dev.yml). Nur HTTP im Docker-Netz;
+# HTTPS macht der Produktions-Caddy davor (caddy-sites/dev.caddy).
+:80 {
+    handle /api/* {
+        uri strip_prefix /api
+        reverse_proxy backend:8000
+    }
+
+    handle {
+        root * /srv
+        try_files {path} /index.html
+        file_server
+    }
+}
