@@ -63,3 +63,6 @@ __pycache__/
 
 # server-specific caddy sites
 caddy-sites/*.caddy
+
+# Superpowers-Pläne und -Specs bleiben lokal
+docs/superpowers/
