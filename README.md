@@ -128,6 +128,26 @@ docker compose -f docker-compose.prod.yml exec db pg_dump -U drafttool drafttool
 docker cp cobs-backend:/app/uploads ./uploads-backup
 ```
 
+### Testinstanz auf demselben Server
+
+Eine zweite, völlig getrennte Instanz (eigene Datenbank, eigene Fotos, eigenes JWT-Secret) für neue Stände, z. B. unter `dev.cobs.schacht.ch`. Der Produktions-Caddy nimmt die Anfragen an und leitet sie über das Docker-Netz `cobs-edge` an die Testinstanz weiter.
+
+1. DNS: A-Record für die Test-Domain auf dieselbe IP wie die Produktion.
+2. Produktion (einmalig, im Produktions-Checkout auf einem Stand mit `caddy-sites/`):
+   ```bash
+   cp caddy-sites/dev.caddy.example caddy-sites/dev.caddy   # Domain prüfen
+   docker compose -f docker-compose.prod.yml up -d caddy     # startet nur Caddy neu
+   ```
+3. Testinstanz in einem **eigenen Ordner** mit dem gewünschten Branch:
+   ```bash
+   git clone -b <branch> <repo-url> cobs-dev && cd cobs-dev
+   cp .env.dev.example .env && nano .env    # eigene Passwörter, nicht die der Produktion
+   docker compose -f docker-compose.dev.yml up -d --build
+   ```
+4. Neuer Stand: `git pull && docker compose -f docker-compose.dev.yml up -d --build`.
+
+Die Compose-Datei heißt immer `docker-compose.dev.yml`; die Docker-Namen beginnen mit `cobs-dev-`, die Produktion bleibt unberührt.
+
 ## Tech Stack
 
 - **Backend:** Python 3.12, FastAPI, SQLAlchemy (async), PostgreSQL, Alembic, OR-Tools (Pod-Optimizer), Pillow, fpdf2

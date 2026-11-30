@@ -1,14 +1,69 @@
+# Testinstanz neben der Produktion auf demselben Server.
+# Eigene Datenbank, eigene Uploads, eigenes JWT-Secret, keine Ports nach außen.
+# Erreichbar über den Produktions-Caddy (caddy-sites/dev.caddy) im Netz "cobs-edge".
+#
+# Start (in einem eigenen Checkout, mit eigener .env nach .env.dev.example):
+#   docker compose -f docker-compose.dev.yml up -d --build
+name: cobs-dev
+
 services:
-  app:
-    build:
-      context: .
-      dockerfile: Dockerfile
-      target: deps
-    command: sh -c "npx prisma migrate deploy && npm run dev"
-    volumes:
-      - .:/app
-      - /app/node_modules
-      - /app/.next
+  db:
+    image: postgres:16-alpine
     environment:
-      DATABASE_URL: "postgresql://drafttool:drafttool@db:5432/drafttool?schema=public"
-      ADMIN_PASSWORD: "admin123"
+      POSTGRES_USER: drafttool
+      POSTGRES_PASSWORD: ${DEV_DB_PASSWORD:?Set DEV_DB_PASSWORD in .env}
+      POSTGRES_DB: drafttool
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U drafttool -d drafttool"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: backend
+      dockerfile: Dockerfile.prod
+    environment:
+      COBS_DATABASE_URL: "postgresql+asyncpg://drafttool:${DEV_DB_PASSWORD}@db:5432/drafttool"
+      COBS_JWT_SECRET: ${DEV_JWT_SECRET:?Set DEV_JWT_SECRET in .env}
+      COBS_LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    volumes:
+      - uploads:/app/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  frontend-builder:
+    build:
+      context: frontend
+      dockerfile: Dockerfile.prod
+    volumes:
+      - frontend-build:/output
+
+  web:
+    image: caddy:2-alpine
+    volumes:
+      - ./Caddyfile.dev:/etc/caddy/Caddyfile:ro
+      - frontend-build:/srv
+    depends_on:
+      - backend
+    networks:
+      default:
+      edge:
+        aliases:
+          - cobs-dev-web
+    restart: unless-stopped
+
+volumes:
+  db-data:
+  uploads:
+  frontend-build:
+
+networks:
+  edge:
+    name: cobs-edge
+    external: true

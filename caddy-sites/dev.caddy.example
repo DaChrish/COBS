@@ -1,0 +1,5 @@
+# Testinstanz: leitet an den Caddy aus docker-compose.dev.yml weiter.
+# Das HTTPS-Zertifikat holt dieser Caddy selbst.
+dev.cobs.schacht.ch {
+    reverse_proxy cobs-dev-web:80
+}

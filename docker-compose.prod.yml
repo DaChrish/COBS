@@ -41,11 +41,15 @@ services:
       - "443:443"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile
+      - ./caddy-sites:/etc/caddy/sites:ro
       - caddy-data:/data
       - caddy-config:/config
       - frontend-build:/srv
     depends_on:
       - backend
+    networks:
+      - default
+      - edge
     restart: unless-stopped
 
   frontend-builder:
@@ -61,3 +65,8 @@ volumes:
   caddy-data:
   caddy-config:
   frontend-build:
+
+networks:
+  # Gemeinsames Netz mit der Testinstanz (docker-compose.dev.yml).
+  edge:
+    name: cobs-edge

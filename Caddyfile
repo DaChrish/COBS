@@ -12,3 +12,7 @@
         file_server
     }
 }
+
+# Weitere Seiten, z. B. die Testinstanz (siehe caddy-sites/README.md).
+# Ohne passende Datei passiert hier nichts.
+import /etc/caddy/sites/*.caddy
