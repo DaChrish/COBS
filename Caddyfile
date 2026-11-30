@@ -1,4 +1,7 @@
 {$DOMAIN:localhost} {
+    # Compress text responses (app files, API JSON); images stay as they are.
+    encode zstd gzip
+
     # API proxy (must come before file_server)
     handle /api/* {
         uri strip_prefix /api
@@ -8,6 +11,21 @@
     # Frontend static files + SPA fallback
     handle {
         root * /srv
+
+        # Build files carry a hash in their name and never change:
+        # browsers may keep them. Only for files that exist, so a
+        # missing asset is never cached.
+        @assets {
+            path /assets/*
+            file
+        }
+        header @assets Cache-Control "public, max-age=31536000, immutable"
+
+        # Everything else (index.html) is revalidated on each visit,
+        # so a new release shows up at once.
+        @pages not path /assets/*
+        header @pages Cache-Control "no-cache"
+
         try_files {path} /index.html
         file_server
     }
