@@ -141,31 +141,11 @@ async def generate_pairings(
         )
         if not existing_matches_check.scalars().first():
             # First round — check photos
-            player_ids = [
-                pp.tournament_player_id for pod in pods for pp in _active_pod_players(pod)
-            ]
-
-            if player_ids:
-                photo_result = await db.execute(
-                    select(DraftPhoto).where(
-                        DraftPhoto.draft_id == draft_id,
-                        DraftPhoto.tournament_player_id.in_(player_ids),
-                        DraftPhoto.photo_type.in_([PhotoType.POOL, PhotoType.DECK]),
-                    )
-                )
-                photos = photo_result.scalars().all()
-                photo_set = {(p.tournament_player_id, p.photo_type) for p in photos}
-
-                missing = []
-                for pid in player_ids:
-                    if (pid, PhotoType.POOL) not in photo_set or (pid, PhotoType.DECK) not in photo_set:
-                        missing.append(str(pid))
-
-                if missing:
-                    raise HTTPException(
-                        status_code=400,
-                        detail=f"Missing POOL/DECK photos for {len(missing)} player(s). Use skip_photo_check to override.",
-                    )
+            await _require_pool_and_deck_photos(
+                draft_id,
+                [pp.tournament_player_id for pod in pods for pp in _active_pod_players(pod)],
+                db,
+            )
 
     # Determine current swiss round
     existing_matches = await db.execute(
@@ -181,67 +161,8 @@ async def generate_pairings(
     new_matches: list[Match] = []
 
     for pod in pods:
-        # Get previous matches for this pod
-        prev_result = await db.execute(
-            select(Match).where(Match.pod_id == pod.id)
-        )
-        prev_matches_list = prev_result.scalars().all()
-
-        # Calculate pod-local match points (not global tournament points).
-        # Matches against players who dropped since still count.
-        active = _active_pod_players(pod)
-        player_ids = [str(pp.tournament_player_id) for pp in active]
-        local_points = _pod_local_points(prev_matches_list, player_ids)
-
-        players = [
-            {"id": str(pp.tournament_player_id), "match_points": local_points.get(str(pp.tournament_player_id), 0), "seat_number": pp.seat_number}
-            for pp in active
-        ]
-
-        prev_matches = [
-            {"player1_id": str(m.player1_id), "player2_id": str(m.player2_id) if m.player2_id else None}
-            for m in prev_matches_list
-        ]
-
-        # Get previous byes
-        prev_byes = [
-            str(m.player1_id)
-            for m in (await db.execute(
-                select(Match).where(Match.pod_id == pod.id, Match.is_bye.is_(True))
-            )).scalars().all()
-        ]
-
-        result = generate_swiss_pairings(players, prev_matches, prev_byes)
-
-        next_table = await _first_table_of_pod(pod, db)
-        for pairing in result.pairings:
-            table_number = None
-            if not pairing.is_bye:
-                table_number = next_table
-                next_table += 1
-            match = Match(
-                pod_id=pod.id,
-                swiss_round=current_round,
-                table_number=table_number,
-                player1_id=uuid.UUID(pairing.player1_id),
-                player2_id=uuid.UUID(pairing.player2_id) if pairing.player2_id else None,
-                is_bye=pairing.is_bye,
-                reported=pairing.is_bye,  # Byes are auto-reported
-                player1_wins=2 if pairing.is_bye else 0,
-            )
-            if pairing.is_bye:
-                # Update player match points for bye
-                tp_result = await db.execute(
-                    select(TournamentPlayer).where(
-                        TournamentPlayer.id == uuid.UUID(pairing.player1_id)
-                    )
-                )
-                tp = tp_result.scalar_one()
-                tp.match_points += 3
-                tp.game_wins += 2
-
-            db.add(match)
-            new_matches.append(match)
+        pod_matches = [m for m in all_matches if m.pod_id == pod.id]
+        new_matches.extend(await _pair_pod_round(pod, pod_matches, current_round, db))
 
     # Clear pod timers for new round
     for pod in pods:
@@ -308,26 +229,9 @@ async def generate_pod_pairings(
         )
         if not existing_pod_matches.scalars().first():
             # First round for this pod — check photos
-            player_ids = [pp.tournament_player_id for pp in active]
-            if player_ids:
-                photo_result = await db.execute(
-                    select(DraftPhoto).where(
-                        DraftPhoto.draft_id == draft_id,
-                        DraftPhoto.tournament_player_id.in_(player_ids),
-                        DraftPhoto.photo_type.in_([PhotoType.POOL, PhotoType.DECK]),
-                    )
-                )
-                photos = photo_result.scalars().all()
-                photo_set = {(p.tournament_player_id, p.photo_type) for p in photos}
-                missing = []
-                for pid in player_ids:
-                    if (pid, PhotoType.POOL) not in photo_set or (pid, PhotoType.DECK) not in photo_set:
-                        missing.append(str(pid))
-                if missing:
-                    raise HTTPException(
-                        status_code=400,
-                        detail=f"Missing POOL/DECK photos for {len(missing)} player(s). Use skip_photo_check to override.",
-                    )
+            await _require_pool_and_deck_photos(
+                draft_id, [pp.tournament_player_id for pp in active], db
+            )
 
     # Determine swiss round for THIS pod
     pod_matches_result = await db.execute(
@@ -339,60 +243,7 @@ async def generate_pod_pairings(
     if current_round > 3:
         raise HTTPException(status_code=400, detail="Max 3 swiss rounds per pod")
 
-    # Calculate pod-local match points (not global tournament points).
-    # Matches against players who dropped since still count.
-    player_ids = [str(pp.tournament_player_id) for pp in active]
-    local_points = _pod_local_points(pod_matches, player_ids)
-
-    players = [
-        {"id": str(pp.tournament_player_id), "match_points": local_points.get(str(pp.tournament_player_id), 0), "seat_number": pp.seat_number}
-        for pp in active
-    ]
-
-    prev_matches = [
-        {"player1_id": str(m.player1_id), "player2_id": str(m.player2_id) if m.player2_id else None}
-        for m in pod_matches
-    ]
-
-    # Get previous byes
-    prev_byes = [
-        str(m.player1_id)
-        for m in (await db.execute(
-            select(Match).where(Match.pod_id == pod_id, Match.is_bye.is_(True))
-        )).scalars().all()
-    ]
-
-    result = generate_swiss_pairings(players, prev_matches, prev_byes)
-
-    new_matches: list[Match] = []
-    next_table = await _first_table_of_pod(pod, db)
-    for pairing in result.pairings:
-        table_number = None
-        if not pairing.is_bye:
-            table_number = next_table
-            next_table += 1
-        match = Match(
-            pod_id=pod_id,
-            swiss_round=current_round,
-            table_number=table_number,
-            player1_id=uuid.UUID(pairing.player1_id),
-            player2_id=uuid.UUID(pairing.player2_id) if pairing.player2_id else None,
-            is_bye=pairing.is_bye,
-            reported=pairing.is_bye,
-            player1_wins=2 if pairing.is_bye else 0,
-        )
-        if pairing.is_bye:
-            tp_result = await db.execute(
-                select(TournamentPlayer).where(
-                    TournamentPlayer.id == uuid.UUID(pairing.player1_id)
-                )
-            )
-            tp = tp_result.scalar_one()
-            tp.match_points += 3
-            tp.game_wins += 2
-
-        db.add(match)
-        new_matches.append(match)
+    await _pair_pod_round(pod, pod_matches, current_round, db)
 
     # Clear only THIS pod's timer
     pod.timer_ends_at = None
@@ -626,6 +477,93 @@ async def _is_match_editable(match: Match, db: AsyncSession) -> bool:
         return False
 
     return True
+
+
+async def _require_pool_and_deck_photos(
+    draft_id: uuid.UUID, player_ids: list[uuid.UUID], db: AsyncSession
+) -> None:
+    """Raise 400 unless each of these players has a POOL and a DECK photo."""
+    if not player_ids:
+        return
+    photo_result = await db.execute(
+        select(DraftPhoto).where(
+            DraftPhoto.draft_id == draft_id,
+            DraftPhoto.tournament_player_id.in_(player_ids),
+            DraftPhoto.photo_type.in_([PhotoType.POOL, PhotoType.DECK]),
+        )
+    )
+    photo_set = {(p.tournament_player_id, p.photo_type) for p in photo_result.scalars().all()}
+    missing = [
+        pid
+        for pid in player_ids
+        if (pid, PhotoType.POOL) not in photo_set or (pid, PhotoType.DECK) not in photo_set
+    ]
+    if missing:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Missing POOL/DECK photos for {len(missing)} player(s). Use skip_photo_check to override.",
+        )
+
+
+async def _pair_pod_round(
+    pod: Pod, pod_matches: list[Match], swiss_round: int, db: AsyncSession
+) -> list[Match]:
+    """Pair one pod for the given round and add the new matches to the session.
+
+    pod_matches are all earlier matches of this pod. Points count pod-local
+    (not the global tournament points); matches against players who dropped
+    since still count. A bye is stored as a reported 2-0 and credited at once.
+    """
+    active = _active_pod_players(pod)
+    local_points = _pod_local_points(
+        pod_matches, [str(pp.tournament_player_id) for pp in active]
+    )
+    players = [
+        {
+            "id": str(pp.tournament_player_id),
+            "match_points": local_points.get(str(pp.tournament_player_id), 0),
+            "seat_number": pp.seat_number,
+        }
+        for pp in active
+    ]
+    prev_matches = [
+        {"player1_id": str(m.player1_id), "player2_id": str(m.player2_id) if m.player2_id else None}
+        for m in pod_matches
+    ]
+    prev_byes = [str(m.player1_id) for m in pod_matches if m.is_bye]
+
+    result = generate_swiss_pairings(players, prev_matches, prev_byes)
+
+    new_matches: list[Match] = []
+    next_table = await _first_table_of_pod(pod, db)
+    for pairing in result.pairings:
+        table_number = None
+        if not pairing.is_bye:
+            table_number = next_table
+            next_table += 1
+        match = Match(
+            pod_id=pod.id,
+            swiss_round=swiss_round,
+            table_number=table_number,
+            player1_id=uuid.UUID(pairing.player1_id),
+            player2_id=uuid.UUID(pairing.player2_id) if pairing.player2_id else None,
+            is_bye=pairing.is_bye,
+            reported=pairing.is_bye,
+            player1_wins=2 if pairing.is_bye else 0,
+        )
+        if pairing.is_bye:
+            tp_result = await db.execute(
+                select(TournamentPlayer).where(
+                    TournamentPlayer.id == uuid.UUID(pairing.player1_id)
+                )
+            )
+            tp = tp_result.scalar_one()
+            tp.match_points += 3
+            tp.game_wins += 2
+
+        db.add(match)
+        new_matches.append(match)
+    return new_matches
 
 
 async def _photos_required(tournament_id: uuid.UUID, db: AsyncSession) -> bool:
