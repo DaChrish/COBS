@@ -31,6 +31,10 @@ def _circular_distance(seat_a: int, seat_b: int, pod_size: int) -> int:
     return min(diff, pod_size - diff)
 
 
+def _pair_key(id_a: str, id_b: str) -> str:
+    return "-".join(sorted([id_a, id_b]))
+
+
 def generate_swiss_pairings(
     players: list[dict],
     previous_matches: list[dict],
@@ -39,8 +43,13 @@ def generate_swiss_pairings(
     """Generate Swiss pairings.
 
     players: list of {id, match_points, seat_number}
-    Round 1 (all 0 points): crosspod pairings by seat (N vs N + pod_size/2)
-    Round 2+: Swiss by points, seat distance as tiebreaker within same point group
+    Round 1: crosspod pairings by seat (N vs N + pod_size/2).
+    Round 2+: the best pairing by these rules, most important first:
+      1. nobody gets a second bye while someone has had none
+      2. as few rematches as possible
+      3. the bye goes to a player with as few points as possible
+      4. point gaps as small as possible
+      5. opponents sat as far apart as possible in the draft
     """
     warnings: list[str] = []
     pairings: list[SwissPairing] = []
@@ -48,129 +57,122 @@ def generate_swiss_pairings(
     if not players:
         return SwissResult(pairings=[], warnings=["No players for pairings."])
 
-    is_first_round = not previous_matches
     pod_size = max((p.get("seat_number", 0) for p in players), default=len(players))
 
-    played_pairs: set[str] = set()
-    for m in previous_matches:
-        if m.get("player2_id"):
-            key = "-".join(sorted([m["player1_id"], m["player2_id"]]))
-            played_pairs.add(key)
+    played_pairs = {
+        _pair_key(m["player1_id"], m["player2_id"])
+        for m in previous_matches
+        if m.get("player2_id")
+    }
 
     # Sort by match points descending, then seat number ascending
     sorted_players = sorted(players, key=lambda p: (-p["match_points"], p.get("seat_number", 0)))
 
-    # Handle bye for odd player count
-    bye_player = None
-    players_to_match = sorted_players
+    is_first_round = not previous_matches
+    if is_first_round and all(p.get("seat_number") for p in sorted_players):
+        bye_player = None
+        if len(sorted_players) % 2 != 0:
+            without_bye = [p for p in sorted_players if p["id"] not in previous_byes]
+            bye_player = without_bye[-1] if without_bye else sorted_players[-1]
+        seat_sorted = sorted(
+            (p for p in sorted_players if p is not bye_player),
+            key=lambda p: p["seat_number"],
+        )
+        half = len(seat_sorted) // 2
+        pairs = [(seat_sorted[i], seat_sorted[i + half]) for i in range(half)]
+    else:
+        bye_player, pairs = _best_pairing(
+            sorted_players, played_pairs, set(previous_byes), pod_size
+        )
 
-    if len(sorted_players) % 2 != 0:
-        for i in range(len(sorted_players) - 1, -1, -1):
-            if sorted_players[i]["id"] not in previous_byes:
-                bye_player = sorted_players[i]
-                players_to_match = [p for j, p in enumerate(sorted_players) if j != i]
-                break
-
-        if bye_player is None:
-            bye_player = sorted_players[-1]
-            players_to_match = sorted_players[:-1]
+    if bye_player is not None:
+        if bye_player["id"] in previous_byes:
             warnings.append(f"All players had a bye. {bye_player['id']} gets another.")
-
         pairings.append(SwissPairing(player1_id=bye_player["id"], player2_id=None, is_bye=True))
 
-    # Round 1: Crosspod pairings (seat N vs seat N + half)
-    if is_first_round and all(p.get("seat_number") for p in players_to_match):
-        seat_sorted = sorted(players_to_match, key=lambda p: p["seat_number"])
-        half = len(seat_sorted) // 2
-        for i in range(half):
-            p1 = seat_sorted[i]
-            p2 = seat_sorted[i + half]
-            pairings.append(SwissPairing(player1_id=p1["id"], player2_id=p2["id"], is_bye=False))
-        return SwissResult(pairings=pairings, warnings=warnings)
-
-    # Round 2+: Standard Swiss by points. Backtracking search prefers pairing within
-    # the same point group and guarantees a rematch-free solution whenever one exists.
-    solution = _find_pairing(players_to_match, played_pairs)
-
-    if solution is not None:
-        for p1, p2 in solution:
-            pairings.append(SwissPairing(player1_id=p1["id"], player2_id=p2["id"], is_bye=False))
-        return SwissResult(pairings=pairings, warnings=warnings)
-
-    # No rematch-free pairing exists (e.g. too many rounds for pod size).
-    # Fall back to a greedy pairing that permits repeats, emitting warnings.
-    fallback = _greedy_pairing_with_repeats(players_to_match, played_pairs, warnings)
-    for p1, p2 in fallback:
+    for p1, p2 in pairs:
+        if _pair_key(p1["id"], p2["id"]) in played_pairs:
+            warnings.append(f"Repeat pairing: {p1['id']} vs {p2['id']}")
         pairings.append(SwissPairing(player1_id=p1["id"], player2_id=p2["id"], is_bye=False))
 
     return SwissResult(pairings=pairings, warnings=warnings)
 
 
-def _find_pairing(
-    players: list[dict], played_pairs: set[str]
-) -> list[tuple[dict, dict]] | None:
-    """Recursive backtracking search for a rematch-free pairing.
+def _best_pairing(
+    players: list[dict],
+    played_pairs: set[str],
+    previous_byes: set[str],
+    pod_size: int,
+) -> tuple[dict | None, list[tuple[dict, dict]]]:
+    """Search every pairing and return the cheapest as (bye player, pairs).
 
-    Players are already sorted by match points desc. To preserve Swiss intent,
-    each candidate opponent is tried in order of point-difference ascending,
-    so same-point-group pairings are preferred.
+    Players are already sorted by match points desc. A pairing costs
+    (repeated bye, rematches, points of the bye player, point gaps, seat
+    closeness), compared left to right. Gaps and closeness are summed as
+    squares, so one wide gap is worse than two narrow ones and one pair of
+    neighbours is worse than two pairs sitting two seats apart.
+
+    Taking the first pairing that works is not enough: pairing a point group
+    by seat can leave two players who already met, and they would then be
+    paired down although another split of the group pairs everyone level.
+    Every part of the cost only grows as pairs are added, so a branch is
+    dropped as soon as it is no better than the best pairing found so far.
     """
-    if not players:
-        return []
+    max_distance = pod_size // 2
+    best_bye: dict | None = None
+    best_pairs: list[tuple[dict, dict]] = []
+    best_cost: tuple[int, ...] | None = None
 
-    p1 = players[0]
-    rest = players[1:]
+    def pair_cost(p1: dict, p2: dict) -> tuple[int, int, int]:
+        rematch = 1 if _pair_key(p1["id"], p2["id"]) in played_pairs else 0
+        gap = p1["match_points"] - p2["match_points"]
+        closeness = 0
+        if p1.get("seat_number") and p2.get("seat_number"):
+            closeness = max_distance - _circular_distance(
+                p1["seat_number"], p2["seat_number"], pod_size
+            )
+        return rematch, gap * gap, closeness * closeness
 
-    candidates = sorted(
-        range(len(rest)),
-        key=lambda idx: abs(p1["match_points"] - rest[idx]["match_points"]),
-    )
+    def search(
+        remaining: list[dict],
+        chosen: list[tuple[dict, dict]],
+        cost: tuple[int, ...],
+        bye: dict | None,
+    ) -> None:
+        nonlocal best_bye, best_pairs, best_cost
+        if best_cost is not None and cost >= best_cost:
+            return
+        if not remaining:
+            best_bye, best_pairs, best_cost = bye, list(chosen), cost
+            return
 
-    for idx in candidates:
-        p2 = rest[idx]
-        pair_key = "-".join(sorted([p1["id"], p2["id"]]))
-        if pair_key in played_pairs:
-            continue
-        remaining = rest[:idx] + rest[idx + 1 :]
-        tail = _find_pairing(remaining, played_pairs)
-        if tail is not None:
-            return [(p1, p2), *tail]
+        p1 = remaining[0]
+        rest = remaining[1:]
+        options = sorted(
+            ((pair_cost(p1, p2), idx) for idx, p2 in enumerate(rest)),
+        )
+        for (rematch, gap, closeness), idx in options:
+            chosen.append((p1, rest[idx]))
+            search(
+                rest[:idx] + rest[idx + 1 :],
+                chosen,
+                (cost[0], cost[1] + rematch, cost[2], cost[3] + gap, cost[4] + closeness),
+                bye,
+            )
+            chosen.pop()
 
-    return None
+    if len(players) % 2 == 0:
+        search(players, [], (0, 0, 0, 0, 0), None)
+    else:
+        # Lowest-ranked first, so that player keeps the bye when nothing else decides.
+        for i in range(len(players) - 1, -1, -1):
+            bye = players[i]
+            repeated = 1 if bye["id"] in previous_byes else 0
+            search(
+                players[:i] + players[i + 1 :],
+                [],
+                (repeated, 0, bye["match_points"], 0, 0),
+                bye,
+            )
 
-
-def _greedy_pairing_with_repeats(
-    players: list[dict], played_pairs: set[str], warnings: list[str]
-) -> list[tuple[dict, dict]]:
-    """Last-resort pairing when no rematch-free solution exists."""
-    paired: set[str] = set()
-    result: list[tuple[dict, dict]] = []
-
-    for i, p1 in enumerate(players):
-        if p1["id"] in paired:
-            continue
-
-        best_match = None
-        for j in range(i + 1, len(players)):
-            p2 = players[j]
-            if p2["id"] in paired:
-                continue
-            pair_key = "-".join(sorted([p1["id"], p2["id"]]))
-            if pair_key not in played_pairs:
-                best_match = p2
-                break
-
-        if best_match is None:
-            for j in range(i + 1, len(players)):
-                p2 = players[j]
-                if p2["id"] not in paired:
-                    best_match = p2
-                    warnings.append(f"Repeat pairing: {p1['id']} vs {p2['id']}")
-                    break
-
-        if best_match is not None:
-            paired.add(p1["id"])
-            paired.add(best_match["id"])
-            result.append((p1, best_match))
-
-    return result
+    return best_bye, best_pairs

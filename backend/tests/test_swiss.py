@@ -124,7 +124,7 @@ def test_round2_swiss_by_points():
 
 
 def test_round2_standard_swiss():
-    """Round 2+: standard Swiss by points, no seat tiebreaker."""
+    """Round 2+: standard Swiss by points."""
     # 8-player pod, all same points — should still pair without error
     players = [
         {"id": f"p{i}", "match_points": 3, "seat_number": i}
@@ -277,3 +277,195 @@ def test_fallback_emits_warning_when_mathematically_impossible():
     assert any("Repeat pairing" in w for w in warnings)
     assert len(played_keys) == 8
     assert len(set(played_keys)) < 8
+
+
+def _point_gaps(players, pairings):
+    points = {p["id"]: p["match_points"] for p in players}
+    return sorted(
+        abs(points[p.player1_id] - points[p.player2_id])
+        for p in pairings
+        if not p.is_bye
+    )
+
+
+def test_round3_pairs_equal_points_when_seat_order_leaves_a_rematch():
+    """Real pod: pairing the 3-pointers by seat (1 vs 2) leaves seats 4 and 8,
+    who met in round 1. The other split of the group pairs everyone level."""
+    seats = {
+        "Rok": 1, "Paul": 2, "Jacob": 3, "Hauke": 4,
+        "fabfoe": 5, "Tjorven": 6, "Stefan": 7, "FabianS": 8,
+    }
+    points = {
+        "Jacob": 6, "fabfoe": 6,
+        "Rok": 3, "Paul": 3, "Hauke": 3, "FabianS": 3,
+        "Tjorven": 0, "Stefan": 0,
+    }
+    players = [
+        {"id": name, "match_points": points[name], "seat_number": seat}
+        for name, seat in seats.items()
+    ]
+    prev = [
+        {"player1_id": a, "player2_id": b}
+        for a, b in [
+            ("Rok", "fabfoe"), ("Paul", "Tjorven"), ("Jacob", "Stefan"), ("Hauke", "FabianS"),
+            ("Paul", "Jacob"), ("Hauke", "fabfoe"), ("Rok", "Tjorven"), ("Stefan", "FabianS"),
+        ]
+    ]
+
+    result = generate_swiss_pairings(players, prev, [])
+
+    pairs = {frozenset([p.player1_id, p.player2_id]) for p in result.pairings}
+    assert pairs == {
+        frozenset(["Jacob", "fabfoe"]),
+        frozenset(["Rok", "Hauke"]),
+        frozenset(["Paul", "FabianS"]),
+        frozenset(["Tjorven", "Stefan"]),
+    }
+    assert result.warnings == []
+
+
+def test_no_rematch_free_pairing_has_smaller_point_gaps():
+    """Exhaustive check on 8-player pods: nothing rematch-free beats the result."""
+    import itertools
+
+    def all_pairings(ids):
+        if not ids:
+            yield []
+            return
+        first, rest = ids[0], ids[1:]
+        for other in rest:
+            remaining = [i for i in rest if i != other]
+            for tail in all_pairings(remaining):
+                yield [(first, other), *tail]
+
+    ids = [f"p{i}" for i in range(1, 9)]
+    r1 = [("p1", "p5"), ("p2", "p6"), ("p3", "p7"), ("p4", "p8")]
+    every_pairing = list(all_pairings(ids))
+    r2_options = [
+        pairing for pairing in every_pairing
+        if not any(set(pair) == set(old) for pair in pairing for old in r1)
+    ]
+    checked = 0
+    for r2 in r2_options:
+        played = [frozenset(pair) for pair in r1 + r2]
+        prev = [{"player1_id": a, "player2_id": b} for a, b in r1 + r2]
+        for outcome in itertools.product([0, 1], repeat=8):
+            points = dict.fromkeys(ids, 0)
+            for (a, b), winner_is_b in zip(r1 + r2, outcome):
+                points[b if winner_is_b else a] += 3
+            players = [
+                {"id": pid, "match_points": points[pid], "seat_number": seat}
+                for seat, pid in enumerate(ids, start=1)
+            ]
+
+            result = generate_swiss_pairings(players, prev, [])
+
+            cost = sum(gap**2 for gap in _point_gaps(players, result.pairings))
+            best = min(
+                sum((points[a] - points[b]) ** 2 for a, b in pairing)
+                for pairing in every_pairing
+                if not any(frozenset(pair) in played for pair in pairing)
+            )
+            assert cost == best, (r2, points)
+            checked += 1
+    assert checked == len(r2_options) * 256
+
+
+def _pairs(result):
+    return {
+        frozenset([p.player1_id, p.player2_id]) for p in result.pairings if not p.is_bye
+    }
+
+
+def test_equal_points_pair_players_who_sat_far_apart():
+    """With level points the seats decide: nobody plays their direct neighbour
+    when a pairing two seats apart is available."""
+    players = [
+        {"id": f"p{i}", "match_points": 3 if i <= 4 else 0, "seat_number": i}
+        for i in range(1, 9)
+    ]
+    prev = [
+        {"player1_id": "p1", "player2_id": "p5"},
+        {"player1_id": "p2", "player2_id": "p6"},
+        {"player1_id": "p3", "player2_id": "p7"},
+        {"player1_id": "p4", "player2_id": "p8"},
+    ]
+
+    result = generate_swiss_pairings(players, prev, [])
+
+    assert _pairs(result) == {
+        frozenset(["p1", "p3"]),
+        frozenset(["p2", "p4"]),
+        frozenset(["p5", "p7"]),
+        frozenset(["p6", "p8"]),
+    }
+
+
+def test_unavoidable_rematches_are_kept_to_a_minimum():
+    """Only p3 and p4 have not met. Pairing them costs one rematch (p1-p2);
+    pairing by rank (p2-p4, p1-p3) would cost two."""
+    players = [
+        {"id": "p1", "match_points": 3, "seat_number": 1},
+        {"id": "p2", "match_points": 9, "seat_number": 2},
+        {"id": "p3", "match_points": 0, "seat_number": 3},
+        {"id": "p4", "match_points": 6, "seat_number": 4},
+    ]
+    prev = [
+        {"player1_id": a, "player2_id": b}
+        for a, b in [("p1", "p3"), ("p2", "p4"), ("p1", "p2"), ("p2", "p3"), ("p1", "p4")]
+    ]
+
+    result = generate_swiss_pairings(players, prev, [])
+
+    assert _pairs(result) == {frozenset(["p1", "p2"]), frozenset(["p3", "p4"])}
+    repeat_warnings = [w for w in result.warnings if "Repeat" in w]
+    assert len(repeat_warnings) == 1
+    assert "p1" in repeat_warnings[0] and "p2" in repeat_warnings[0]
+
+
+def test_bye_moves_up_when_that_avoids_a_rematch():
+    """p6 is last and has had no bye, but p2 has already met everyone else.
+    Giving the bye to p1 instead lets p2 play p6 and nobody meets twice."""
+    players = [
+        {"id": "p1", "match_points": 6, "seat_number": 1},
+        {"id": "p2", "match_points": 9, "seat_number": 2},
+        {"id": "p3", "match_points": 3, "seat_number": 3},
+        {"id": "p5", "match_points": 6, "seat_number": 5},
+        {"id": "p6", "match_points": 3, "seat_number": 6},
+    ]
+    prev = [
+        {"player1_id": a, "player2_id": b}
+        for a, b in [
+            ("p2", "p5"), ("p3", "p6"), ("p5", None),
+            ("p1", "p6"), ("p2", "p3"), ("p3", None),
+            ("p1", "p2"), ("p5", "p6"),
+        ]
+    ]
+
+    result = generate_swiss_pairings(players, prev, ["p5", "p3"])
+
+    byes = [p.player1_id for p in result.pairings if p.is_bye]
+    assert byes == ["p1"]
+    assert _pairs(result) == {frozenset(["p2", "p6"]), frozenset(["p3", "p5"])}
+    assert result.warnings == []
+
+
+def test_bye_goes_to_lowest_points_without_previous_bye():
+    players = [
+        {"id": "p1", "match_points": 3, "seat_number": 1},
+        {"id": "p2", "match_points": 3, "seat_number": 2},
+        {"id": "p3", "match_points": 0, "seat_number": 3},
+        {"id": "p4", "match_points": 0, "seat_number": 4},
+        {"id": "p5", "match_points": 3, "seat_number": 5},
+    ]
+    prev = [
+        {"player1_id": "p1", "player2_id": "p3"},
+        {"player1_id": "p2", "player2_id": "p4"},
+        {"player1_id": "p5", "player2_id": None},
+    ]
+
+    result = generate_swiss_pairings(players, prev, ["p5"])
+
+    byes = [p.player1_id for p in result.pairings if p.is_bye]
+    assert len(byes) == 1
+    assert byes[0] in {"p3", "p4"}
