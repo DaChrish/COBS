@@ -137,6 +137,12 @@
     "timeout": "Keine Antwort vom Server. Es ist nicht sicher, ob dein Ergebnis angekommen ist. Prüf den Stand des Matches, bevor du erneut meldest.",
     "notSent": "Nichts gesendet: Du bist in diesem Match nicht mehr eingetragen. Lade die Seite neu."
   },
+  "scorePicker": {
+    "other": "Anderes Ergebnis",
+    "wins": "{{player}} gewinnt",
+    "increase": "{{label}} erhöhen",
+    "decrease": "{{label}} verringern"
+  },
   "hub": {
     "waitingForAdmin": "Warte auf Admin",
     "waitingForAdminDesc": "Das Turnier wurde noch nicht gestartet. Voting beginnt bald.",

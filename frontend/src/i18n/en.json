@@ -137,6 +137,12 @@
     "timeout": "No answer from the server. It is not certain whether your result arrived. Check the match before reporting again.",
     "notSent": "Nothing was sent: you are no longer listed in this match. Reload the page."
   },
+  "scorePicker": {
+    "other": "Other result",
+    "wins": "{{player}} wins",
+    "increase": "Increase {{label}}",
+    "decrease": "Decrease {{label}}"
+  },
   "hub": {
     "waitingForAdmin": "Waiting for Admin",
     "waitingForAdminDesc": "The tournament hasn't started yet. Voting will begin soon.",
