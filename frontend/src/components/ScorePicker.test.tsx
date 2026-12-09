@@ -102,6 +102,44 @@ describe("ScorePicker", () => {
     expect(button("Gegner Wins verringern")).toBeDisabled();
   });
 
+  it("keeps the counters open while a rare result is selected", async () => {
+    const { user } = renderPicker({ left: 1, right: 1 });
+
+    await user.click(button(de.scorePicker.other));
+    expect(button(de.scorePicker.other)).toHaveAttribute("aria-expanded", "true");
+    expect(counterValue("Meine Wins")).toBe("1");
+    expect(counterValue("Gegner Wins")).toBe("1");
+  });
+
+  it("can close the counters again once a quick result is selected", async () => {
+    const { user, rerender } = renderPicker(null);
+    await user.click(button(de.scorePicker.other));
+    expect(button("Meine Wins erhöhen")).toBeInTheDocument();
+
+    rerender({ left: 2, right: 0 });
+    await user.click(button(de.scorePicker.other));
+    expect(screen.queryByRole("button", { name: "Meine Wins erhöhen" })).not.toBeInTheDocument();
+    expect(button(de.scorePicker.other)).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("groups the quick buttons under their column heading", () => {
+    renderPicker(null);
+
+    expect(within(screen.getByRole("group", { name: "eva gewinnt" })).getByRole("button", { name: "0 : 2" }))
+      .toBeInTheDocument();
+    expect(within(screen.getByRole("group", { name: "Ich gewinne" })).getByRole("button", { name: "2 : 0" }))
+      .toBeInTheDocument();
+    expect(within(screen.getByRole("group", { name: "eva gewinnt" })).queryByRole("button", { name: "2 : 0" }))
+      .not.toBeInTheDocument();
+  });
+
+  it("shows a long column heading on one line with the full name as its title", () => {
+    renderPicker(null);
+
+    const heading = screen.getByText("eva gewinnt");
+    expect(heading).toHaveAttribute("title", "eva gewinnt");
+  });
+
   it("closes the counters again when the value is cleared", () => {
     const { rerender } = renderPicker({ left: 1, right: 1 });
     expect(button("Meine Wins erhöhen")).toBeInTheDocument();

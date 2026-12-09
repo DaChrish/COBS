@@ -113,6 +113,18 @@ function isTimerMinutes(value: number | string): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= MAX_TIMER_MINUTES;
 }
 
+/** What the match dialog starts with: final result > P1's report > P2's report > nothing chosen. */
+function initialScore(m: Match): Score | null {
+  if (m.reported) return { left: m.player1_wins, right: m.player2_wins };
+  if (m.p1_reported_p1_wins !== null && m.p1_reported_p2_wins !== null) {
+    return { left: m.p1_reported_p1_wins, right: m.p1_reported_p2_wins };
+  }
+  if (m.p2_reported_p1_wins !== null && m.p2_reported_p2_wins !== null) {
+    return { left: m.p2_reported_p1_wins, right: m.p2_reported_p2_wins };
+  }
+  return null;
+}
+
 /** A reload after a write: `useApi`'s refetch (error or null) or a draft reload. */
 type Reload = () => Promise<string | null | void> | void;
 
@@ -1308,17 +1320,9 @@ function DraftsTab({ tournamentId, isTest, tournament, onRefetch }: {
                                     {roundMatches.map((m) => {
                                       const openMatchModal = () => {
                                         if (m.is_bye) return;
-                                        // Pre-fill: final result > P1's report > P2's report > nothing chosen
-                                        const score: Score | null = m.reported
-                                          ? { left: m.player1_wins, right: m.player2_wins }
-                                          : m.p1_reported_p1_wins !== null && m.p1_reported_p2_wins !== null
-                                            ? { left: m.p1_reported_p1_wins, right: m.p1_reported_p2_wins }
-                                            : m.p2_reported_p1_wins !== null && m.p2_reported_p2_wins !== null
-                                              ? { left: m.p2_reported_p1_wins, right: m.p2_reported_p2_wins }
-                                              : null;
                                         setResolveError(null);
                                         setResolveState({
-                                          match: m, draftId: draft.id, score,
+                                          match: m, draftId: draft.id, score: initialScore(m),
                                           readonly: !m.editable, override: false,
                                         });
                                       };
@@ -1624,6 +1628,7 @@ function DraftsTab({ tournamentId, isTest, tournament, onRefetch }: {
               <Alert color="yellow" variant="light">{t("adminTournament.correctionHint")}</Alert>
             )}
             <ScorePicker
+              key={resolveState.match.id}
               leftLabel={t("scorePicker.wins", { player: resolveState.match.player1_username })}
               rightLabel={t("scorePicker.wins", { player: resolveState.match.player2_username ?? "Player 2" })}
               leftCounterLabel={t("adminTournament.winsFor", { player: resolveState.match.player1_username })}

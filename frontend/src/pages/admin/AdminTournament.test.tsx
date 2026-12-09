@@ -384,6 +384,57 @@ describe("AdminTournament", () => {
     expect(counterValue("Siege ole")).toBe("1");
   });
 
+  it("the resolve dialog keeps 0-0 visible when 'other result' is tapped twice", async () => {
+    drafts = [draft("d1", 1)];
+    matches = { d1: [match("d1")] };
+    const user = await openDraftsTab();
+    await user.click(await screen.findByRole("button", { name: /Swiss 1/ }));
+    await user.click(screen.getByText("⏳"));
+
+    const dialog = await screen.findByRole("dialog", { name: de.adminTournament.editMatch });
+    const other = within(dialog).getByRole("button", { name: de.scorePicker.other });
+    await user.click(other);
+    await user.click(other);
+
+    // 0-0 is chosen and can be set, so it must stay on screen.
+    expect(other).toHaveAttribute("aria-expanded", "true");
+    const counterValue = (label: string) =>
+      within(within(dialog).getByRole("button", { name: `${label} erhöhen` }).parentElement!).getByText(/^\d+$/).textContent;
+    expect(counterValue("Siege max")).toBe("0");
+    expect(counterValue("Siege eva")).toBe("0");
+  });
+
+  it("the resolve dialog preselects player 1's report in a conflict and shows both reports", async () => {
+    drafts = [draft("d1", 1)];
+    matches = {
+      d1: [{
+        ...match("d1"), has_conflict: true,
+        p1_reported_p1_wins: 2, p1_reported_p2_wins: 1, p2_reported_p1_wins: 1, p2_reported_p2_wins: 2,
+      }],
+    };
+    const user = await openDraftsTab();
+    await user.click(await screen.findByRole("button", { name: /Swiss 1/ }));
+    await user.click(screen.getByText(de.adminTournament.resolve));
+
+    const dialog = await screen.findByRole("dialog", { name: de.adminTournament.resolveConflict });
+    expect(within(dialog).getByRole("button", { name: "2 : 1" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(dialog).getAllByRole("button", { pressed: true })).toHaveLength(1);
+    expect(within(dialog).getByText(`${de.adminTournament.reportedByP1}: 2 – 1`)).toBeInTheDocument();
+    expect(within(dialog).getByText(`${de.adminTournament.reportedByP2}: 1 – 2`)).toBeInTheDocument();
+  });
+
+  it("the resolve dialog preselects player 2's report when only player 2 has reported", async () => {
+    drafts = [draft("d1", 1)];
+    matches = { d1: [{ ...match("d1"), p2_reported_p1_wins: 0, p2_reported_p2_wins: 2 }] };
+    const user = await openDraftsTab();
+    await user.click(await screen.findByRole("button", { name: /Swiss 1/ }));
+    await user.click(screen.getByText("1/2"));
+
+    const dialog = await screen.findByRole("dialog", { name: de.adminTournament.editMatch });
+    expect(within(dialog).getByRole("button", { name: "0 : 2" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(dialog).getAllByRole("button", { pressed: true })).toHaveLength(1);
+  });
+
   it("shows the stored table number regardless of list order", async () => {
     const d = draft("d1", 1);
     d.pods[0].pod_size = 4;

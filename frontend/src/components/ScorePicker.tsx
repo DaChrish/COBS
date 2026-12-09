@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { ActionIcon, Button, Group, SimpleGrid, Stack, Text } from "@mantine/core";
 import { IconChevronDown, IconChevronUp, IconMinus, IconPlus } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
@@ -50,14 +50,19 @@ export function ScorePicker({
     if (isEmpty) setOtherOpen(false);
   }
 
+  // A rare result is only visible in the counters, so they stay open while one is chosen.
+  const open = otherOpen || (value !== null && !isQuick(value));
+  const headingId = useId();
+
   const pick = (score: Score) => {
     onChange(score);
     onPick?.(score);
   };
 
   const toggleOther = () => {
-    if (otherOpen) {
-      setOtherOpen(false);
+    if (open) {
+      // Closing would hide a chosen rare result, so it only works for none or a quick one.
+      if (value === null || isQuick(value)) setOtherOpen(false);
       return;
     }
     setOtherOpen(true);
@@ -66,9 +71,10 @@ export function ScorePicker({
 
   const current = value ?? { left: 0, right: 0 };
 
-  const quickColumn = (label: string, scores: Score[]) => (
-    <Stack gap="xs">
-      <Text size="sm" fw={500} ta="center">{label}</Text>
+  const quickColumn = (side: "left" | "right", label: string, scores: Score[]) => (
+    <Stack gap="xs" role="group" aria-labelledby={`${headingId}-${side}`}>
+      {/* One line, so long names cannot push one column's buttons below the other's. */}
+      <Text id={`${headingId}-${side}`} size="sm" fw={500} ta="center" truncate title={label}>{label}</Text>
       {scores.map((score) => {
         const selected = sameScore(value, score);
         return (
@@ -85,14 +91,14 @@ export function ScorePicker({
   return (
     <Stack>
       <SimpleGrid cols={2}>
-        {quickColumn(leftLabel, LEFT_WINS)}
-        {quickColumn(rightLabel, RIGHT_WINS)}
+        {quickColumn("left", leftLabel, LEFT_WINS)}
+        {quickColumn("right", rightLabel, RIGHT_WINS)}
       </SimpleGrid>
-      <Button variant="subtle" aria-expanded={otherOpen} disabled={disabled} onClick={toggleOther}
-        rightSection={otherOpen ? <IconChevronUp size={16} /> : <IconChevronDown size={16} />}>
+      <Button variant="subtle" aria-expanded={open} disabled={disabled} onClick={toggleOther}
+        rightSection={open ? <IconChevronUp size={16} /> : <IconChevronDown size={16} />}>
         {t("scorePicker.other")}
       </Button>
-      {otherOpen && (
+      {open && (
         <Stack>
           <Counter label={leftCounterLabel} value={current.left} disabled={disabled}
             onChange={(left) => onChange({ ...current, left })} />
