@@ -106,6 +106,11 @@ export type AreaMember = Omit<UserSummary, "id"> & {
   role: AreaRoleType;
 };
 
+/** POST of a join check: the join would work; true when the user already plays, so no questions are needed. */
+export interface JoinCheck {
+  already_joined: boolean;
+}
+
 /** A guest on a join link's page, to find oneself again. */
 export interface JoinLinkGuest {
   tournament_player_id: string;

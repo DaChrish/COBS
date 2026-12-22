@@ -8,6 +8,12 @@ import { makeAuthUser } from "../test/authUser";
 import { renderWithProviders } from "../test/render";
 import { JoinPage } from "./JoinPage";
 
+const mockNavigate = vi.fn();
+vi.mock("react-router-dom", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("react-router-dom")>();
+  return { ...actual, useNavigate: () => mockNavigate };
+});
+
 vi.mock("../api/client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../api/client")>();
   return { ...actual, apiFetch: vi.fn() };
@@ -36,6 +42,7 @@ beforeEach(() => {
   authUser = null;
   mockFetch.mockReset();
   setToken.mockReset();
+  mockNavigate.mockReset();
 });
 
 async function fillAnonymousForm(username: string, password: string, names?: { first: string; last: string }) {
@@ -87,7 +94,7 @@ describe("JoinPage", () => {
           required: true,
           options: [],
         }]
-        : { access_token: "tok" }
+        : path === "/tournaments/join-check" ? { already_joined: false } : { access_token: "tok" }
     );
     renderWithProviders(<JoinPage />);
 
@@ -152,7 +159,7 @@ describe("JoinPage", () => {
           required: true,
           options: [],
         }]
-        : { access_token: "tok" }
+        : path === "/tournaments/join-check" ? { already_joined: false } : { access_token: "tok" }
     );
     renderWithProviders(<JoinPage />);
 
@@ -170,6 +177,7 @@ describe("JoinPage", () => {
   it("names the unanswered question below the join button and marks its field", async () => {
     mockFetch.mockImplementation(async (path: string) => {
       if (path.startsWith("/tournaments/join-questions")) return [consentQuestion];
+      if (path === "/tournaments/join-check") return { already_joined: false };
       if (path === "/tournaments/join") return { access_token: "tok" };
       return undefined;
     });
@@ -272,5 +280,118 @@ describe("JoinPage", () => {
 
     expect(await screen.findByText("Vorname: fehlt; Nachname: fehlt")).toBeInTheDocument();
     expect(setToken).not.toHaveBeenCalled();
+  });
+  it("logged-in player who already joined skips the questions", async () => {
+    authUser = makeAuthUser({ username: "Chris" });
+    mockFetch.mockImplementation(async (path: string) => {
+      if (path.startsWith("/tournaments/join-questions")) return [consentQuestion];
+      if (path === "/tournaments/join-by-code-check") return { already_joined: true };
+      if (path === "/tournaments/join-by-code") return { ok: true, tournament_id: "t7" };
+      throw new Error(`unexpected request ${path}`);
+    });
+    renderWithProviders(<JoinPage />);
+
+    await userEvent.type(screen.getByLabelText(de.join.joinCode, { exact: false }), "abcd1234");
+    await userEvent.click(screen.getByRole("button", { name: de.join.joinButton }));
+
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/tournament/t7"));
+    const check = mockFetch.mock.calls.find(([path]) => path === "/tournaments/join-by-code-check");
+    expect(check![1]!.method).toBe("POST");
+    expect(JSON.parse(check![1]!.body as string)).toEqual({ join_code: "ABCD1234" });
+    const join = mockFetch.mock.calls.find(([path]) => path === "/tournaments/join-by-code");
+    expect(JSON.parse(join![1]!.body as string)).toEqual({ join_code: "ABCD1234", answers: [] });
+    expect(screen.queryByRole("checkbox", { name: "Ich stimme zu" })).toBeNull();
+    expect(mockFetch.mock.calls.some(([path]) => path === "/tournaments/join-check")).toBe(false);
+  });
+
+  it("logged-in user sees a closed registration before any question", async () => {
+    authUser = makeAuthUser({ username: "Chris" });
+    mockFetch.mockImplementation(async (path: string) => {
+      if (path.startsWith("/tournaments/join-questions")) return [consentQuestion];
+      if (path === "/tournaments/join-by-code-check") throw new ApiError(400, "Anmeldung ist geschlossen");
+      throw new Error(`unexpected request ${path}`);
+    });
+    renderWithProviders(<JoinPage />);
+
+    await userEvent.type(screen.getByLabelText(de.join.joinCode, { exact: false }), "abcd1234");
+    await userEvent.click(screen.getByRole("button", { name: de.join.joinButton }));
+
+    expect(await screen.findByText(de.errors.server.registrationClosed)).toBeInTheDocument();
+    // Still the form step: the code field is there, the question never was.
+    expect(screen.getByLabelText(de.join.joinCode, { exact: false })).toHaveValue("ABCD1234");
+    expect(screen.queryByRole("checkbox", { name: "Ich stimme zu" })).toBeNull();
+    expect(mockFetch.mock.calls.some(([path]) => path === "/tournaments/join-by-code")).toBe(false);
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
+  it("new account goes on to the questions after the check", async () => {
+    mockFetch.mockImplementation(async (path: string) => {
+      if (path.startsWith("/tournaments/join-questions")) return [consentQuestion];
+      if (path === "/tournaments/join-check") return { already_joined: false };
+      throw new Error(`unexpected request ${path}`);
+    });
+    renderWithProviders(<JoinPage />);
+
+    await fillAnonymousForm("Neu", "geheim123");
+
+    expect(await screen.findByRole("checkbox", { name: "Ich stimme zu" })).toBeInTheDocument();
+    const check = mockFetch.mock.calls.find(([path]) => path === "/tournaments/join-check");
+    expect(JSON.parse(check![1]!.body as string))
+      .toEqual({ join_code: "ABCD1234", username: "Neu", password: "geheim123" });
+    expect(mockFetch.mock.calls.some(([path]) => path === "/tournaments/join")).toBe(false);
+    expect(setToken).not.toHaveBeenCalled();
+  });
+
+  it("existing account that already joined skips the questions", async () => {
+    mockFetch.mockImplementation(async (path: string) => {
+      if (path.startsWith("/tournaments/join-questions")) return [consentQuestion];
+      if (path === "/tournaments/join-check") return { already_joined: true };
+      if (path === "/tournaments/join") return { access_token: "tok" };
+      throw new Error(`unexpected request ${path}`);
+    });
+    renderWithProviders(<JoinPage />);
+
+    await fillAnonymousForm("Chris", "geheim123");
+
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/"));
+    expect(setToken).toHaveBeenCalledWith("tok");
+    const join = mockFetch.mock.calls.find(([path]) => path === "/tournaments/join");
+    expect(JSON.parse(join![1]!.body as string))
+      .toEqual({ join_code: "ABCD1234", username: "Chris", password: "geheim123", answers: [] });
+    expect(screen.queryByRole("checkbox", { name: "Ich stimme zu" })).toBeNull();
+  });
+
+  it("shows a failed direct join after the check on the form", async () => {
+    mockFetch.mockImplementation(async (path: string) => {
+      if (path.startsWith("/tournaments/join-questions")) return [consentQuestion];
+      if (path === "/tournaments/join-check") return { already_joined: true };
+      if (path === "/tournaments/join") throw new ApiError(400, "Anmeldung ist geschlossen");
+      throw new Error(`unexpected request ${path}`);
+    });
+    renderWithProviders(<JoinPage />);
+
+    await fillAnonymousForm("Chris", "geheim123");
+
+    expect(await screen.findByText(de.errors.server.registrationClosed)).toBeInTheDocument();
+    expect(screen.getByLabelText(de.join.username, { exact: false })).toHaveValue("Chris");
+    expect(screen.queryByRole("checkbox", { name: "Ich stimme zu" })).toBeNull();
+    expect(setToken).not.toHaveBeenCalled();
+  });
+
+  it("without questions no check is sent", async () => {
+    authUser = makeAuthUser({ username: "Chris" });
+    mockFetch.mockImplementation(async (path: string) => {
+      if (path.startsWith("/tournaments/join-questions")) return [];
+      if (path === "/tournaments/join-by-code") return { ok: true, tournament_id: "t7" };
+      throw new Error(`unexpected request ${path}`);
+    });
+    renderWithProviders(<JoinPage />);
+
+    await userEvent.type(screen.getByLabelText(de.join.joinCode, { exact: false }), "abcd1234");
+    await userEvent.click(screen.getByRole("button", { name: de.join.joinButton }));
+
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/tournament/t7"));
+    expect(mockFetch.mock.calls.map(([path]) => path))
+      .toEqual(["/tournaments/join-questions?join_code=ABCD1234", "/tournaments/join-by-code"]);
   });
 });

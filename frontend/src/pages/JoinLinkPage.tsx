@@ -6,7 +6,7 @@ import {
 import { IconAlertCircle, IconChevronDown, IconChevronUp } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { ApiError, apiFetch } from "../api/client";
-import type { JoinLinkInfo, SignupAnswerInput } from "../api/types";
+import type { JoinCheck, JoinLinkInfo, SignupAnswerInput } from "../api/types";
 import { SignupQuestionsStep } from "../components/SignupQuestionsStep";
 import { toSignupAnswers } from "../components/SignupQuestionFields";
 import { useAuth } from "../hooks/useAuth";
@@ -97,34 +97,52 @@ export function JoinLinkPage() {
     navigate(`/tournament/${info.tournament_id}`);
   };
 
-  const post = async (path: string, body?: unknown) =>
-    apiFetch<TokenResponse>(`${base}${path}`, {
+  const post = async <T = TokenResponse,>(path: string, body?: unknown) =>
+    apiFetch<T>(`${base}${path}`, {
       method: "POST",
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
 
-  /** The request body of the chosen way of joining. */
-  const joinRequest = (chosen: JoinKind, answers: SignupAnswerInput[]) => {
-    if (chosen === "guest") return post("/guests", { username: guestName, answers });
-    if (chosen === "me") return post("/me", { answers });
+  /** The path of the chosen way of joining; its check is the same path plus `/check`. */
+  const joinPath = (chosen: JoinKind) =>
+    chosen === "guest" ? "/guests" : chosen === "me" ? "/me" : "/account";
+
+  /** Who joins on the chosen way, without the answers; nothing for the signed-in account. */
+  const identityBody = (chosen: JoinKind) => {
+    if (chosen === "guest") return { username: guestName };
+    if (chosen === "me") return {};
     // Names are only needed for a new account; empty ones are left out.
-    return post("/account", {
-      username, password, answers,
+    return {
+      username, password,
       ...(firstName.trim() ? { first_name: firstName } : {}),
       ...(lastName.trim() ? { last_name: lastName } : {}),
-    });
+    };
   };
 
-  /** The form first shows the questions; only the questions step joins. */
+  const joinWith = (chosen: JoinKind, answers: SignupAnswerInput[]) =>
+    join(async () => (await post(joinPath(chosen), { ...identityBody(chosen), answers })).access_token);
+
+  /** The form first checks the join and shows the questions; only the questions
+   * step joins with answers. A player of the tournament skips the questions. */
   const submit = (chosen: JoinKind) => {
     setKind(chosen);
-    if (signup.step === "form") {
-      if (signup.begin(info.signup_questions)) return;
-    } else if (!signup.complete()) {
+    if (signup.step === "questions") {
+      if (signup.complete()) void signup.run(() => joinWith(chosen, toSignupAnswers(signup.answers)));
       return;
     }
-    void signup.run(async () =>
-      join(async () => (await joinRequest(chosen, toSignupAnswers(signup.answers))).access_token));
+    if (info.signup_questions.length === 0) {
+      void signup.run(() => joinWith(chosen, []));
+      return;
+    }
+    void signup.run(async () => {
+      // A taken name or a wrong password belongs on the form it was typed on.
+      // The check writes nothing.
+      const check = await post<JoinCheck>(
+        `${joinPath(chosen)}/check`, chosen === "me" ? undefined : identityBody(chosen)
+      );
+      if (check.already_joined) await joinWith(chosen, []);
+      else signup.begin(info.signup_questions);
+    });
   };
 
   return (
