@@ -8,6 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from cobs.auth.jwt import hash_password
+from cobs.logic.signup import answer_texts
 from cobs.logic.ws_manager import manager
 from cobs.models.cube import TournamentCube
 from cobs.models.draft import Draft
@@ -86,8 +87,8 @@ async def add_player_to_tournament(
 
     A new player gets a NEUTRAL vote for every cube of the tournament and must
     answer every required signup question; optional ones may be omitted or left
-    blank. On a name collision the session is rolled back before the 409 is
-    raised.
+    blank (see answer_texts). On a name collision or an invalid answer the
+    session is rolled back before the 409 or 422 is raised.
     """
     existing = await find_player(db, tournament.id, user.id)
     if existing is not None:
@@ -102,18 +103,14 @@ async def add_player_to_tournament(
     await db.flush()
 
     questions = await signup_questions(db, tournament.id)
-    answers_by_question = {answer.question_id: answer.text for answer in answers}
-    for question in questions:
-        text = answers_by_question.get(question.id, "")
-        if not text.strip():
-            if question.required:
-                await db.rollback()
-                raise HTTPException(
-                    status_code=422, detail="Bitte alle Anmeldefragen beantworten"
-                )
-            continue
+    try:
+        texts = answer_texts(questions, answers)
+    except HTTPException:
+        await db.rollback()
+        raise
+    for question_id, text in texts.items():
         db.add(SignupAnswer(
-            question_id=question.id,
+            question_id=question_id,
             tournament_player_id=tp.id,
             text=text,
         ))

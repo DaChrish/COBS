@@ -23,6 +23,8 @@ SignupQuestionHelp = Annotated[
 SignupQuestionKind = Literal["text", "email", "checkboxes"]
 MAX_SIGNUP_QUESTIONS = 50
 MAX_SIGNUP_OPTIONS = 50
+MAX_SIGNUP_ANSWERS = 50
+MAX_SIGNUP_ANSWER_LENGTH = 2000
 
 
 class TournamentCreate(BaseModel):
@@ -102,11 +104,21 @@ class TournamentCubeResponse(BaseModel):
 
 class SignupAnswerInput(BaseModel):
     question_id: uuid.UUID
-    text: str
+    # Text and email answers; ignored for checkbox questions.
+    text: Annotated[
+        str, StringConstraints(strip_whitespace=True, max_length=MAX_SIGNUP_ANSWER_LENGTH)
+    ] = ""
+    # Checkbox answers: indexes into the question's options.
+    options: Annotated[list[int], Field(max_length=MAX_SIGNUP_OPTIONS)] | None = None
+
+
+SignupAnswers = Annotated[
+    list[SignupAnswerInput], Field(max_length=MAX_SIGNUP_ANSWERS)
+]
 
 
 class AnswersBody(BaseModel):
-    answers: list[SignupAnswerInput] = []
+    answers: SignupAnswers = []
 
 
 class JoinAccount(BaseModel):
@@ -131,7 +143,7 @@ class JoinCheckRequest(JoinAccount):
 
 
 class JoinTournamentRequest(JoinAccount):
-    answers: list[SignupAnswerInput] = []
+    answers: SignupAnswers = []
 
 
 class JoinByCodeRequest(AnswersBody):

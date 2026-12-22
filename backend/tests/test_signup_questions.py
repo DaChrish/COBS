@@ -268,7 +268,10 @@ async def test_checkbox_and_email_answers_round_trip_unchanged(client: AsyncClie
         client,
         tournament["join_code"],
         "kästchen",
-        _answers(questions, ["Yes, i consent", "keine-adresse"]),
+        [
+            {"question_id": questions[0]["id"], "options": [0]},
+            {"question_id": questions[1]["id"], "text": "max@example.org"},
+        ],
     )
 
     answers = await client.get(
@@ -277,7 +280,7 @@ async def test_checkbox_and_email_answers_round_trip_unchanged(client: AsyncClie
     [entry] = answers.json()
     assert [answer["text"] for answer in entry["answers"]] == [
         "Yes, i consent",
-        "keine-adresse",
+        "max@example.org",
     ]
 
 
@@ -522,7 +525,9 @@ async def test_renaming_an_option_keeps_stored_answer_text(client: AsyncClient):
         tid,
         [q("Zustimmung?", "Consent?", kind="checkboxes", options=[{"de": "Ja", "en": "Yes"}])],
     )
-    await _join(client, tournament["join_code"], "ja", _answers(questions, ["Yes"]))
+    await _join(
+        client, tournament["join_code"], "ja", [{"question_id": questions[0]["id"], "options": [0]}]
+    )
 
     await _set_questions(
         client, ah, tid, [_with_id(questions[0], options=[{"de": "Ja", "en": "Yep"}])]
@@ -627,3 +632,101 @@ async def test_text_question_with_empty_options_is_saved(client: AsyncClient):
     )
 
     assert question["options"] == []
+
+
+async def _post_join(client: AsyncClient, join_code: str, username: str, answers: list[dict]):
+    body = {"join_code": join_code, "username": username, "password": PW, **NAMES}
+    return await client.post("/tournaments/join", json={**body, "answers": answers})
+
+
+async def test_oversized_answers_are_rejected(client: AsyncClient):
+    ah = await admin_headers(client)
+    tournament = await _tournament(client, ah)
+    [question] = await _set_questions(client, ah, tournament["id"], [q()])
+
+    too_long = await _post_join(
+        client,
+        tournament["join_code"],
+        "lang",
+        [{"question_id": question["id"], "text": "x" * 2001}],
+    )
+    too_many = await _post_join(
+        client,
+        tournament["join_code"],
+        "viele",
+        [{"question_id": question["id"], "text": "Pizza"}] * 51,
+    )
+
+    assert too_long.status_code == 422, too_long.text
+    assert too_many.status_code == 422, too_many.text
+    detail = await client.get(f"/tournaments/{tournament['id']}")
+    assert detail.json()["player_count"] == 0
+
+
+async def test_invalid_email_does_not_create_a_player(client: AsyncClient):
+    ah = await admin_headers(client)
+    tournament = await _tournament(client, ah)
+    questions = await _set_questions(
+        client, ah, tournament["id"], [q("E-Mail", "E-mail", kind="email")]
+    )
+
+    resp = await _post_join(
+        client, tournament["join_code"], "ohnemail", _answers(questions, ["max@"])
+    )
+
+    assert resp.status_code == 422, resp.text
+    assert resp.json()["detail"] == "Bitte eine gültige E-Mail-Adresse angeben"
+    detail = await client.get(f"/tournaments/{tournament['id']}")
+    assert detail.json()["player_count"] == 0
+
+
+@pytest.mark.parametrize("index", [-1, 2, 99])
+async def test_unknown_option_does_not_create_a_player(client: AsyncClient, index: int):
+    ah = await admin_headers(client)
+    tournament = await _tournament(client, ah)
+    [question] = await _set_questions(
+        client,
+        ah,
+        tournament["id"],
+        [q(kind="checkboxes", options=[{"de": "Ja", "en": ""}, {"de": "Nein", "en": ""}])],
+    )
+
+    resp = await _post_join(
+        client,
+        tournament["join_code"],
+        "falsch",
+        [{"question_id": question["id"], "options": [index]}],
+    )
+
+    assert resp.status_code == 422, resp.text
+    assert resp.json()["detail"] == "Ungültige Auswahl"
+    detail = await client.get(f"/tournaments/{tournament['id']}")
+    assert detail.json()["player_count"] == 0
+
+
+async def test_checkbox_join_stores_labels(client: AsyncClient):
+    ah = await admin_headers(client)
+    tournament = await _tournament(client, ah)
+    [question] = await _set_questions(
+        client,
+        ah,
+        tournament["id"],
+        [
+            q(
+                "Leihdeck?",
+                "",
+                kind="checkboxes",
+                options=[{"de": "Ja", "en": ""}, {"de": "Nein", "en": ""}],
+            )
+        ],
+    )
+
+    await _join(
+        client,
+        tournament["join_code"],
+        "nein",
+        [{"question_id": question["id"], "options": [1]}],
+    )
+
+    [entry] = await _signup_answers(client, ah, tournament["id"])
+    assert [a["text"] for a in entry["answers"]] == ["Nein"]

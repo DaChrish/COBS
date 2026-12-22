@@ -672,7 +672,9 @@
       "lastSysadmin": "Es muss mindestens einen Sysadmin geben.",
       "guestNoRole": "Gäste können keine Rolle bekommen.",
       "guestNoCube": "Gäste können keine Cubes besitzen.",
-      "signupAnswersMissing": "Bitte alle Anmeldefragen beantworten."
+      "signupAnswersMissing": "Bitte alle Anmeldefragen beantworten.",
+      "signupEmailInvalid": "Bitte eine gültige E-Mail-Adresse angeben",
+      "signupOptionInvalid": "Ungültige Auswahl"
     },
     "validation": {
       "minLength_one": "mindestens {{count}} Zeichen",
