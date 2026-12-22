@@ -150,6 +150,12 @@ class JoinByCodeRequest(AnswersBody):
     join_code: str
 
 
+class JoinCheckResponse(BaseModel):
+    """A join would succeed; True if the user already is a player."""
+
+    already_joined: bool
+
+
 class SignupQuestionOption(BaseModel):
     de: str
     en: str

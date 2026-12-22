@@ -730,3 +730,56 @@ async def test_checkbox_join_stores_labels(client: AsyncClient):
 
     [entry] = await _signup_answers(client, ah, tournament["id"])
     assert [a["text"] for a in entry["answers"]] == ["Nein"]
+
+
+async def _casual_with_email_question(client: AsyncClient) -> tuple[dict, str, str, list[dict]]:
+    ah = await admin_headers(client)
+    tid = await make_casual(client, ah, await make_cube(client, ah))
+    questions = await _set_questions(client, ah, tid, [q("E-Mail", "E-mail", kind="email")])
+    token = (await client.get(f"/tournaments/{tid}/join-link", headers=ah)).json()[
+        "join_token"
+    ]
+    return ah, tid, token, questions
+
+
+async def test_guest_join_with_invalid_answer_leaves_no_guest(client: AsyncClient):
+    _, tid, token, questions = await _casual_with_email_question(client)
+
+    resp = await client.post(
+        f"/join-links/{token}/guests",
+        json={"username": "Gast", "answers": _answers(questions, ["max@"])},
+    )
+
+    assert resp.status_code == 422, resp.text
+    detail = await client.get(f"/tournaments/{tid}")
+    assert detail.json()["player_count"] == 0
+    info = await client.get(f"/join-links/{token}")
+    assert [g["username"] for g in info.json()["guests"]] == []
+
+    retry = await client.post(
+        f"/join-links/{token}/guests",
+        json={"username": "Gast", "answers": _answers(questions, ["max@example.org"])},
+    )
+    assert retry.status_code == 201, retry.text
+
+
+async def test_link_account_join_with_invalid_answer_creates_no_account(
+    client: AsyncClient,
+):
+    _, tid, token, questions = await _casual_with_email_question(client)
+
+    resp = await client.post(
+        f"/join-links/{token}/account",
+        json={
+            "username": "Neu",
+            "password": PW,
+            **NAMES,
+            "answers": _answers(questions, ["max@"]),
+        },
+    )
+
+    assert resp.status_code == 422, resp.text
+    detail = await client.get(f"/tournaments/{tid}")
+    assert detail.json()["player_count"] == 0
+    login = await client.post("/auth/login", json={"username": "Neu", "password": PW})
+    assert login.status_code == 401

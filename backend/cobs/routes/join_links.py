@@ -12,9 +12,11 @@ from cobs.auth.jwt import create_access_token
 from cobs.database import get_db
 from cobs.logic.players import (
     NAME_TAKEN_IN_TOURNAMENT,
+    REGISTRATION_CLOSED,
     add_player_to_tournament,
     broadcast_player_joined,
-    find_player,
+    check_join,
+    name_taken_in_tournament,
     new_guest,
     registration_open,
     signup_questions,
@@ -30,11 +32,9 @@ from cobs.schemas.join_link import (
     JoinLinkGuest,
     JoinLinkInfo,
 )
-from cobs.schemas.tournament import AnswersBody, SignupAnswerInput
+from cobs.schemas.tournament import AnswersBody, JoinCheckResponse, SignupAnswerInput
 
 router = APIRouter(prefix="/join-links/{token}", tags=["join-links"])
-
-REGISTRATION_CLOSED = "Anmeldung ist geschlossen"
 
 
 async def _load(token: str, db: AsyncSession) -> Tournament:
@@ -55,11 +55,11 @@ async def _join_account(
 ) -> uuid.UUID:
     """Let an account join (idempotent); commits and announces a new player.
     Returns the tournament id."""
-    if await find_player(db, tournament.id, user.id) is None and not await registration_open(
-        db, tournament
-    ):
+    try:
+        await check_join(db, tournament, user, require_open=True)
+    except HTTPException:
         await db.rollback()
-        raise HTTPException(status_code=400, detail=REGISTRATION_CLOSED)
+        raise
     tp, created = await add_player_to_tournament(db, tournament, user, answers)
     tournament_id = tournament.id
     await db.commit()
@@ -92,6 +92,19 @@ async def join_link_info(token: str, db: AsyncSession = Depends(get_db)):
     )
 
 
+async def _check_guest(db: AsyncSession, tournament: Tournament, username: str) -> None:
+    """What a guest join checks before it creates the guest."""
+    if not tournament.is_casual:
+        raise HTTPException(status_code=400, detail="Gäste nur in Casual-Turnieren")
+    if not await registration_open(db, tournament):
+        raise HTTPException(status_code=400, detail=REGISTRATION_CLOSED)
+    if await username_taken(db, username):
+        raise HTTPException(
+            status_code=409,
+            detail="Name gehört zu einem Account. Bitte mit Passwort beitreten.",
+        )
+
+
 @router.post("/guests", response_model=TokenResponse, status_code=201)
 async def join_as_guest(
     token: str,
@@ -99,15 +112,7 @@ async def join_as_guest(
     db: AsyncSession = Depends(get_db),
 ):
     tournament = await _load(token, db)
-    if not tournament.is_casual:
-        raise HTTPException(status_code=400, detail="Gäste nur in Casual-Turnieren")
-    if not await registration_open(db, tournament):
-        raise HTTPException(status_code=400, detail=REGISTRATION_CLOSED)
-    if await username_taken(db, body.username):
-        raise HTTPException(
-            status_code=409,
-            detail="Name gehört zu einem Account. Bitte mit Passwort beitreten.",
-        )
+    await _check_guest(db, tournament, body.username)
 
     tournament_id = tournament.id
     guest = new_guest(tournament_id, body.username)
@@ -127,6 +132,24 @@ async def join_as_guest(
     return TokenResponse(
         access_token=create_access_token(str(guest_id)), user_id=guest_id
     )
+
+
+@router.post("/guests/check", response_model=JoinCheckResponse)
+async def guest_check(
+    token: str,
+    body: GuestJoinRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """Apply the rules of a guest join before the signup questions are answered.
+    A guest is always new."""
+    try:
+        tournament = await _load(token, db)
+        await _check_guest(db, tournament, body.username)
+        if await name_taken_in_tournament(db, tournament.id, body.username):
+            raise HTTPException(status_code=409, detail=NAME_TAKEN_IN_TOURNAMENT)
+    finally:
+        await db.rollback()
+    return JoinCheckResponse(already_joined=False)
 
 
 @router.post("/guests/{tournament_player_id}/session", response_model=TokenResponse)
@@ -172,6 +195,40 @@ async def join_with_account(
     return TokenResponse(
         access_token=create_access_token(str(user_id)), user_id=user_id
     )
+
+
+@router.post("/account/check", response_model=JoinCheckResponse)
+async def account_check(
+    token: str,
+    body: AccountJoinRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """Apply the rules of /account before the signup questions are answered;
+    a new account is rolled back."""
+    try:
+        tournament = await _load(token, db)
+        user = await resolve_account(
+            db, body.username, body.password, body.first_name, body.last_name
+        )
+        already_joined = await check_join(db, tournament, user, require_open=True)
+    finally:
+        await db.rollback()
+    return JoinCheckResponse(already_joined=already_joined)
+
+
+@router.post("/me/check", response_model=JoinCheckResponse)
+async def me_check(
+    token: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Apply the rules of /me before the signup questions are answered."""
+    try:
+        tournament = await _load(token, db)
+        already_joined = await check_join(db, tournament, user, require_open=True)
+    finally:
+        await db.rollback()
+    return JoinCheckResponse(already_joined=already_joined)
 
 
 @router.post("/me")

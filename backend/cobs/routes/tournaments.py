@@ -1,7 +1,7 @@
 import secrets
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel as PydanticBaseModel
 
 from cobs.logic.ws_manager import manager
@@ -22,8 +22,7 @@ from cobs.logic.areas import resolve_area_for_create
 from cobs.logic.players import (
     add_player_to_tournament,
     broadcast_player_joined,
-    find_player,
-    registration_open,
+    check_join,
     signup_questions,
 )
 from cobs.models.area import Area
@@ -46,6 +45,7 @@ from cobs.schemas.join_link import JoinLinkToken
 from cobs.schemas.tournament import (
     JoinByCodeRequest,
     JoinCheckRequest,
+    JoinCheckResponse,
     JoinTournamentRequest,
     PlayerSignupAnswers,
     SignupAnswerResponse,
@@ -204,29 +204,57 @@ async def join_questions(join_code: str, db: AsyncSession = Depends(get_db)):
     return await signup_questions(db, tournament_id)
 
 
-@router.post("/join-check", status_code=204)
+@router.post("/join-check", response_model=JoinCheckResponse)
 async def join_check(body: JoinCheckRequest, db: AsyncSession = Depends(get_db)):
-    """Check the account fields before the signup questions are answered.
+    """Apply the rules of /join before the signup questions are answered.
 
     A new account would only be created by the join itself, so the row the
     check creates is rolled back; an existing account has its password checked.
     """
-    result = await db.execute(
-        select(Tournament).where(Tournament.join_code == body.join_code.upper())
-    )
-    tournament = result.scalar_one_or_none()
-    if not tournament:
-        raise HTTPException(status_code=404, detail="Invalid join code")
-    if tournament.status == TournamentStatus.FINISHED:
-        raise HTTPException(status_code=400, detail="Tournament is finished")
-
     try:
-        await resolve_account(
+        result = await db.execute(
+            select(Tournament).where(Tournament.join_code == body.join_code.upper())
+        )
+        tournament = result.scalar_one_or_none()
+        if not tournament:
+            raise HTTPException(status_code=404, detail="Invalid join code")
+        if tournament.status == TournamentStatus.FINISHED:
+            raise HTTPException(status_code=400, detail="Tournament is finished")
+
+        user = await resolve_account(
             db, body.username, body.password, body.first_name, body.last_name
+        )
+        already_joined = await check_join(
+            db, tournament, user, require_open=tournament.is_casual
         )
     finally:
         await db.rollback()
-    return Response(status_code=204)
+    return JoinCheckResponse(already_joined=already_joined)
+
+
+@router.post("/join-by-code-check", response_model=JoinCheckResponse)
+async def join_by_code_check(
+    body: JoinByCodeRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Apply the rules of /join-by-code before the signup questions are answered."""
+    try:
+        result = await db.execute(
+            select(Tournament).where(Tournament.join_code == body.join_code.upper())
+        )
+        tournament = result.scalar_one_or_none()
+        if not tournament:
+            raise HTTPException(status_code=404, detail="Ungültiger Join-Code")
+        if tournament.status == TournamentStatus.FINISHED:
+            raise HTTPException(status_code=400, detail="Turnier ist beendet")
+
+        already_joined = await check_join(
+            db, tournament, user, require_open=tournament.is_casual
+        )
+    finally:
+        await db.rollback()
+    return JoinCheckResponse(already_joined=already_joined)
 
 
 @router.get("/{tournament_id}", response_model=TournamentDetailResponse)
@@ -413,14 +441,13 @@ async def resolve_account(
 async def _check_casual_registration(
     db: AsyncSession, tournament: Tournament, user: User
 ) -> None:
-    """Casual tournaments take new players only while registration is open."""
-    if not tournament.is_casual:
-        return
-    if await find_player(db, tournament.id, user.id) is not None:
-        return
-    if not await registration_open(db, tournament):
+    """Casual tournaments take new players only while registration is open.
+    The same rules as the join checks; rolls back before raising."""
+    try:
+        await check_join(db, tournament, user, require_open=tournament.is_casual)
+    except HTTPException:
         await db.rollback()
-        raise HTTPException(status_code=400, detail="Anmeldung ist geschlossen")
+        raise
 
 
 @router.post("/join", response_model=TokenResponse)

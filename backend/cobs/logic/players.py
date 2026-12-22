@@ -24,6 +24,7 @@ from cobs.models.vote import CubeVote, VoteType
 from cobs.schemas.tournament import SignupAnswerInput
 
 NAME_TAKEN_IN_TOURNAMENT = "Name ist in diesem Turnier schon vergeben"
+REGISTRATION_CLOSED = "Anmeldung ist geschlossen"
 
 
 def new_guest(tournament_id: uuid.UUID, username: str) -> User:
@@ -136,6 +137,24 @@ async def registration_open(db: AsyncSession, tournament: Tournament) -> bool:
         select(func.count()).where(Draft.tournament_id == tournament.id)
     )
     return not draft_count
+
+
+async def check_join(
+    db: AsyncSession, tournament: Tournament, user: User, *, require_open: bool
+) -> bool:
+    """Whether `user` could join, before the signup questions are answered.
+
+    True if `user` already is a player (who skips the questions). Otherwise
+    raises what the join would raise: 400 if `require_open` and registration is
+    closed, 409 if the name is taken in this tournament; else False.
+    Writes nothing; the caller rolls back."""
+    if await find_player(db, tournament.id, user.id) is not None:
+        return True
+    if require_open and not await registration_open(db, tournament):
+        raise HTTPException(status_code=400, detail=REGISTRATION_CLOSED)
+    if await name_taken_in_tournament(db, tournament.id, user.username):
+        raise HTTPException(status_code=409, detail=NAME_TAKEN_IN_TOURNAMENT)
+    return False
 
 
 async def broadcast_player_joined(tournament_id: uuid.UUID, tp: TournamentPlayer) -> None:
