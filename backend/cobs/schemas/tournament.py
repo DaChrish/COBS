@@ -1,7 +1,13 @@
 import uuid
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, StringConstraints, field_validator
+from pydantic import (
+    BaseModel,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 from cobs.models.tournament import TournamentStatus
 from cobs.schemas.common import PersonName, TournamentName, blank_to_none
@@ -133,6 +139,8 @@ class SignupQuestionOption(BaseModel):
 
 
 class SignupQuestionInput(BaseModel):
+    # Set for a question that already exists; it keeps its id and answers.
+    id: uuid.UUID | None = None
     kind: SignupQuestionKind = "text"
     text_de: SignupQuestionText
     text_en: SignupQuestionText
@@ -157,6 +165,13 @@ class SignupQuestionResponse(BaseModel):
 
 class SignupQuestionsUpdate(BaseModel):
     questions: list[SignupQuestionInput]
+
+    @model_validator(mode="after")
+    def no_duplicate_ids(self) -> "SignupQuestionsUpdate":
+        ids = [question.id for question in self.questions if question.id is not None]
+        if len(ids) != len(set(ids)):
+            raise ValueError("Frage doppelt gesendet")
+        return self
 
 
 class SignupAnswerResponse(BaseModel):

@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel as PydanticBaseModel
 
 from cobs.logic.ws_manager import manager
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -519,25 +519,37 @@ async def set_signup_questions(
     user: User = Depends(require_tournament_manager),
     db: AsyncSession = Depends(get_db),
 ):
-    """Replace the signup questions; the order of the list is the order shown."""
-    for question in await signup_questions(db, tournament_id):
-        await db.delete(question)
-    await db.flush()
-    questions = [
-        SignupQuestion(
-            tournament_id=tournament_id,
-            position=position,
-            kind=question.kind,
-            text_de=question.text_de,
-            text_en=question.text_en,
-            help_de=question.help_de,
-            help_en=question.help_en,
-            required=question.required,
-            options=[option.model_dump() for option in question.options],
+    """Save the signup questions; the order of the list is the order shown.
+
+    A question sent with the id of one of this tournament's questions is updated
+    and keeps its answers; one without (or with an unknown) id is new. Questions
+    left out are deleted together with their answers.
+    """
+    existing = {
+        question.id: question for question in await signup_questions(db, tournament_id)
+    }
+    questions = []
+    for position, data in enumerate(body.questions):
+        question = existing.pop(data.id, None)
+        if question is None:
+            question = SignupQuestion(tournament_id=tournament_id)
+            db.add(question)
+        question.position = position
+        question.kind = data.kind
+        question.text_de = data.text_de
+        question.text_en = data.text_en
+        question.help_de = data.help_de
+        question.help_en = data.help_en
+        question.required = data.required
+        question.options = [option.model_dump() for option in data.options]
+        questions.append(question)
+    if existing:
+        # Explicit, so it does not depend on the database enforcing ON DELETE CASCADE.
+        await db.execute(
+            delete(SignupAnswer).where(SignupAnswer.question_id.in_(existing))
         )
-        for position, question in enumerate(body.questions)
-    ]
-    db.add_all(questions)
+        for question in existing.values():
+            await db.delete(question)
     await db.commit()
     return questions
 

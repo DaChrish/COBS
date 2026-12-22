@@ -1,5 +1,10 @@
+import uuid
+
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import select
+
+from cobs.models.tournament import SignupAnswer
 
 from tests.casual_helpers import admin_headers, make_casual, make_cube
 from tests.conftest import NAMES, PW
@@ -336,3 +341,192 @@ async def test_logged_in_join_via_link_records_answers(client: AsyncClient):
         ("Frage A", "A"),
         ("Frage B", "B"),
     ]
+
+
+def _with_id(question: dict, **changes) -> dict:
+    """A question from the API turned back into input, keeping its id."""
+    return {**_fields(question), "id": question["id"], **changes}
+
+
+async def _signup_answers(client: AsyncClient, ah: dict, tid: str) -> list[dict]:
+    resp = await client.get(f"/tournaments/{tid}/signup-answers", headers=ah)
+    assert resp.status_code == 200, resp.text
+    return resp.json()
+
+
+async def test_resaving_questions_keeps_ids_and_answers(client: AsyncClient):
+    ah = await admin_headers(client)
+    tournament = await _tournament(client, ah)
+    tid = tournament["id"]
+    questions = await _set_questions(
+        client, ah, tid, [q("Essen?", "Food?"), q("Alter?", "Age?")]
+    )
+    await _join(client, tournament["join_code"], "beide", _answers(questions, ["Pizza", "30"]))
+
+    resaved = await _set_questions(
+        client,
+        ah,
+        tid,
+        [_with_id(questions[0], text_de="Lieblingsessen?"), _with_id(questions[1])],
+    )
+
+    assert [question["id"] for question in resaved] == [
+        question["id"] for question in questions
+    ]
+    assert resaved[0]["text_de"] == "Lieblingsessen?"
+    [entry] = await _signup_answers(client, ah, tid)
+    assert [(a["question_id"], a["question_de"], a["text"]) for a in entry["answers"]] == [
+        (questions[0]["id"], "Lieblingsessen?", "Pizza"),
+        (questions[1]["id"], "Alter?", "30"),
+    ]
+
+
+async def test_resaving_twice_creates_no_duplicates(client: AsyncClient):
+    ah = await admin_headers(client)
+    tournament = await _tournament(client, ah)
+    tid = tournament["id"]
+    questions = await _set_questions(client, ah, tid, [q("Essen?", "Food?")])
+
+    await _set_questions(client, ah, tid, [_with_id(questions[0])])
+    again = await _set_questions(client, ah, tid, [_with_id(questions[0])])
+
+    assert [question["id"] for question in again] == [questions[0]["id"]]
+    detail = await client.get(f"/tournaments/{tid}")
+    assert [question["id"] for question in detail.json()["signup_questions"]] == [
+        questions[0]["id"]
+    ]
+
+
+async def test_removed_question_loses_only_its_answers(
+    client: AsyncClient, db_session
+):
+    ah = await admin_headers(client)
+    tournament = await _tournament(client, ah)
+    tid = tournament["id"]
+    questions = await _set_questions(
+        client, ah, tid, [q("Essen?", "Food?"), q("Alter?", "Age?")]
+    )
+    await _join(client, tournament["join_code"], "beide", _answers(questions, ["Pizza", "30"]))
+
+    await _set_questions(client, ah, tid, [_with_id(questions[1])])
+
+    [entry] = await _signup_answers(client, ah, tid)
+    assert [(a["question_id"], a["text"]) for a in entry["answers"]] == [
+        (questions[1]["id"], "30")
+    ]
+    # The stored row is gone too, not only hidden by the join.
+    stored = (await db_session.execute(select(SignupAnswer.text))).scalars().all()
+    assert stored == ["30"]
+
+
+async def test_new_question_without_id_is_added_between(client: AsyncClient):
+    ah = await admin_headers(client)
+    tournament = await _tournament(client, ah)
+    tid = tournament["id"]
+    questions = await _set_questions(
+        client, ah, tid, [q("Erste", "First"), q("Zweite", "Second")]
+    )
+
+    saved = await _set_questions(
+        client,
+        ah,
+        tid,
+        [_with_id(questions[0]), q("Neu", "New"), _with_id(questions[1])],
+    )
+
+    assert [question["text_de"] for question in saved] == ["Erste", "Neu", "Zweite"]
+    assert saved[0]["id"] == questions[0]["id"]
+    assert saved[2]["id"] == questions[1]["id"]
+    assert saved[1]["id"] not in {question["id"] for question in questions}
+    detail = await client.get(f"/tournaments/{tid}")
+    assert [question["id"] for question in detail.json()["signup_questions"]] == [
+        question["id"] for question in saved
+    ]
+
+
+async def test_unknown_or_foreign_id_becomes_a_new_question(client: AsyncClient):
+    ah = await admin_headers(client)
+    other = await _tournament(client, ah)
+    cube = await make_cube(client, ah, "Other Cube")
+    resp = await client.post(
+        "/tournaments", json={"name": "Other", "cube_ids": [cube]}, headers=ah
+    )
+    assert resp.status_code == 201, resp.text
+    tournament = resp.json()
+    [foreign] = await _set_questions(client, ah, other["id"], [q("Fremd", "Foreign")])
+
+    resp = await client.put(
+        f"/tournaments/{tournament['id']}/signup-questions",
+        json={
+            "questions": [
+                _with_id(foreign, text_de="Eigene"),
+                {**q("Unbekannt", "Unknown"), "id": str(uuid.uuid4())},
+            ]
+        },
+        headers=ah,
+    )
+
+    assert resp.status_code == 200, resp.text
+    saved = resp.json()
+    assert [question["text_de"] for question in saved] == ["Eigene", "Unbekannt"]
+    assert foreign["id"] not in {question["id"] for question in saved}
+    detail = await client.get(f"/tournaments/{other['id']}")
+    [kept] = detail.json()["signup_questions"]
+    assert (kept["id"], kept["text_de"]) == (foreign["id"], "Fremd")
+
+
+async def test_duplicate_ids_are_rejected(client: AsyncClient):
+    ah = await admin_headers(client)
+    tournament = await _tournament(client, ah)
+    [question] = await _set_questions(client, ah, tournament["id"], [q()])
+
+    resp = await client.put(
+        f"/tournaments/{tournament['id']}/signup-questions",
+        json={"questions": [_with_id(question), _with_id(question)]},
+        headers=ah,
+    )
+
+    assert resp.status_code == 422, resp.text
+    assert "Frage doppelt gesendet" in resp.json()["detail"]
+
+
+async def test_changing_kind_keeps_answers(client: AsyncClient):
+    ah = await admin_headers(client)
+    tournament = await _tournament(client, ah)
+    tid = tournament["id"]
+    questions = await _set_questions(client, ah, tid, [q("Essen?", "Food?")])
+    await _join(client, tournament["join_code"], "pizza", _answers(questions, ["Pizza"]))
+
+    await _set_questions(
+        client,
+        ah,
+        tid,
+        [
+            _with_id(
+                questions[0], kind="checkboxes", options=[{"de": "Ja", "en": "Yes"}]
+            )
+        ],
+    )
+
+    [entry] = await _signup_answers(client, ah, tid)
+    assert [a["text"] for a in entry["answers"]] == ["Pizza"]
+
+
+async def test_renaming_an_option_keeps_stored_answer_text(client: AsyncClient):
+    ah = await admin_headers(client)
+    tournament = await _tournament(client, ah)
+    tid = tournament["id"]
+    questions = await _set_questions(
+        client,
+        ah,
+        tid,
+        [q("Zustimmung?", "Consent?", kind="checkboxes", options=[{"de": "Ja", "en": "Yes"}])],
+    )
+    await _join(client, tournament["join_code"], "ja", _answers(questions, ["Yes"]))
+
+    await _set_questions(
+        client, ah, tid, [_with_id(questions[0], options=[{"de": "Ja", "en": "Yep"}])]
+    )
+
+    [entry] = await _signup_answers(client, ah, tid)
+    assert [a["text"] for a in entry["answers"]] == ["Yes"]
