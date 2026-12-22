@@ -27,6 +27,21 @@ export function missingRequired(
   });
 }
 
+/** The same pattern the server checks e-mail answers against. */
+const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
+/** The e-mail questions whose answer is filled in but not an address, in the order they are shown. */
+export function invalidEmails(
+  questions: SignupQuestion[],
+  answers: Record<string, string | string[] | undefined>,
+): SignupQuestion[] {
+  return questions.filter((question) => {
+    if (question.kind !== "email") return false;
+    const answer = answers[question.id];
+    return typeof answer === "string" && answer !== "" && !EMAIL_PATTERN.test(answer);
+  });
+}
+
 /** Why nobody could answer a question, in the order the server checks it. */
 export type QuestionProblem = "noText" | "noOptions" | "emptyOption" | "duplicateOption";
 

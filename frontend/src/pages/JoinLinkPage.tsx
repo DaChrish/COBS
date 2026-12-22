@@ -139,7 +139,7 @@ export function JoinLinkPage() {
         {signup.step === "questions" ? (
           <Paper withBorder p="md" radius="md">
             <SignupQuestionsStep questions={signup.questions} answers={signup.answers}
-              missingIds={signup.missingIds} error={signup.error} loading={signup.loading}
+              missingIds={signup.missingIds} invalidIds={signup.invalidIds} error={signup.error} loading={signup.loading}
               submitLabel={t("join.joinButton")} onAnswersChange={signup.changeAnswers}
               onBack={signup.back} onSubmit={() => submit(kind)} />
           </Paper>

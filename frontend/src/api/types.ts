@@ -44,6 +44,8 @@ export interface SignupQuestion {
 export interface SignupAnswerInput {
   question_id: string;
   text: string;
+  /** Checkbox questions only: the indexes of the checked options; `text` is ignored then. */
+  options?: number[];
 }
 
 /** GET /tournaments/{id}/signup-answers: one player's answers. */

@@ -93,7 +93,7 @@ export function JoinPage() {
         <Paper withBorder shadow="md" p="xl" radius="md">
           {signup.step === "questions" ? (
             <SignupQuestionsStep questions={signup.questions} answers={signup.answers}
-              missingIds={signup.missingIds} error={signup.error} loading={signup.loading}
+              missingIds={signup.missingIds} invalidIds={signup.invalidIds} error={signup.error} loading={signup.loading}
               submitLabel={t("join.joinButton")} onAnswersChange={signup.changeAnswers}
               onBack={signup.back} onSubmit={() => void submit(user ? joinAuthenticated : joinAnonymous)} />
           ) : (
