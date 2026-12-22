@@ -17,7 +17,12 @@ MaxRounds = Annotated[int, Field(ge=1, le=10)]
 SignupQuestionText = Annotated[
     str, StringConstraints(strip_whitespace=True, max_length=200)
 ]
+SignupQuestionHelp = Annotated[
+    str, StringConstraints(strip_whitespace=True, max_length=2000)
+]
 SignupQuestionKind = Literal["text", "email", "checkboxes"]
+MAX_SIGNUP_QUESTIONS = 50
+MAX_SIGNUP_OPTIONS = 50
 
 
 class TournamentCreate(BaseModel):
@@ -138,16 +143,51 @@ class SignupQuestionOption(BaseModel):
     en: str
 
 
+class SignupQuestionOptionInput(BaseModel):
+    """An option as the admin sends it; SignupQuestionOption stays lenient for reads."""
+
+    de: SignupQuestionText = ""
+    en: SignupQuestionText = ""
+
+    @model_validator(mode="after")
+    def has_text(self) -> "SignupQuestionOptionInput":
+        if not self.de and not self.en:
+            raise ValueError("Option braucht einen Text")
+        return self
+
+    @property
+    def label(self) -> str:
+        # The stored answer text of a checkbox option.
+        return self.en or self.de
+
+
 class SignupQuestionInput(BaseModel):
     # Set for a question that already exists; it keeps its id and answers.
     id: uuid.UUID | None = None
     kind: SignupQuestionKind = "text"
     text_de: SignupQuestionText
     text_en: SignupQuestionText
-    help_de: str = ""
-    help_en: str = ""
+    help_de: SignupQuestionHelp = ""
+    help_en: SignupQuestionHelp = ""
     required: bool = True
-    options: list[SignupQuestionOption] = []
+    options: Annotated[
+        list[SignupQuestionOptionInput], Field(max_length=MAX_SIGNUP_OPTIONS)
+    ] = []
+
+    @model_validator(mode="after")
+    def answerable(self) -> "SignupQuestionInput":
+        # A question nobody can answer would block every signup.
+        if not self.text_de and not self.text_en:
+            raise ValueError("Frage braucht einen Text")
+        if self.kind != "checkboxes":
+            self.options = []
+            return self
+        if not self.options:
+            raise ValueError("Auswahlfrage braucht mindestens eine Option")
+        labels = [option.label for option in self.options]
+        if len(labels) != len(set(labels)):
+            raise ValueError("Optionen müssen sich unterscheiden")
+        return self
 
 
 class SignupQuestionResponse(BaseModel):
@@ -164,7 +204,9 @@ class SignupQuestionResponse(BaseModel):
 
 
 class SignupQuestionsUpdate(BaseModel):
-    questions: list[SignupQuestionInput]
+    questions: Annotated[
+        list[SignupQuestionInput], Field(max_length=MAX_SIGNUP_QUESTIONS)
+    ]
 
     @model_validator(mode="after")
     def no_duplicate_ids(self) -> "SignupQuestionsUpdate":

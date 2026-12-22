@@ -530,3 +530,86 @@ async def test_renaming_an_option_keeps_stored_answer_text(client: AsyncClient):
 
     [entry] = await _signup_answers(client, ah, tid)
     assert [a["text"] for a in entry["answers"]] == ["Yes"]
+
+
+async def _put_questions(client: AsyncClient, ah: dict, tid: str, questions: list[dict]):
+    return await client.put(
+        f"/tournaments/{tid}/signup-questions", json={"questions": questions}, headers=ah
+    )
+
+
+@pytest.mark.parametrize(
+    "question, message",
+    [
+        (q(text_de="", text_en=""), "Frage braucht einen Text"),
+        (q(kind="checkboxes", options=[]), "Auswahlfrage braucht mindestens eine Option"),
+        (q(kind="checkboxes", options=[{"de": " ", "en": ""}]), "Option braucht einen Text"),
+        (
+            q(kind="checkboxes", options=[{"de": "Ja", "en": ""}, {"de": "", "en": "Ja"}]),
+            "Optionen müssen sich unterscheiden",
+        ),
+        (q(help_de="x" * 2001), None),
+        (q(kind="checkboxes", options=[{"de": "x" * 201, "en": ""}]), None),
+    ],
+)
+async def test_unanswerable_questions_are_rejected(
+    client: AsyncClient, question: dict, message: str | None
+):
+    ah = await admin_headers(client)
+    tournament = await _tournament(client, ah)
+
+    resp = await _put_questions(client, ah, tournament["id"], [question])
+
+    assert resp.status_code == 422, resp.text
+    if message is not None:
+        assert message in resp.json()["detail"]
+    detail = await client.get(f"/tournaments/{tournament['id']}")
+    assert detail.json()["signup_questions"] == []
+
+
+async def test_more_than_50_questions_or_options_are_rejected(client: AsyncClient):
+    ah = await admin_headers(client)
+    tournament = await _tournament(client, ah)
+
+    too_many_questions = await _put_questions(
+        client, ah, tournament["id"], [q(f"Frage {i}", f"Question {i}") for i in range(51)]
+    )
+    too_many_options = await _put_questions(
+        client,
+        ah,
+        tournament["id"],
+        [q(kind="checkboxes", options=[{"de": f"O{i}", "en": ""} for i in range(51)])],
+    )
+
+    assert too_many_questions.status_code == 422, too_many_questions.text
+    assert too_many_options.status_code == 422, too_many_options.text
+    detail = await client.get(f"/tournaments/{tournament['id']}")
+    assert detail.json()["signup_questions"] == []
+
+
+async def test_text_question_drops_its_options(client: AsyncClient):
+    ah = await admin_headers(client)
+    tournament = await _tournament(client, ah)
+
+    [question] = await _set_questions(
+        client, ah, tournament["id"], [q(kind="text", options=[{"de": "A", "en": "A"}])]
+    )
+
+    assert question["options"] == []
+    detail = await client.get(f"/tournaments/{tournament['id']}")
+    assert detail.json()["signup_questions"][0]["options"] == []
+
+
+async def test_one_language_is_enough(client: AsyncClient):
+    ah = await admin_headers(client)
+    tournament = await _tournament(client, ah)
+
+    [question] = await _set_questions(
+        client,
+        ah,
+        tournament["id"],
+        [q("Nur deutsch", "", kind="checkboxes", options=[{"de": "Ja", "en": ""}])],
+    )
+
+    assert (question["text_de"], question["text_en"]) == ("Nur deutsch", "")
+    assert question["options"] == [{"de": "Ja", "en": ""}]
