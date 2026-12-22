@@ -146,14 +146,9 @@ class SignupQuestionOption(BaseModel):
 class SignupQuestionOptionInput(BaseModel):
     """An option as the admin sends it; SignupQuestionOption stays lenient for reads."""
 
+    # Blank options are checked by the question: only checkbox questions keep them.
     de: SignupQuestionText = ""
     en: SignupQuestionText = ""
-
-    @model_validator(mode="after")
-    def has_text(self) -> "SignupQuestionOptionInput":
-        if not self.de and not self.en:
-            raise ValueError("Option braucht einen Text")
-        return self
 
     @property
     def label(self) -> str:
@@ -184,6 +179,8 @@ class SignupQuestionInput(BaseModel):
             return self
         if not self.options:
             raise ValueError("Auswahlfrage braucht mindestens eine Option")
+        if any(not option.label for option in self.options):
+            raise ValueError("Option braucht einen Text")
         labels = [option.label for option in self.options]
         if len(labels) != len(set(labels)):
             raise ValueError("Optionen müssen sich unterscheiden")

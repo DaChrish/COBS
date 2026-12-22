@@ -613,3 +613,17 @@ async def test_one_language_is_enough(client: AsyncClient):
 
     assert (question["text_de"], question["text_en"]) == ("Nur deutsch", "")
     assert question["options"] == [{"de": "Ja", "en": ""}]
+
+
+async def test_text_question_with_empty_options_is_saved(client: AsyncClient):
+    ah = await admin_headers(client)
+    tournament = await _tournament(client, ah)
+
+    [question] = await _set_questions(
+        client,
+        ah,
+        tournament["id"],
+        [q(kind="text", options=[{"de": "", "en": ""}, {"de": "", "en": ""}])],
+    )
+
+    assert question["options"] == []
