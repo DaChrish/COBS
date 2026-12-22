@@ -340,6 +340,13 @@
     "deleteSignupQuestionOption": "Option löschen",
     "addSignupQuestion": "Frage hinzufügen",
     "saveSignupQuestionsFailed": "Anmeldefragen konnten nicht gespeichert werden",
+    "signupQuestionsDeleteHint": "Wer eine Frage löscht, löscht auch die Antworten darauf. Text, Typ und Optionen lassen sich ändern, ohne dass Antworten verloren gehen.",
+    "signupQuestionProblem": {
+      "noText": "Die Frage braucht einen Text in mindestens einer Sprache.",
+      "noOptions": "Eine Auswahlfrage braucht mindestens eine Option.",
+      "emptyOption": "Jede Option braucht einen Text in mindestens einer Sprache.",
+      "duplicateOption": "Zwei Optionen sind gleich."
+    },
     "signupAnswers": "Anmeldeantworten",
     "showAnswers": "Antworten",
     "exportCsv": "CSV exportieren"

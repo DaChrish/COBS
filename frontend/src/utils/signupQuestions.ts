@@ -26,3 +26,18 @@ export function missingRequired(
     return Array.isArray(answer) ? answer.length === 0 : !answer?.trim();
   });
 }
+
+/** Why nobody could answer a question, in the order the server checks it. */
+export type QuestionProblem = "noText" | "noOptions" | "emptyOption" | "duplicateOption";
+
+/** The first reason the server would reject this question, or null; options count only for checkboxes. */
+export function questionProblem(question: Omit<SignupQuestion, "id">): QuestionProblem | null {
+  if (!question.text_de.trim() && !question.text_en.trim()) return "noText";
+  if (question.kind !== "checkboxes") return null;
+  if (question.options.length === 0) return "noOptions";
+  // Same label as the server stores: English when it has text, else German.
+  const labels = question.options.map((option) => option.en.trim() || option.de.trim());
+  if (labels.some((label) => !label)) return "emptyOption";
+  if (new Set(labels).size !== labels.length) return "duplicateOption";
+  return null;
+}

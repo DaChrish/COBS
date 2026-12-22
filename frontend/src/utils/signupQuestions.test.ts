@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SignupQuestion } from "../api/types";
-import { localizedQuestion, missingRequired, pick } from "./signupQuestions";
+import { localizedQuestion, missingRequired, pick, questionProblem } from "./signupQuestions";
 
 const question: SignupQuestion = {
   id: "q1",
@@ -73,5 +73,24 @@ describe("missingRequired", () => {
     expect(missingRequired([text], { t: "Burn" })).toEqual([]);
     expect(missingRequired([question], { q1: ["Modern"] })).toEqual([]);
     expect(missingRequired([{ ...text, required: false }], {})).toEqual([]);
+  });
+});
+
+describe("questionProblem", () => {
+  const { id: _id, ...draft } = question;
+
+  it("questionProblem names what makes a question unanswerable", () => {
+    expect(questionProblem({ ...draft, text_de: " ", text_en: "" })).toBe("noText");
+    expect(questionProblem({ ...draft, options: [] })).toBe("noOptions");
+    expect(questionProblem({ ...draft, options: [{ de: " ", en: "" }] })).toBe("emptyOption");
+    expect(questionProblem({ ...draft, options: [{ de: "Ja", en: "" }, { de: "", en: "Ja" }] }))
+      .toBe("duplicateOption");
+    expect(questionProblem({ ...draft, text_en: "", options: [{ de: "Ja", en: "" }] })).toBeNull();
+    expect(questionProblem({ ...draft, kind: "text", options: [{ de: "", en: "" }] })).toBeNull();
+  });
+
+  it("checks the text first and compares options by case", () => {
+    expect(questionProblem({ ...draft, text_de: "", text_en: "", options: [] })).toBe("noText");
+    expect(questionProblem({ ...draft, options: [{ de: "", en: "Ja" }, { de: "", en: "ja" }] })).toBeNull();
   });
 });

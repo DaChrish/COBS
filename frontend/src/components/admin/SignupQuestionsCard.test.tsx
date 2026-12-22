@@ -56,7 +56,7 @@ describe("SignupQuestionsCard", () => {
       body: JSON.stringify({
         questions: [
           {
-            kind: "text", text_de: "Welchen Cube?", text_en: "What do you play?",
+            id: "q1", kind: "text", text_de: "Welchen Cube?", text_en: "What do you play?",
             help_de: "", help_en: "", required: true, options: [],
           },
           {
@@ -111,6 +111,7 @@ describe("SignupQuestionsCard", () => {
       method: "PUT",
       body: JSON.stringify({
         questions: [{
+          id: "q1",
           kind: "checkboxes",
           text_de: question.text_de,
           text_en: question.text_en,
@@ -121,5 +122,56 @@ describe("SignupQuestionsCard", () => {
         }],
       }),
     }));
+  });
+
+  it("sends the ids of existing questions", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<SignupQuestionsCard tournament={tournament} onRefetch={onRefetch} />);
+
+    await user.click(screen.getByRole("button", { name: de.common.save }));
+
+    await waitFor(() => expect(mockFetch).toHaveBeenCalled());
+    const body = JSON.parse(mockFetch.mock.calls[0][1]!.body as string);
+    expect(body.questions[0].id).toBe(question.id);
+  });
+
+  it("adopts the ids the server returns, so a second save sends them", async () => {
+    const user = userEvent.setup();
+    const empty = { ...tournament, signup_questions: [] } as TournamentDetail;
+    renderWithProviders(<SignupQuestionsCard tournament={empty} onRefetch={onRefetch} />);
+
+    await user.click(screen.getByRole("button", { name: de.adminTournament.addSignupQuestion }));
+    await user.type(screen.getByLabelText(de.adminTournament.signupQuestionTextDe), "Leihdeck?");
+    mockFetch.mockImplementation(async (_path, init) => {
+      const { questions } = JSON.parse(init!.body as string);
+      return questions.map((q: object, i: number) => ({ id: i === 0 ? "q-new" : `q-${i}`, ...q })) as never;
+    });
+    await user.click(screen.getByRole("button", { name: de.common.save }));
+    await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(mockFetch.mock.calls[0][1]!.body as string).questions[0].id).toBeUndefined();
+
+    await user.click(screen.getByRole("button", { name: de.common.save }));
+    await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(2));
+    const second = JSON.parse(mockFetch.mock.calls[1][1]!.body as string);
+    expect(second.questions).toHaveLength(1);
+    expect(second.questions[0].id).toBe("q-new");
+  });
+
+  it("does not save a question that has a problem and names it", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<SignupQuestionsCard tournament={tournament} onRefetch={onRefetch} />);
+
+    await user.click(screen.getByRole("button", { name: de.adminTournament.addSignupQuestion }));
+    await user.click(screen.getByRole("button", { name: de.common.save }));
+
+    expect(await screen.findByText(de.adminTournament.signupQuestionProblem.noText)).toBeInTheDocument();
+    expect(mockFetch).not.toHaveBeenCalled();
+    expect(onRefetch).not.toHaveBeenCalled();
+  });
+
+  it("warns that deleting a question deletes its answers", () => {
+    renderWithProviders(<SignupQuestionsCard tournament={tournament} onRefetch={onRefetch} />);
+
+    expect(screen.getByText(de.adminTournament.signupQuestionsDeleteHint)).toBeInTheDocument();
   });
 });

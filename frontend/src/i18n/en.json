@@ -340,6 +340,13 @@
     "deleteSignupQuestionOption": "Delete option",
     "addSignupQuestion": "Add question",
     "saveSignupQuestionsFailed": "Could not save the signup questions",
+    "signupQuestionsDeleteHint": "Deleting a question also deletes its answers. Text, type and options can be changed without losing answers.",
+    "signupQuestionProblem": {
+      "noText": "The question needs a text in at least one language.",
+      "noOptions": "A checkbox question needs at least one option.",
+      "emptyOption": "Every option needs a text in at least one language.",
+      "duplicateOption": "Two options are the same."
+    },
     "signupAnswers": "Signup answers",
     "showAnswers": "Answers",
     "exportCsv": "Export CSV"
