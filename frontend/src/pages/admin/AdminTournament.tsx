@@ -52,6 +52,7 @@ import {
 } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "../../hooks/useApi";
+import { useSignupAnswers } from "../../hooks/useSignupAnswers";
 import { ApiError, apiFetch } from "../../api/client";
 import { useAuth } from "../../hooks/useAuth";
 import { useWebSocket } from "../../hooks/useWebSocket";
@@ -81,7 +82,7 @@ import { countPhotos } from "../../components/rescue/counts";
 import { useIsMobile } from "../../hooks/useIsMobile";
 import { hasTimer } from "../../utils/timer";
 import { pick } from "../../utils/signupQuestions";
-import type { TournamentDetail, Draft, Match, Pod, PlayerPhotoStatus, PlayerSignupAnswers, StandingsEntry, Cube, CubeVoteSummary, Area } from "../../api/types";
+import type { TournamentDetail, Draft, Match, Pod, PlayerPhotoStatus, StandingsEntry, Cube, CubeVoteSummary, Area } from "../../api/types";
 
 // Button that downloads `path` to `filename` and shows a spinner while the
 // server generates the file (the full tournament export can take a while, so
@@ -638,9 +639,7 @@ function PlayersTab({
     casual ? null : `/tournaments/${tournament.id}/votes/summary`
   );
   const hasSignupQuestions = tournament.signup_questions.length > 0;
-  const { data: signupAnswers } = useApi<PlayerSignupAnswers[]>(
-    hasSignupQuestions ? `/tournaments/${tournament.id}/signup-answers` : null
-  );
+  const { data: signupAnswers } = useSignupAnswers(tournament);
   const answersByPlayer = useMemo(
     () => Object.fromEntries(
       (signupAnswers ?? []).map((entry) => [entry.tournament_player_id, entry.answers])
