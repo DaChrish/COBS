@@ -51,10 +51,16 @@ async def _tournament(client: AsyncClient, ah: dict) -> dict:
 
 
 async def _set_questions(
-    client: AsyncClient, ah: dict, tid: str, questions: list[dict]
+    client: AsyncClient,
+    ah: dict,
+    tid: str,
+    questions: list[dict],
+    delete_answered: bool = False,
 ) -> list[dict]:
     resp = await client.put(
-        f"/tournaments/{tid}/signup-questions", json={"questions": questions}, headers=ah
+        f"/tournaments/{tid}/signup-questions",
+        json={"questions": questions, "delete_answered": delete_answered},
+        headers=ah,
     )
     assert resp.status_code == 200, resp.text
     return resp.json()
@@ -411,7 +417,7 @@ async def test_removed_question_loses_only_its_answers(
     )
     await _join(client, tournament["join_code"], "beide", _answers(questions, ["Pizza", "30"]))
 
-    await _set_questions(client, ah, tid, [_with_id(questions[1])])
+    await _set_questions(client, ah, tid, [_with_id(questions[1])], delete_answered=True)
 
     [entry] = await _signup_answers(client, ah, tid)
     assert [(a["question_id"], a["text"]) for a in entry["answers"]] == [
@@ -783,3 +789,81 @@ async def test_link_account_join_with_invalid_answer_creates_no_account(
     assert detail.json()["player_count"] == 0
     login = await client.post("/auth/login", json={"username": "Neu", "password": PW})
     assert login.status_code == 401
+
+
+ANSWERED = "Frage mit Antworten würde gelöscht"
+
+
+async def test_removing_an_answered_question_needs_the_flag(
+    client: AsyncClient, db_session
+):
+    ah = await admin_headers(client)
+    tournament = await _tournament(client, ah)
+    tid = tournament["id"]
+    questions = await _set_questions(
+        client, ah, tid, [q("Essen?", "Food?"), q("Alter?", "Age?")]
+    )
+    await _join(client, tournament["join_code"], "beide", _answers(questions, ["Pizza", "30"]))
+    body = {"questions": [_with_id(questions[1], text_de="Wie alt?")]}
+
+    refused = await client.put(f"/tournaments/{tid}/signup-questions", json=body, headers=ah)
+
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["detail"] == ANSWERED
+    detail = await client.get(f"/tournaments/{tid}")
+    assert [
+        (question["id"], question["text_de"])
+        for question in detail.json()["signup_questions"]
+    ] == [(questions[0]["id"], "Essen?"), (questions[1]["id"], "Alter?")]
+    [entry] = await _signup_answers(client, ah, tid)
+    assert [a["text"] for a in entry["answers"]] == ["Pizza", "30"]
+
+    allowed = await client.put(
+        f"/tournaments/{tid}/signup-questions",
+        json={**body, "delete_answered": True},
+        headers=ah,
+    )
+
+    assert allowed.status_code == 200, allowed.text
+    [entry] = await _signup_answers(client, ah, tid)
+    assert [(a["question_id"], a["question_de"], a["text"]) for a in entry["answers"]] == [
+        (questions[1]["id"], "Wie alt?", "30")
+    ]
+    stored = (await db_session.execute(select(SignupAnswer.text))).scalars().all()
+    assert stored == ["30"]
+
+
+async def test_removing_an_unanswered_question_needs_no_flag(client: AsyncClient):
+    ah = await admin_headers(client)
+    tournament = await _tournament(client, ah)
+    tid = tournament["id"]
+    questions = await _set_questions(
+        client, ah, tid, [q("Essen?", "Food?", required=False), q("Alter?", "Age?")]
+    )
+    await _join(client, tournament["join_code"], "nur_alter", _answers(questions[1:], ["30"]))
+
+    saved = await _set_questions(client, ah, tid, [_with_id(questions[1])])
+
+    assert [question["id"] for question in saved] == [questions[1]["id"]]
+
+
+async def test_signup_questions_of_unknown_tournament_is_404(client: AsyncClient):
+    ah = await admin_headers(client)
+
+    resp = await client.put(
+        f"/tournaments/{uuid.uuid4()}/signup-questions",
+        json={"questions": [q()]},
+        headers=ah,
+    )
+
+    assert resp.status_code == 404, resp.text
+    assert resp.json()["detail"] == "Tournament not found"
+
+
+async def test_signup_answers_of_unknown_tournament_is_404(client: AsyncClient):
+    ah = await admin_headers(client)
+
+    resp = await client.get(f"/tournaments/{uuid.uuid4()}/signup-answers", headers=ah)
+
+    assert resp.status_code == 404, resp.text
+    assert resp.json()["detail"] == "Tournament not found"

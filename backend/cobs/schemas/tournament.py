@@ -222,6 +222,8 @@ class SignupQuestionsUpdate(BaseModel):
     questions: Annotated[
         list[SignupQuestionInput], Field(max_length=MAX_SIGNUP_QUESTIONS)
     ]
+    # Questions left out that already have answers are only deleted when this is set.
+    delete_answered: bool = False
 
     @model_validator(mode="after")
     def no_duplicate_ids(self) -> "SignupQuestionsUpdate":

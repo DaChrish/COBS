@@ -550,11 +550,24 @@ async def set_signup_questions(
 
     A question sent with the id of one of this tournament's questions is updated
     and keeps its answers; one without (or with an unknown) id is new. Questions
-    left out are deleted together with their answers.
+    left out are deleted together with their answers; if any of them has
+    answers, only with ``delete_answered`` set (otherwise 409, nothing changes).
     """
+    if not await db.get(Tournament, tournament_id):
+        raise HTTPException(status_code=404, detail="Tournament not found")
     existing = {
         question.id: question for question in await signup_questions(db, tournament_id)
     }
+    kept = {data.id for data in body.questions}
+    removed = [question_id for question_id in existing if question_id not in kept]
+    if removed and not body.delete_answered:
+        answered = await db.scalar(
+            select(SignupAnswer.id).where(SignupAnswer.question_id.in_(removed)).limit(1)
+        )
+        if answered is not None:
+            raise HTTPException(
+                status_code=409, detail="Frage mit Antworten würde gelöscht"
+            )
     questions = []
     for position, data in enumerate(body.questions):
         question = existing.pop(data.id, None)
@@ -591,6 +604,8 @@ async def signup_answers(
     db: AsyncSession = Depends(get_db),
 ):
     """The answers of all players, grouped by player, in question order."""
+    if not await db.get(Tournament, tournament_id):
+        raise HTTPException(status_code=404, detail="Tournament not found")
     result = await db.execute(
         select(
             TournamentPlayer.id,
