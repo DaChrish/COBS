@@ -1,11 +1,12 @@
 import { useState } from "react";
 import {
-  ActionIcon, Button, Card, Group, Select, SimpleGrid, Stack, Switch, Text, Textarea, TextInput, Title,
+  ActionIcon, Button, Card, Group, Modal, Select, SimpleGrid, Stack, Switch, Text, Textarea, TextInput, Title,
 } from "@mantine/core";
 import { IconPlus, IconTrash } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { apiFetch } from "../../api/client";
 import type { SignupQuestion, SignupQuestionKind, SignupQuestionOption, TournamentDetail } from "../../api/types";
+import { useIsMobile } from "../../hooks/useIsMobile";
 import { describeFailure } from "../../utils/errors";
 import { questionProblem } from "../../utils/signupQuestions";
 import { notifyError } from "../../utils/notify";
@@ -40,10 +41,16 @@ export function SignupQuestionsCard({
   onRefetch: () => void;
 }) {
   const { t } = useTranslation();
+  const isMobile = useIsMobile();
   const [questions, setQuestions] = useState<QuestionDraft[]>(
     tournament.signup_questions
   );
+  // The ids the server has; one missing from the draft would be deleted with its answers.
+  const [savedIds, setSavedIds] = useState<string[]>(
+    tournament.signup_questions.map((question) => question.id)
+  );
   const [saving, setSaving] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   // Problems show from the first blocked save on and follow every edit after it.
   const [showProblems, setShowProblems] = useState(false);
 
@@ -55,26 +62,41 @@ export function SignupQuestionsCard({
       ? { ...q, options: q.options.map((o, j) => (j === optionIndex ? { ...o, ...patch } : o)) }
       : q)));
 
-  const save = async () => {
+  const save = () => {
     if (questions.some((question) => questionProblem(question))) {
       setShowProblems(true);
       return;
     }
+    const kept = new Set(questions.map((question) => question.id));
+    if (savedIds.some((id) => !kept.has(id))) {
+      setConfirmOpen(true);
+      return;
+    }
+    void send(false);
+  };
+
+  const send = async (deleteAnswered: boolean) => {
     setSaving(true);
     try {
       const saved = await apiFetch<SignupQuestion[]>(`/tournaments/${tournament.id}/signup-questions`, {
         method: "PUT",
-        body: JSON.stringify({ questions }),
+        body: JSON.stringify(deleteAnswered ? { questions, delete_answered: true } : { questions }),
       });
       // The server's ids, so the next save updates these questions instead of creating them again.
       setQuestions(saved);
+      setSavedIds(saved.map((question) => question.id));
       setShowProblems(false);
       onRefetch();
     } catch (e) {
       notifyError(describeFailure(e, t("adminTournament.saveSignupQuestionsFailed"), t));
     } finally {
       setSaving(false);
+      setConfirmOpen(false);
     }
+  };
+
+  const closeConfirm = () => {
+    if (!saving) setConfirmOpen(false);
   };
 
   return (
@@ -126,6 +148,7 @@ export function SignupQuestionsCard({
                   />
                   <Textarea
                     label={t("adminTournament.signupQuestionHelpDe")}
+                    maxLength={2000}
                     autosize
                     minRows={1}
                     value={question.help_de}
@@ -133,6 +156,7 @@ export function SignupQuestionsCard({
                   />
                   <Textarea
                     label={t("adminTournament.signupQuestionHelpEn")}
+                    maxLength={2000}
                     autosize
                     minRows={1}
                     value={question.help_en}
@@ -147,12 +171,14 @@ export function SignupQuestionsCard({
                         <TextInput
                           style={{ flex: 1 }}
                           label={t("adminTournament.signupQuestionOptionDe", { number: optionIndex + 1 })}
+                          maxLength={200}
                           value={option.de}
                           onChange={(e) => updateOption(index, optionIndex, { de: e.currentTarget.value })}
                         />
                         <TextInput
                           style={{ flex: 1 }}
                           label={t("adminTournament.signupQuestionOptionEn", { number: optionIndex + 1 })}
+                          maxLength={200}
                           value={option.en}
                           onChange={(e) => updateOption(index, optionIndex, { en: e.currentTarget.value })}
                         />
@@ -186,6 +212,21 @@ export function SignupQuestionsCard({
           <Button loading={saving} onClick={save}>{t("common.save")}</Button>
         </Group>
       </Stack>
+
+      <Modal opened={confirmOpen} onClose={closeConfirm}
+        title={t("adminTournament.signupQuestionsDeleteConfirmTitle")} fullScreen={isMobile}>
+        <Stack>
+          <Text>{t("adminTournament.signupQuestionsDeleteConfirmText")}</Text>
+          <Group justify="flex-end" wrap="wrap">
+            <Button variant="default" onClick={closeConfirm} disabled={saving}>
+              {t("common.cancel")}
+            </Button>
+            <Button color="red" onClick={() => void send(true)} loading={saving}>
+              {t("common.delete")}
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
     </Card>
   );
 }

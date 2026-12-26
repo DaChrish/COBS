@@ -342,6 +342,8 @@
     "addSignupQuestion": "Frage hinzufügen",
     "saveSignupQuestionsFailed": "Anmeldefragen konnten nicht gespeichert werden",
     "signupQuestionsDeleteHint": "Wer eine Frage löscht, löscht auch die Antworten darauf. Text, Typ und Optionen lassen sich ändern, ohne dass Antworten verloren gehen.",
+    "signupQuestionsDeleteConfirmTitle": "Fragen löschen?",
+    "signupQuestionsDeleteConfirmText": "Mit den entfernten Fragen werden auch alle Antworten darauf gelöscht. Das lässt sich nicht rückgängig machen.",
     "signupQuestionProblem": {
       "noText": "Die Frage braucht einen Text in mindestens einer Sprache.",
       "noOptions": "Eine Auswahlfrage braucht mindestens eine Option.",
@@ -682,7 +684,8 @@
       "guestNoCube": "Gäste können keine Cubes besitzen.",
       "signupAnswersMissing": "Bitte alle Anmeldefragen beantworten.",
       "signupEmailInvalid": "Bitte eine gültige E-Mail-Adresse angeben.",
-      "signupOptionInvalid": "Ungültige Auswahl."
+      "signupOptionInvalid": "Ungültige Auswahl.",
+      "signupQuestionAnswered": "Eine Frage mit Antworten würde gelöscht. Bitte die Seite neu laden und es erneut versuchen."
     },
     "validation": {
       "minLength_one": "mindestens {{count}} Zeichen",

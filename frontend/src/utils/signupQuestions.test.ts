@@ -108,6 +108,12 @@ describe("invalidEmails", () => {
     expect(invalidEmails([email], { e: "max@example.org" })).toEqual([]);
   });
 
+  it("checks the trimmed answer, as the server does", () => {
+    expect(invalidEmails([email], { e: " max@example.org " })).toEqual([]);
+    expect(invalidEmails([email], { e: "  " })).toEqual([]);
+    expect(invalidEmails([email], { e: "max @example.org" })).toEqual([email]);
+  });
+
   it("checks only e-mail questions", () => {
     expect(invalidEmails([text], { t: "max@" })).toEqual([]);
   });

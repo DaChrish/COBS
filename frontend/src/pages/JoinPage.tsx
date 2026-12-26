@@ -54,7 +54,7 @@ export function JoinPage() {
     }
     await signup.run(async () => {
       const loaded = await apiFetch<SignupQuestion[]>(
-        `/tournaments/join-questions?join_code=${joinCode}`
+        `/tournaments/join-questions?join_code=${encodeURIComponent(joinCode)}`
       );
       if (!loaded.length) {
         await join([]);

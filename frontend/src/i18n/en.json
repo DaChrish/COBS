@@ -342,6 +342,8 @@
     "addSignupQuestion": "Add question",
     "saveSignupQuestionsFailed": "Could not save the signup questions",
     "signupQuestionsDeleteHint": "Deleting a question also deletes its answers. Text, type and options can be changed without losing answers.",
+    "signupQuestionsDeleteConfirmTitle": "Delete questions?",
+    "signupQuestionsDeleteConfirmText": "Removing these questions also deletes all answers to them. This cannot be undone.",
     "signupQuestionProblem": {
       "noText": "The question needs a text in at least one language.",
       "noOptions": "A checkbox question needs at least one option.",
@@ -682,7 +684,8 @@
       "guestNoCube": "Guests cannot own cubes.",
       "signupAnswersMissing": "Please answer all signup questions.",
       "signupEmailInvalid": "Please enter a valid email address.",
-      "signupOptionInvalid": "Invalid selection."
+      "signupOptionInvalid": "Invalid selection.",
+      "signupQuestionAnswered": "A question with answers would be deleted. Please reload the page and try again."
     },
     "validation": {
       "minLength_one": "at least {{count}} character",

@@ -38,7 +38,10 @@ export function invalidEmails(
   return questions.filter((question) => {
     if (question.kind !== "email") return false;
     const answer = answers[question.id];
-    return typeof answer === "string" && answer !== "" && !EMAIL_PATTERN.test(answer);
+    // Trimmed, as the server checks it; only spaces count as empty.
+    if (typeof answer !== "string") return false;
+    const trimmed = answer.trim();
+    return trimmed !== "" && !EMAIL_PATTERN.test(trimmed);
   });
 }
 

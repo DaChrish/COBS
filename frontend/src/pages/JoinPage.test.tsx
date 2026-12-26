@@ -304,6 +304,22 @@ describe("JoinPage", () => {
     expect(mockFetch.mock.calls.some(([path]) => path === "/tournaments/join-check")).toBe(false);
   });
 
+  it("encodes the join code in the questions URL", async () => {
+    authUser = makeAuthUser({ username: "Chris" });
+    mockFetch.mockImplementation(async (path: string) => {
+      if (path.startsWith("/tournaments/join-questions")) return [];
+      if (path === "/tournaments/join-by-code") return { ok: true, tournament_id: "t7" };
+      throw new Error(`unexpected request ${path}`);
+    });
+    renderWithProviders(<JoinPage />);
+
+    await userEvent.type(screen.getByLabelText(de.join.joinCode, { exact: false }), "AB&C#1");
+    await userEvent.click(screen.getByRole("button", { name: de.join.joinButton }));
+
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/tournament/t7"));
+    expect(mockFetch.mock.calls[0][0]).toContain("join_code=AB%26C%231");
+  });
+
   it("logged-in user sees a closed registration before any question", async () => {
     authUser = makeAuthUser({ username: "Chris" });
     mockFetch.mockImplementation(async (path: string) => {
