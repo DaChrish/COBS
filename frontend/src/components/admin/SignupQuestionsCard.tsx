@@ -134,23 +134,27 @@ export function SignupQuestionsCard({
                   w={220}
                 />
                 <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
-                  <TextInput
+                  <Textarea
                     label={t("adminTournament.signupQuestionTextDe")}
                     maxLength={200}
+                    autosize
+                    minRows={1}
                     value={question.text_de}
-                    onChange={(e) => update(index, { text_de: e.currentTarget.value })}
+                    onChange={(e) => update(index, { text_de: e.currentTarget.value.replace(/\s*\n\s*/g, " ") })}
                   />
-                  <TextInput
+                  <Textarea
                     label={t("adminTournament.signupQuestionTextEn")}
                     maxLength={200}
+                    autosize
+                    minRows={1}
                     value={question.text_en}
-                    onChange={(e) => update(index, { text_en: e.currentTarget.value })}
+                    onChange={(e) => update(index, { text_en: e.currentTarget.value.replace(/\s*\n\s*/g, " ") })}
                   />
                   <Textarea
                     label={t("adminTournament.signupQuestionHelpDe")}
                     maxLength={2000}
                     autosize
-                    minRows={1}
+                    minRows={3}
                     value={question.help_de}
                     onChange={(e) => update(index, { help_de: e.currentTarget.value })}
                   />
@@ -158,7 +162,7 @@ export function SignupQuestionsCard({
                     label={t("adminTournament.signupQuestionHelpEn")}
                     maxLength={2000}
                     autosize
-                    minRows={1}
+                    minRows={3}
                     value={question.help_en}
                     onChange={(e) => update(index, { help_en: e.currentTarget.value })}
                   />
