@@ -48,9 +48,11 @@ import {
   IconCopy,
   IconCheck,
   IconDotsVertical,
+  IconTable,
 } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "../../hooks/useApi";
+import { useSignupAnswers } from "../../hooks/useSignupAnswers";
 import { ApiError, apiFetch } from "../../api/client";
 import { useAuth } from "../../hooks/useAuth";
 import { useWebSocket } from "../../hooks/useWebSocket";
@@ -63,6 +65,8 @@ import { downloadFile } from "../../utils/download";
 import i18n from "../../i18n";
 import { JoinLinkCard } from "../../components/JoinLinkCard";
 import { TournamentTeamCard } from "../../components/admin/TournamentTeamCard";
+import { SignupAnswersTable } from "../../components/admin/SignupAnswersTable";
+import { SignupQuestionsCard } from "../../components/admin/SignupQuestionsCard";
 import { TournamentOptimizerCard } from "../../components/optimizer/TournamentOptimizerCard";
 import { PhotoViewer } from "../../components/PhotoViewer";
 import { ScorePicker, isValidScore, type Score } from "../../components/ScorePicker";
@@ -77,6 +81,7 @@ import { PodStandingsBrowser } from "../../components/standings/PodStandingsBrow
 import { countPhotos } from "../../components/rescue/counts";
 import { useIsMobile } from "../../hooks/useIsMobile";
 import { hasTimer } from "../../utils/timer";
+import { pick } from "../../utils/signupQuestions";
 import type { TournamentDetail, Draft, Match, Pod, PlayerPhotoStatus, StandingsEntry, Cube, CubeVoteSummary, Area } from "../../api/types";
 
 // Button that downloads `path` to `filename` and shows a spinner while the
@@ -224,6 +229,7 @@ function OverviewTab({
         </Alert>
       )}
       <JoinLinkCard tournament={tournament} />
+      <SignupQuestionsCard tournament={tournament} onRefetch={onRefetch} />
       <Table>
         <Table.Tbody>
           <Table.Tr>
@@ -618,7 +624,7 @@ function PlayersTab({
   tournament: TournamentDetail;
   onRefetch: Reload;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { token, setToken, user } = useAuth();
   // Acting as a player is for sysadmins only.
   const canImpersonate = !!user?.is_sysadmin;
@@ -631,6 +637,14 @@ function PlayersTab({
   const casual = tournament.is_casual;
   const { data: voteSummary } = useApi<CubeVoteSummary[]>(
     casual ? null : `/tournaments/${tournament.id}/votes/summary`
+  );
+  const hasSignupQuestions = tournament.signup_questions.length > 0;
+  const { data: signupAnswers } = useSignupAnswers(tournament);
+  const answersByPlayer = useMemo(
+    () => Object.fromEntries(
+      (signupAnswers ?? []).map((entry) => [entry.tournament_player_id, entry.answers])
+    ),
+    [signupAnswers]
   );
 
   const playerVotes = useMemo(() => {
@@ -703,6 +717,7 @@ function PlayersTab({
               <Table.Th ta="right">L</Table.Th>
               <Table.Th>Status</Table.Th>
               {!casual && <Table.Th>{t("adminTournament.votes")}</Table.Th>}
+              {hasSignupQuestions && <Table.Th>{t("adminTournament.signupAnswers")}</Table.Th>}
               {canImpersonate && <Table.Th />}
             </Table.Tr>
           </Table.Thead>
@@ -751,6 +766,31 @@ function PlayersTab({
                         </Group>
                       );
                     })()}
+                  </Table.Td>
+                )}
+                {hasSignupQuestions && (
+                  <Table.Td>
+                    {answersByPlayer[p.id] ? (
+                      <Popover position="bottom-start" withArrow>
+                        <Popover.Target>
+                          <Button size="xs" variant="subtle">
+                            {t("adminTournament.showAnswers")}
+                          </Button>
+                        </Popover.Target>
+                        <Popover.Dropdown>
+                          <Stack gap="xs">
+                            {answersByPlayer[p.id].map((answer, index) => (
+                              <div key={index}>
+                                <Text size="xs" c="dimmed">
+                                  {pick(answer.question_de, answer.question_en, i18n.language)}
+                                </Text>
+                                <Text size="sm">{answer.text}</Text>
+                              </div>
+                            ))}
+                          </Stack>
+                        </Popover.Dropdown>
+                      </Popover>
+                    ) : "—"}
                   </Table.Td>
                 )}
                 {canImpersonate && (
@@ -1918,6 +1958,11 @@ export function AdminTournament() {
           <Tabs.Tab value="drafts" leftSection={<IconCards size={16} />}>
             {t("adminTournament.drafts")}
           </Tabs.Tab>
+          {tournament.signup_questions.length > 0 && (
+            <Tabs.Tab value="answers" leftSection={<IconTable size={16} />}>
+              {t("adminTournament.signupAnswers")}
+            </Tabs.Tab>
+          )}
           <Tabs.Tab value="standings" leftSection={<IconTrophy size={16} />}>
             {t("adminTournament.standings")}
           </Tabs.Tab>
@@ -1935,6 +1980,11 @@ export function AdminTournament() {
         <Tabs.Panel value="drafts">
           <DraftsTab tournamentId={id} isTest={tournament.is_test} tournament={tournament} onRefetch={refetch} />
         </Tabs.Panel>
+        {tournament.signup_questions.length > 0 && (
+          <Tabs.Panel value="answers">
+            <SignupAnswersTable tournament={tournament} />
+          </Tabs.Panel>
+        )}
         <Tabs.Panel value="standings">
           <StandingsTab tournamentId={id} standingsSignal={standingsSignal} />
         </Tabs.Panel>

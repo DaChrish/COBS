@@ -4,9 +4,12 @@ import { Container, Paper, Title, TextInput, PasswordInput, Button, Text, Stack,
 import { IconCube, IconAlertCircle } from "@tabler/icons-react";
 import { Trans, useTranslation } from "react-i18next";
 import { apiFetch } from "../api/client";
+import type { JoinCheck, SignupAnswerInput, SignupQuestion } from "../api/types";
+import { SignupQuestionsStep } from "../components/SignupQuestionsStep";
+import { toSignupAnswers } from "../components/SignupQuestionFields";
 import { useAuth } from "../hooks/useAuth";
+import { useSignupFlow } from "../hooks/useSignupFlow";
 import { TRANS_PLAIN_VALUES } from "../i18n/trans";
-import { describeFailure } from "../utils/errors";
 
 export function JoinPage() {
   const { t } = useTranslation();
@@ -15,107 +18,115 @@ export function JoinPage() {
   const [password, setPassword] = useState("");
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
   const { user, setToken } = useAuth();
+  const signup = useSignupFlow(t("join.joinFailed"));
   const navigate = useNavigate();
 
-  const handleJoinAuthenticated = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError("");
-    setLoading(true);
-    try {
-      const res = await apiFetch<{ ok: boolean; tournament_id: string }>("/tournaments/join-by-code", {
-        method: "POST",
-        body: JSON.stringify({ join_code: joinCode }),
-      });
-      navigate(`/tournament/${res.tournament_id}`);
-    } catch (err) {
-      setError(describeFailure(err, t("join.joinFailed"), t));
-    } finally {
-      setLoading(false);
-    }
+  const joinAuthenticated = async (answers: SignupAnswerInput[]) => {
+    const res = await apiFetch<{ ok: boolean; tournament_id: string }>("/tournaments/join-by-code", {
+      method: "POST",
+      body: JSON.stringify({ join_code: joinCode, answers }),
+    });
+    navigate(`/tournament/${res.tournament_id}`);
   };
 
-  const handleJoinAnonymous = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError("");
-    setLoading(true);
-    try {
-      const res = await apiFetch<{ access_token: string }>("/tournaments/join", {
-        method: "POST",
-        // Names are only needed for a new account; empty ones are left out.
-        body: JSON.stringify({
-          join_code: joinCode, username, password,
-          ...(firstName.trim() ? { first_name: firstName } : {}),
-          ...(lastName.trim() ? { last_name: lastName } : {}),
-        }),
-      });
-      await setToken(res.access_token);
-      navigate("/");
-    } catch (err) {
-      setError(describeFailure(err, t("join.joinFailed"), t));
-    } finally {
-      setLoading(false);
-    }
+  /** The account fields as the server wants them; names only when filled. */
+  const accountBody = () => ({
+    join_code: joinCode, username, password,
+    ...(firstName.trim() ? { first_name: firstName } : {}),
+    ...(lastName.trim() ? { last_name: lastName } : {}),
+  });
+
+  const joinAnonymous = async (answers: SignupAnswerInput[]) => {
+    const res = await apiFetch<{ access_token: string }>("/tournaments/join", {
+      method: "POST",
+      body: JSON.stringify({ ...accountBody(), answers }),
+    });
+    await setToken(res.access_token);
+    navigate("/");
   };
 
-  // Logged-in user: only join code needed
-  if (user) {
-    return (
-      <Center h="100vh" bg="var(--mantine-color-body)">
-        <Container size={420} w="100%">
-          <Stack align="center" mb="xl">
-            <IconCube size={48} color="var(--mantine-color-blue-6)" />
-            <Title order={1}>{t("join.title")}</Title>
-            <Text size="sm" c="dimmed">
-              <Trans i18nKey="join.loggedInAs" values={{ username: user.username }} components={{ strong: <strong /> }}
-                {...TRANS_PLAIN_VALUES} />
-            </Text>
-          </Stack>
-          <Paper withBorder shadow="md" p="xl" radius="md">
-            <form onSubmit={handleJoinAuthenticated}>
-              <Stack>
-                {error && <Alert color="red" icon={<IconAlertCircle size={16} />}>{error}</Alert>}
-                <TextInput label={t("join.joinCode")} placeholder={t("join.joinCodePlaceholder")} required value={joinCode}
-                  onChange={(e) => setJoinCode(e.target.value.toUpperCase())} maxLength={8} />
-                <Button type="submit" fullWidth loading={loading}>{t("join.joinButton")}</Button>
-              </Stack>
-            </form>
-          </Paper>
-        </Container>
-      </Center>
-    );
-  }
+  /** The form first loads the questions; only the questions step joins with answers. */
+  const submit = async (join: (answers: SignupAnswerInput[]) => Promise<void>) => {
+    if (signup.step === "questions") {
+      if (signup.complete()) await signup.run(() => join(toSignupAnswers(signup.answers)));
+      return;
+    }
+    await signup.run(async () => {
+      const loaded = await apiFetch<SignupQuestion[]>(
+        `/tournaments/join-questions?join_code=${encodeURIComponent(joinCode)}`
+      );
+      if (!loaded.length) {
+        await join([]);
+        return;
+      }
+      // A bad password or a closed registration belongs on the page it was
+      // typed on, not on the questions page. The check writes nothing.
+      const check = await apiFetch<JoinCheck>(user ? "/tournaments/join-by-code-check" : "/tournaments/join-check", {
+        method: "POST",
+        body: JSON.stringify(user ? { join_code: joinCode } : accountBody()),
+      });
+      // A player of the tournament already answered (or joined before there were questions).
+      if (check.already_joined) {
+        await join([]);
+        return;
+      }
+      signup.begin(loaded);
+    });
+  };
 
-  // Not logged in: full form
+  const onSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    void submit(user ? joinAuthenticated : joinAnonymous);
+  };
+
   return (
-    <Center h="100vh" bg="var(--mantine-color-body)">
+    <Center mih="100vh" py="xl" bg="var(--mantine-color-body)">
       <Container size={420} w="100%">
         <Stack align="center" mb="xl">
           <IconCube size={48} color="var(--mantine-color-blue-6)" />
           <Title order={1}>{t("join.title")}</Title>
+          {user && (
+            <Text size="sm" c="dimmed">
+              <Trans i18nKey="join.loggedInAs" values={{ username: user.username }} components={{ strong: <strong /> }}
+                {...TRANS_PLAIN_VALUES} />
+            </Text>
+          )}
         </Stack>
         <Paper withBorder shadow="md" p="xl" radius="md">
-          <form onSubmit={handleJoinAnonymous}>
-            <Stack>
-              {error && <Alert color="red" icon={<IconAlertCircle size={16} />}>{error}</Alert>}
-              <TextInput label={t("join.joinCode")} placeholder={t("join.joinCodePlaceholder")} required value={joinCode}
-                onChange={(e) => setJoinCode(e.target.value.toUpperCase())} maxLength={8} />
-              <TextInput label={t("join.username")} required value={username} onChange={(e) => setUsername(e.target.value)}
-                maxLength={50} />
-              <PasswordInput label={t("join.password")} description={t("join.passwordDescription")}
-                required value={password} onChange={(e) => setPassword(e.target.value)} />
-              <TextInput label={t("profile.firstName")} description={t("join.namesOnlyNew")} autoComplete="given-name"
-                value={firstName} onChange={(e) => setFirstName(e.target.value)} maxLength={100} />
-              <TextInput label={t("profile.lastName")} description={t("join.namesOnlyNew")} autoComplete="family-name"
-                value={lastName} onChange={(e) => setLastName(e.target.value)} maxLength={100} />
-              <Button type="submit" fullWidth loading={loading}>{t("join.joinButton")}</Button>
-            </Stack>
-          </form>
-          <Text size="sm" c="dimmed" ta="center" mt="md">
-            {t("join.alreadyHaveAccount")} <Text component="a" href="/login" c="blue" inherit>{t("join.loginLink")}</Text>
-          </Text>
+          {signup.step === "questions" ? (
+            <SignupQuestionsStep questions={signup.questions} answers={signup.answers}
+              missingIds={signup.missingIds} invalidIds={signup.invalidIds} error={signup.error} loading={signup.loading}
+              submitLabel={t("join.joinButton")} onAnswersChange={signup.changeAnswers}
+              onBack={signup.back} onSubmit={() => void submit(user ? joinAuthenticated : joinAnonymous)} />
+          ) : (
+            <form onSubmit={onSubmit}>
+              <Stack>
+                <TextInput label={t("join.joinCode")} placeholder={t("join.joinCodePlaceholder")} required value={joinCode}
+                  onChange={(e) => setJoinCode(e.target.value.toUpperCase())} maxLength={8} />
+                {!user && (
+                  <>
+                    <TextInput label={t("join.username")} required value={username} onChange={(e) => setUsername(e.target.value)}
+                      maxLength={50} />
+                    <PasswordInput label={t("join.password")} description={t("join.passwordDescription")}
+                      required value={password} onChange={(e) => setPassword(e.target.value)} />
+                    <TextInput label={t("profile.firstName")} description={t("join.namesOnlyNew")} autoComplete="given-name"
+                      value={firstName} onChange={(e) => setFirstName(e.target.value)} maxLength={100} />
+                    <TextInput label={t("profile.lastName")} description={t("join.namesOnlyNew")} autoComplete="family-name"
+                      value={lastName} onChange={(e) => setLastName(e.target.value)} maxLength={100} />
+                  </>
+                )}
+                <Button type="submit" fullWidth loading={signup.loading}>{t("join.joinButton")}</Button>
+                {/* Below the button that was clicked, so it is in view. */}
+                {signup.error && <Alert color="red" icon={<IconAlertCircle size={16} />}>{signup.error}</Alert>}
+              </Stack>
+            </form>
+          )}
+          {!user && (
+            <Text size="sm" c="dimmed" ta="center" mt="md">
+              {t("join.alreadyHaveAccount")} <Text component="a" href="/login" c="blue" inherit>{t("join.loginLink")}</Text>
+            </Text>
+          )}
         </Paper>
       </Container>
     </Center>

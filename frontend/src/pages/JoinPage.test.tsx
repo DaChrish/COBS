@@ -8,6 +8,12 @@ import { makeAuthUser } from "../test/authUser";
 import { renderWithProviders } from "../test/render";
 import { JoinPage } from "./JoinPage";
 
+const mockNavigate = vi.fn();
+vi.mock("react-router-dom", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("react-router-dom")>();
+  return { ...actual, useNavigate: () => mockNavigate };
+});
+
 vi.mock("../api/client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../api/client")>();
   return { ...actual, apiFetch: vi.fn() };
@@ -21,11 +27,22 @@ vi.mock("../hooks/useAuth", () => ({
 
 const mockFetch = vi.mocked(apiFetch);
 const htmlName = "<img src=x onerror=alert(1)>";
+const consentQuestion = {
+  id: "q1",
+  kind: "checkboxes" as const,
+  text_de: "Datenverarbeitung",
+  text_en: "Data processing",
+  help_de: "",
+  help_en: "",
+  required: true,
+  options: [{ de: "Ich stimme zu", en: "I consent" }],
+};
 
 beforeEach(() => {
   authUser = null;
   mockFetch.mockReset();
   setToken.mockReset();
+  mockNavigate.mockReset();
 });
 
 async function fillAnonymousForm(username: string, password: string, names?: { first: string; last: string }) {
@@ -52,18 +69,141 @@ describe("JoinPage", () => {
   });
 
   it("sends the username exactly as typed", async () => {
+    mockFetch.mockResolvedValueOnce([]);
     mockFetch.mockResolvedValueOnce({ access_token: "tok" });
     renderWithProviders(<JoinPage />);
 
     await fillAnonymousForm(" Max ", "geheim");
 
     await waitFor(() => expect(mockFetch).toHaveBeenCalledWith("/tournaments/join", expect.anything()));
-    const body = JSON.parse(mockFetch.mock.calls[0][1]!.body as string);
-    expect(body).toEqual({ join_code: "ABCD1234", username: " Max ", password: "geheim" });
+    const body = JSON.parse(mockFetch.mock.calls[1][1]!.body as string);
+    expect(body).toEqual({ join_code: "ABCD1234", username: " Max ", password: "geheim", answers: [] });
     expect(setToken).toHaveBeenCalledWith("tok");
   });
 
+  it("asks the signup questions in a second step and sends the answers", async () => {
+    mockFetch.mockImplementation(async (path: string) =>
+      path.startsWith("/tournaments/join-questions")
+        ? [{
+          id: "q1",
+          kind: "text",
+          text_de: "Womit spielst du?",
+          text_en: "What do you play?",
+          help_de: "",
+          help_en: "",
+          required: true,
+          options: [],
+        }]
+        : path === "/tournaments/join-check" ? { already_joined: false } : { access_token: "tok" }
+    );
+    renderWithProviders(<JoinPage />);
+
+    await userEvent.type(screen.getByLabelText(de.join.joinCode, { exact: false }), "abcd1234");
+    await userEvent.type(screen.getByLabelText(de.join.username, { exact: false }), "neu");
+    await userEvent.type(screen.getByLabelText(de.join.password, { exact: false }), "geheim123");
+    // Nothing is fetched while typing: the questions only come with the submit.
+    expect(mockFetch).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole("button", { name: de.join.joinButton }));
+
+    // The first submit only loads the questions; the player is not added yet.
+    const question = await screen.findByLabelText("Womit spielst du?", { exact: false });
+    expect(mockFetch.mock.calls.some(([path]) => path === "/tournaments/join")).toBe(false);
+
+    await userEvent.type(question, "Burn");
+    await userEvent.click(screen.getByRole("button", { name: de.join.joinButton }));
+
+    await waitFor(() => expect(setToken).toHaveBeenCalledWith("tok"));
+    const call = mockFetch.mock.calls.find(([path]) => path === "/tournaments/join");
+    const body = JSON.parse(call![1]!.body as string);
+    expect(body.answers).toEqual([{ question_id: "q1", text: "Burn" }]);
+  });
+
+  it("checks the password before it shows the signup questions", async () => {
+    mockFetch.mockImplementation(async (path: string) => {
+      if (path.startsWith("/tournaments/join-questions")) {
+        return [{
+          id: "q1",
+          kind: "text",
+          text_de: "Womit spielst du?",
+          text_en: "What do you play?",
+          help_de: "",
+          help_en: "",
+          required: true,
+          options: [],
+        }];
+      }
+      if (path === "/tournaments/join-check") throw new ApiError(422, "password: mindestens 8 Zeichen");
+      return { access_token: "tok" };
+    });
+    renderWithProviders(<JoinPage />);
+
+    await fillAnonymousForm("Neu", "kurz");
+
+    // The error belongs to the form page the password was typed on.
+    expect(await screen.findByText("Passwort: mindestens 8 Zeichen")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Womit spielst du?", { exact: false })).toBeNull();
+    expect(mockFetch.mock.calls.some(([path]) => path === "/tournaments/join")).toBe(false);
+  });
+
+  it("goes back to the form without losing the typed values", async () => {
+    mockFetch.mockImplementation(async (path: string) =>
+      path.startsWith("/tournaments/join-questions")
+        ? [{
+          id: "q1",
+          kind: "text",
+          text_de: "Womit spielst du?",
+          text_en: "What do you play?",
+          help_de: "",
+          help_en: "",
+          required: true,
+          options: [],
+        }]
+        : path === "/tournaments/join-check" ? { already_joined: false } : { access_token: "tok" }
+    );
+    renderWithProviders(<JoinPage />);
+
+    await fillAnonymousForm("neu", "geheim123");
+    await screen.findByLabelText("Womit spielst du?", { exact: false });
+
+    await userEvent.click(screen.getByRole("button", { name: de.common.back }));
+
+    expect(screen.getByLabelText(de.join.joinCode, { exact: false })).toHaveValue("ABCD1234");
+    expect(screen.getByLabelText(de.join.username, { exact: false })).toHaveValue("neu");
+    expect(screen.queryByLabelText("Womit spielst du?", { exact: false })).toBeNull();
+    expect(mockFetch.mock.calls.some(([path]) => path === "/tournaments/join")).toBe(false);
+  });
+
+  it("names the unanswered question below the join button and marks its field", async () => {
+    mockFetch.mockImplementation(async (path: string) => {
+      if (path.startsWith("/tournaments/join-questions")) return [consentQuestion];
+      if (path === "/tournaments/join-check") return { already_joined: false };
+      if (path === "/tournaments/join") return { access_token: "tok" };
+      return undefined;
+    });
+    renderWithProviders(<JoinPage />);
+
+    await fillAnonymousForm("neu", "geheim123");
+    const consent = await screen.findByRole("checkbox", { name: "Ich stimme zu" });
+    const joinButton = screen.getByRole("button", { name: de.join.joinButton });
+    await userEvent.click(joinButton);
+
+    // The message is right below the button that was clicked, not above the fields.
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(de.join.answersMissing.replace("{{questions}}", consentQuestion.text_de));
+    expect(joinButton.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText(de.join.answerRequired)).toBeInTheDocument();
+    expect(mockFetch.mock.calls.some(([path]) => path === "/tournaments/join")).toBe(false);
+
+    await userEvent.click(consent);
+    await userEvent.click(joinButton);
+
+    await waitFor(() => expect(setToken).toHaveBeenCalledWith("tok"));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("shows the server message with the form's field label when the input is rejected", async () => {
+    mockFetch.mockResolvedValueOnce([]);
     mockFetch.mockRejectedValueOnce(new ApiError(422, "password: mindestens 8 Zeichen"));
     renderWithProviders(<JoinPage />);
 
@@ -91,29 +231,33 @@ describe("JoinPage", () => {
   });
 
   it("sends names only when filled", async () => {
-    mockFetch.mockResolvedValue({ access_token: "tok" });
+    mockFetch.mockImplementation(async (path: string) =>
+      path.startsWith("/tournaments/join-questions") ? [] : { access_token: "tok" }
+    );
     const { unmount } = renderWithProviders(<JoinPage />);
     await fillAnonymousForm("Max", "geheim123");
-    await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(1));
-    expect(JSON.parse(mockFetch.mock.calls[0][1]!.body as string))
-      .toEqual({ join_code: "ABCD1234", username: "Max", password: "geheim123" });
+    await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(mockFetch.mock.calls[1][1]!.body as string))
+      .toEqual({ join_code: "ABCD1234", username: "Max", password: "geheim123", answers: [] });
     unmount();
 
     renderWithProviders(<JoinPage />);
     await fillAnonymousForm("Neu", "geheim123", { first: "Erika", last: "Muster" });
-    await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(2));
-    expect(JSON.parse(mockFetch.mock.calls[1][1]!.body as string)).toEqual({
-      join_code: "ABCD1234", username: "Neu", password: "geheim123", first_name: "Erika", last_name: "Muster",
+    await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(4));
+    expect(JSON.parse(mockFetch.mock.calls[3][1]!.body as string)).toEqual({
+      join_code: "ABCD1234", username: "Neu", password: "geheim123", answers: [],
+      first_name: "Erika", last_name: "Muster",
     });
   });
 
   it("leaves out names of only spaces", async () => {
+    mockFetch.mockResolvedValueOnce([]);
     mockFetch.mockResolvedValueOnce({ access_token: "tok" });
     renderWithProviders(<JoinPage />);
     await fillAnonymousForm("Max", "geheim123", { first: "   ", last: " " });
-    await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(1));
-    expect(JSON.parse(mockFetch.mock.calls[0][1]!.body as string))
-      .toEqual({ join_code: "ABCD1234", username: "Max", password: "geheim123" });
+    await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(mockFetch.mock.calls[1][1]!.body as string))
+      .toEqual({ join_code: "ABCD1234", username: "Max", password: "geheim123", answers: [] });
   });
 
   it("says the names are only needed for a new account", () => {
@@ -128,6 +272,7 @@ describe("JoinPage", () => {
   });
 
   it("explains a missing name for a new account", async () => {
+    mockFetch.mockResolvedValueOnce([]);
     mockFetch.mockRejectedValueOnce(new ApiError(422, "first_name: Field required; last_name: Field required"));
     renderWithProviders(<JoinPage />);
 
@@ -135,5 +280,134 @@ describe("JoinPage", () => {
 
     expect(await screen.findByText("Vorname: fehlt; Nachname: fehlt")).toBeInTheDocument();
     expect(setToken).not.toHaveBeenCalled();
+  });
+  it("logged-in player who already joined skips the questions", async () => {
+    authUser = makeAuthUser({ username: "Chris" });
+    mockFetch.mockImplementation(async (path: string) => {
+      if (path.startsWith("/tournaments/join-questions")) return [consentQuestion];
+      if (path === "/tournaments/join-by-code-check") return { already_joined: true };
+      if (path === "/tournaments/join-by-code") return { ok: true, tournament_id: "t7" };
+      throw new Error(`unexpected request ${path}`);
+    });
+    renderWithProviders(<JoinPage />);
+
+    await userEvent.type(screen.getByLabelText(de.join.joinCode, { exact: false }), "abcd1234");
+    await userEvent.click(screen.getByRole("button", { name: de.join.joinButton }));
+
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/tournament/t7"));
+    const check = mockFetch.mock.calls.find(([path]) => path === "/tournaments/join-by-code-check");
+    expect(check![1]!.method).toBe("POST");
+    expect(JSON.parse(check![1]!.body as string)).toEqual({ join_code: "ABCD1234" });
+    const join = mockFetch.mock.calls.find(([path]) => path === "/tournaments/join-by-code");
+    expect(JSON.parse(join![1]!.body as string)).toEqual({ join_code: "ABCD1234", answers: [] });
+    expect(screen.queryByRole("checkbox", { name: "Ich stimme zu" })).toBeNull();
+    expect(mockFetch.mock.calls.some(([path]) => path === "/tournaments/join-check")).toBe(false);
+  });
+
+  it("encodes the join code in the questions URL", async () => {
+    authUser = makeAuthUser({ username: "Chris" });
+    mockFetch.mockImplementation(async (path: string) => {
+      if (path.startsWith("/tournaments/join-questions")) return [];
+      if (path === "/tournaments/join-by-code") return { ok: true, tournament_id: "t7" };
+      throw new Error(`unexpected request ${path}`);
+    });
+    renderWithProviders(<JoinPage />);
+
+    await userEvent.type(screen.getByLabelText(de.join.joinCode, { exact: false }), "AB&C#1");
+    await userEvent.click(screen.getByRole("button", { name: de.join.joinButton }));
+
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/tournament/t7"));
+    expect(mockFetch.mock.calls[0][0]).toContain("join_code=AB%26C%231");
+  });
+
+  it("logged-in user sees a closed registration before any question", async () => {
+    authUser = makeAuthUser({ username: "Chris" });
+    mockFetch.mockImplementation(async (path: string) => {
+      if (path.startsWith("/tournaments/join-questions")) return [consentQuestion];
+      if (path === "/tournaments/join-by-code-check") throw new ApiError(400, "Anmeldung ist geschlossen");
+      throw new Error(`unexpected request ${path}`);
+    });
+    renderWithProviders(<JoinPage />);
+
+    await userEvent.type(screen.getByLabelText(de.join.joinCode, { exact: false }), "abcd1234");
+    await userEvent.click(screen.getByRole("button", { name: de.join.joinButton }));
+
+    expect(await screen.findByText(de.errors.server.registrationClosed)).toBeInTheDocument();
+    // Still the form step: the code field is there, the question never was.
+    expect(screen.getByLabelText(de.join.joinCode, { exact: false })).toHaveValue("ABCD1234");
+    expect(screen.queryByRole("checkbox", { name: "Ich stimme zu" })).toBeNull();
+    expect(mockFetch.mock.calls.some(([path]) => path === "/tournaments/join-by-code")).toBe(false);
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
+  it("new account goes on to the questions after the check", async () => {
+    mockFetch.mockImplementation(async (path: string) => {
+      if (path.startsWith("/tournaments/join-questions")) return [consentQuestion];
+      if (path === "/tournaments/join-check") return { already_joined: false };
+      throw new Error(`unexpected request ${path}`);
+    });
+    renderWithProviders(<JoinPage />);
+
+    await fillAnonymousForm("Neu", "geheim123");
+
+    expect(await screen.findByRole("checkbox", { name: "Ich stimme zu" })).toBeInTheDocument();
+    const check = mockFetch.mock.calls.find(([path]) => path === "/tournaments/join-check");
+    expect(JSON.parse(check![1]!.body as string))
+      .toEqual({ join_code: "ABCD1234", username: "Neu", password: "geheim123" });
+    expect(mockFetch.mock.calls.some(([path]) => path === "/tournaments/join")).toBe(false);
+    expect(setToken).not.toHaveBeenCalled();
+  });
+
+  it("existing account that already joined skips the questions", async () => {
+    mockFetch.mockImplementation(async (path: string) => {
+      if (path.startsWith("/tournaments/join-questions")) return [consentQuestion];
+      if (path === "/tournaments/join-check") return { already_joined: true };
+      if (path === "/tournaments/join") return { access_token: "tok" };
+      throw new Error(`unexpected request ${path}`);
+    });
+    renderWithProviders(<JoinPage />);
+
+    await fillAnonymousForm("Chris", "geheim123");
+
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/"));
+    expect(setToken).toHaveBeenCalledWith("tok");
+    const join = mockFetch.mock.calls.find(([path]) => path === "/tournaments/join");
+    expect(JSON.parse(join![1]!.body as string))
+      .toEqual({ join_code: "ABCD1234", username: "Chris", password: "geheim123", answers: [] });
+    expect(screen.queryByRole("checkbox", { name: "Ich stimme zu" })).toBeNull();
+  });
+
+  it("shows a failed direct join after the check on the form", async () => {
+    mockFetch.mockImplementation(async (path: string) => {
+      if (path.startsWith("/tournaments/join-questions")) return [consentQuestion];
+      if (path === "/tournaments/join-check") return { already_joined: true };
+      if (path === "/tournaments/join") throw new ApiError(400, "Anmeldung ist geschlossen");
+      throw new Error(`unexpected request ${path}`);
+    });
+    renderWithProviders(<JoinPage />);
+
+    await fillAnonymousForm("Chris", "geheim123");
+
+    expect(await screen.findByText(de.errors.server.registrationClosed)).toBeInTheDocument();
+    expect(screen.getByLabelText(de.join.username, { exact: false })).toHaveValue("Chris");
+    expect(screen.queryByRole("checkbox", { name: "Ich stimme zu" })).toBeNull();
+    expect(setToken).not.toHaveBeenCalled();
+  });
+
+  it("without questions no check is sent", async () => {
+    authUser = makeAuthUser({ username: "Chris" });
+    mockFetch.mockImplementation(async (path: string) => {
+      if (path.startsWith("/tournaments/join-questions")) return [];
+      if (path === "/tournaments/join-by-code") return { ok: true, tournament_id: "t7" };
+      throw new Error(`unexpected request ${path}`);
+    });
+    renderWithProviders(<JoinPage />);
+
+    await userEvent.type(screen.getByLabelText(de.join.joinCode, { exact: false }), "abcd1234");
+    await userEvent.click(screen.getByRole("button", { name: de.join.joinButton }));
+
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/tournament/t7"));
+    expect(mockFetch.mock.calls.map(([path]) => path))
+      .toEqual(["/tournaments/join-questions?join_code=ABCD1234", "/tournaments/join-by-code"]);
   });
 });

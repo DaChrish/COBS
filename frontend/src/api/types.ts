@@ -16,6 +16,43 @@ export interface Tournament {
 export interface TournamentDetail extends Tournament {
   players: TournamentPlayer[];
   cubes: TournamentCube[];
+  signup_questions: SignupQuestion[];
+}
+
+/** How a signup question is answered. */
+export type SignupQuestionKind = "text" | "email" | "checkboxes";
+
+/** One choice of a checkbox question; `en` is what a signup submits. */
+export interface SignupQuestionOption {
+  de: string;
+  en: string;
+}
+
+/** A question a player answers to sign up, in both app languages. */
+export interface SignupQuestion {
+  id: string;
+  kind: SignupQuestionKind;
+  text_de: string;
+  text_en: string;
+  help_de: string;
+  help_en: string;
+  required: boolean;
+  options: SignupQuestionOption[];
+}
+
+/** One answer sent with a signup. */
+export interface SignupAnswerInput {
+  question_id: string;
+  text: string;
+  /** Checkbox questions only: the indexes of the checked options; `text` is ignored then. */
+  options?: number[];
+}
+
+/** GET /tournaments/{id}/signup-answers: one player's answers. */
+export interface PlayerSignupAnswers {
+  tournament_player_id: string;
+  username: string;
+  answers: { question_id: string; question_de: string; question_en: string; text: string }[];
 }
 
 export interface TournamentPlayer {
@@ -69,6 +106,11 @@ export type AreaMember = Omit<UserSummary, "id"> & {
   role: AreaRoleType;
 };
 
+/** POST of a join check: the join would work; true when the user already plays, so no questions are needed. */
+export interface JoinCheck {
+  already_joined: boolean;
+}
+
 /** A guest on a join link's page, to find oneself again. */
 export interface JoinLinkGuest {
   tournament_player_id: string;
@@ -83,6 +125,7 @@ export interface JoinLinkInfo {
   is_casual: boolean;
   registration_open: boolean;
   guests: JoinLinkGuest[];
+  signup_questions: SignupQuestion[];
 }
 
 export interface TournamentCube {

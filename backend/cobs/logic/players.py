@@ -8,14 +8,23 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from cobs.auth.jwt import hash_password
+from cobs.logic.signup import answer_texts
 from cobs.logic.ws_manager import manager
 from cobs.models.cube import TournamentCube
 from cobs.models.draft import Draft
-from cobs.models.tournament import Tournament, TournamentPlayer, TournamentStatus
+from cobs.models.tournament import (
+    SignupAnswer,
+    SignupQuestion,
+    Tournament,
+    TournamentPlayer,
+    TournamentStatus,
+)
 from cobs.models.user import User
 from cobs.models.vote import CubeVote, VoteType
+from cobs.schemas.tournament import SignupAnswerInput
 
 NAME_TAKEN_IN_TOURNAMENT = "Name ist in diesem Turnier schon vergeben"
+REGISTRATION_CLOSED = "Anmeldung ist geschlossen"
 
 
 def new_guest(tournament_id: uuid.UUID, username: str) -> User:
@@ -60,13 +69,27 @@ async def name_taken_in_tournament(
     return result.first() is not None
 
 
+async def signup_questions(
+    db: AsyncSession, tournament_id: uuid.UUID
+) -> list[SignupQuestion]:
+    """The tournament's signup questions, in the order they are shown."""
+    result = await db.execute(
+        select(SignupQuestion)
+        .where(SignupQuestion.tournament_id == tournament_id)
+        .order_by(SignupQuestion.position)
+    )
+    return list(result.scalars().all())
+
+
 async def add_player_to_tournament(
-    db: AsyncSession, tournament: Tournament, user: User
+    db: AsyncSession, tournament: Tournament, user: User, answers: list[SignupAnswerInput]
 ) -> tuple[TournamentPlayer, bool]:
     """Return (player, newly created). Only flushes; the caller commits.
 
-    A new player gets a NEUTRAL vote for every cube of the tournament. On a name
-    collision the session is rolled back before the 409 is raised.
+    A new player gets a NEUTRAL vote for every cube of the tournament and must
+    answer every required signup question; optional ones may be omitted or left
+    blank (see answer_texts). On a name collision or an invalid answer the
+    session is rolled back before the 409 or 422 is raised.
     """
     existing = await find_player(db, tournament.id, user.id)
     if existing is not None:
@@ -79,6 +102,19 @@ async def add_player_to_tournament(
     tp = TournamentPlayer(tournament_id=tournament.id, user_id=user.id)
     db.add(tp)
     await db.flush()
+
+    questions = await signup_questions(db, tournament.id)
+    try:
+        texts = answer_texts(questions, answers)
+    except HTTPException:
+        await db.rollback()
+        raise
+    for question_id, text in texts.items():
+        db.add(SignupAnswer(
+            question_id=question_id,
+            tournament_player_id=tp.id,
+            text=text,
+        ))
 
     tc_result = await db.execute(
         select(TournamentCube).where(TournamentCube.tournament_id == tournament.id)
@@ -101,6 +137,24 @@ async def registration_open(db: AsyncSession, tournament: Tournament) -> bool:
         select(func.count()).where(Draft.tournament_id == tournament.id)
     )
     return not draft_count
+
+
+async def check_join(
+    db: AsyncSession, tournament: Tournament, user: User, *, require_open: bool
+) -> bool:
+    """Whether `user` could join, before the signup questions are answered.
+
+    True if `user` already is a player (who skips the questions). Otherwise
+    raises what the join would raise: 400 if `require_open` and registration is
+    closed, 409 if the name is taken in this tournament; else False.
+    Writes nothing; the caller rolls back."""
+    if await find_player(db, tournament.id, user.id) is not None:
+        return True
+    if require_open and not await registration_open(db, tournament):
+        raise HTTPException(status_code=400, detail=REGISTRATION_CLOSED)
+    if await name_taken_in_tournament(db, tournament.id, user.username):
+        raise HTTPException(status_code=409, detail=NAME_TAKEN_IN_TOURNAMENT)
+    return False
 
 
 async def broadcast_player_joined(tournament_id: uuid.UUID, tp: TournamentPlayer) -> None:

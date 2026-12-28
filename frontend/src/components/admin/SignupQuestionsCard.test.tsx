@@ -1,0 +1,250 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError, apiFetch } from "../../api/client";
+import type { TournamentDetail } from "../../api/types";
+import de from "../../i18n/de.json";
+import { renderWithProviders } from "../../test/render";
+import { notifyError } from "../../utils/notify";
+import { SignupQuestionsCard } from "./SignupQuestionsCard";
+
+vi.mock("../../api/client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../api/client")>();
+  return { ...actual, apiFetch: vi.fn() };
+});
+vi.mock("../../utils/notify", () => ({ notifyError: vi.fn(), notifySuccess: vi.fn() }));
+
+const mockFetch = vi.mocked(apiFetch);
+const onRefetch = vi.fn();
+
+const question = {
+  id: "q1",
+  kind: "text" as const,
+  text_de: "Womit spielst du?",
+  text_en: "What do you play?",
+  help_de: "",
+  help_en: "",
+  required: true,
+  options: [],
+};
+
+const tournament = {
+  id: "t1",
+  signup_questions: [question],
+} as unknown as TournamentDetail;
+
+beforeEach(() => {
+  mockFetch.mockReset();
+  mockFetch.mockResolvedValue([] as never);
+  onRefetch.mockReset();
+  onRefetch.mockResolvedValue(null);
+  vi.mocked(notifyError).mockReset();
+});
+
+describe("SignupQuestionsCard", () => {
+  it("saves the edited question list", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<SignupQuestionsCard tournament={tournament} onRefetch={onRefetch} />);
+
+    const first = screen.getByLabelText(de.adminTournament.signupQuestionTextDe);
+    await user.clear(first);
+    await user.type(first, "Welchen Cube?");
+    await user.click(screen.getByRole("button", { name: de.adminTournament.addSignupQuestion }));
+    await user.type(screen.getAllByLabelText(de.adminTournament.signupQuestionTextDe)[1], "Leihdeck?");
+    await user.click(screen.getByRole("button", { name: de.common.save }));
+
+    await waitFor(() => expect(mockFetch).toHaveBeenCalledWith("/tournaments/t1/signup-questions", {
+      method: "PUT",
+      body: JSON.stringify({
+        questions: [
+          {
+            id: "q1", kind: "text", text_de: "Welchen Cube?", text_en: "What do you play?",
+            help_de: "", help_en: "", required: true, options: [],
+          },
+          {
+            kind: "text", text_de: "Leihdeck?", text_en: "", help_de: "", help_en: "",
+            required: true, options: [],
+          },
+        ],
+      }),
+    }));
+    expect(onRefetch).toHaveBeenCalled();
+  });
+
+  it("asks before dropping a saved question and sends the flag once confirmed", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<SignupQuestionsCard tournament={tournament} onRefetch={onRefetch} />);
+
+    await user.click(screen.getByRole("button", { name: de.common.delete }));
+    await user.click(screen.getByRole("button", { name: de.common.save }));
+
+    const dialog = await screen.findByRole("dialog", { name: de.adminTournament.signupQuestionsDeleteConfirmTitle });
+    expect(within(dialog).getByText(de.adminTournament.signupQuestionsDeleteConfirmText)).toBeInTheDocument();
+    expect(mockFetch).not.toHaveBeenCalled();
+
+    await user.click(within(dialog).getByRole("button", { name: de.common.delete }));
+
+    await waitFor(() => expect(mockFetch).toHaveBeenCalledWith("/tournaments/t1/signup-questions", {
+      method: "PUT",
+      body: JSON.stringify({ questions: [], delete_answered: true }),
+    }));
+  });
+
+  it("cancelling the question keeps the draft and sends nothing", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<SignupQuestionsCard tournament={tournament} onRefetch={onRefetch} />);
+
+    await user.click(screen.getByRole("button", { name: de.common.delete }));
+    await user.click(screen.getByRole("button", { name: de.adminTournament.addSignupQuestion }));
+    await user.type(screen.getByLabelText(de.adminTournament.signupQuestionTextDe), "Neu?");
+    await user.click(screen.getByRole("button", { name: de.common.save }));
+
+    const dialog = await screen.findByRole("dialog", { name: de.adminTournament.signupQuestionsDeleteConfirmTitle });
+    await user.click(within(dialog).getByRole("button", { name: de.common.cancel }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(mockFetch).not.toHaveBeenCalled();
+    // Still without the removed question, and with the new one as typed.
+    expect(screen.getAllByLabelText(de.adminTournament.signupQuestionTextDe).map((el) => (el as HTMLInputElement).value))
+      .toEqual(["Neu?"]);
+  });
+
+  it("drops a question that was never saved without asking", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<SignupQuestionsCard tournament={tournament} onRefetch={onRefetch} />);
+
+    await user.click(screen.getByRole("button", { name: de.adminTournament.addSignupQuestion }));
+    await user.click(screen.getAllByRole("button", { name: de.common.delete })[1]);
+    await user.click(screen.getByRole("button", { name: de.common.save }));
+
+    await waitFor(() => expect(mockFetch).toHaveBeenCalledWith("/tournaments/t1/signup-questions", {
+      method: "PUT",
+      body: JSON.stringify({ questions: [question] }),
+    }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("shows the server's refusal and keeps the draft", async () => {
+    const user = userEvent.setup();
+    mockFetch.mockRejectedValue(new ApiError(409, "Frage mit Antworten würde gelöscht"));
+    renderWithProviders(<SignupQuestionsCard tournament={tournament} onRefetch={onRefetch} />);
+
+    const first = screen.getByLabelText(de.adminTournament.signupQuestionTextDe);
+    await user.clear(first);
+    await user.type(first, "Geändert?");
+    await user.click(screen.getByRole("button", { name: de.common.save }));
+
+    await waitFor(() => expect(notifyError).toHaveBeenCalledWith(de.errors.server.signupQuestionAnswered));
+    expect(screen.getByLabelText(de.adminTournament.signupQuestionTextDe)).toHaveValue("Geändert?");
+    expect(onRefetch).not.toHaveBeenCalled();
+  });
+
+  it("caps the length of options and help texts", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<SignupQuestionsCard tournament={tournament} onRefetch={onRefetch} />);
+
+    await user.click(screen.getByRole("textbox", { name: de.adminTournament.signupQuestionKind }));
+    await user.click(await screen.findByRole(
+      "option", { name: de.adminTournament.signupQuestionKindCheckboxes, hidden: true }
+    ));
+    await user.click(screen.getByRole("button", { name: de.adminTournament.addSignupQuestionOption }));
+
+    expect(screen.getByLabelText("Option 1 (DE)")).toHaveAttribute("maxlength", "200");
+    expect(screen.getByLabelText("Option 1 (EN)")).toHaveAttribute("maxlength", "200");
+    expect(screen.getByLabelText(de.adminTournament.signupQuestionHelpDe)).toHaveAttribute("maxlength", "2000");
+    expect(screen.getByLabelText(de.adminTournament.signupQuestionHelpEn)).toHaveAttribute("maxlength", "2000");
+  });
+
+  it("saves kind, required flag and checkbox options", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<SignupQuestionsCard tournament={tournament} onRefetch={onRefetch} />);
+
+    await user.click(screen.getByRole("textbox", { name: de.adminTournament.signupQuestionKind }));
+    await user.click(await screen.findByRole(
+      "option", { name: de.adminTournament.signupQuestionKindCheckboxes, hidden: true }
+    ));
+    await user.click(screen.getByRole("switch", { name: de.adminTournament.signupQuestionRequired }));
+
+    const addOption = () => screen.getByRole("button", { name: de.adminTournament.addSignupQuestionOption });
+    await user.click(addOption());
+    await user.click(addOption());
+    await user.type(screen.getByLabelText("Option 1 (DE)"), "Modern");
+    await user.type(screen.getByLabelText("Option 1 (EN)"), "Modern EDH");
+    await user.type(screen.getByLabelText("Option 2 (DE)"), "Pauper");
+    await user.type(screen.getByLabelText("Option 2 (EN)"), "Pauper EDH");
+
+    // The first option goes; the second stays in the payload.
+    await user.click(screen.getAllByRole("button", { name: de.adminTournament.deleteSignupQuestionOption })[0]);
+    expect(screen.queryByLabelText("Option 2 (DE)")).toBeNull();
+    expect(screen.getByLabelText("Option 1 (DE)")).toHaveValue("Pauper");
+
+    await user.click(screen.getByRole("button", { name: de.common.save }));
+
+    await waitFor(() => expect(mockFetch).toHaveBeenCalledWith("/tournaments/t1/signup-questions", {
+      method: "PUT",
+      body: JSON.stringify({
+        questions: [{
+          id: "q1",
+          kind: "checkboxes",
+          text_de: question.text_de,
+          text_en: question.text_en,
+          help_de: "",
+          help_en: "",
+          required: false,
+          options: [{ de: "Pauper", en: "Pauper EDH" }],
+        }],
+      }),
+    }));
+  });
+
+  it("sends the ids of existing questions", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<SignupQuestionsCard tournament={tournament} onRefetch={onRefetch} />);
+
+    await user.click(screen.getByRole("button", { name: de.common.save }));
+
+    await waitFor(() => expect(mockFetch).toHaveBeenCalled());
+    const body = JSON.parse(mockFetch.mock.calls[0][1]!.body as string);
+    expect(body.questions[0].id).toBe(question.id);
+  });
+
+  it("adopts the ids the server returns, so a second save sends them", async () => {
+    const user = userEvent.setup();
+    const empty = { ...tournament, signup_questions: [] } as TournamentDetail;
+    renderWithProviders(<SignupQuestionsCard tournament={empty} onRefetch={onRefetch} />);
+
+    await user.click(screen.getByRole("button", { name: de.adminTournament.addSignupQuestion }));
+    await user.type(screen.getByLabelText(de.adminTournament.signupQuestionTextDe), "Leihdeck?");
+    mockFetch.mockImplementation(async (_path, init) => {
+      const { questions } = JSON.parse(init!.body as string);
+      return questions.map((q: object, i: number) => ({ id: i === 0 ? "q-new" : `q-${i}`, ...q })) as never;
+    });
+    await user.click(screen.getByRole("button", { name: de.common.save }));
+    await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(mockFetch.mock.calls[0][1]!.body as string).questions[0].id).toBeUndefined();
+
+    await user.click(screen.getByRole("button", { name: de.common.save }));
+    await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(2));
+    const second = JSON.parse(mockFetch.mock.calls[1][1]!.body as string);
+    expect(second.questions).toHaveLength(1);
+    expect(second.questions[0].id).toBe("q-new");
+  });
+
+  it("does not save a question that has a problem and names it", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<SignupQuestionsCard tournament={tournament} onRefetch={onRefetch} />);
+
+    await user.click(screen.getByRole("button", { name: de.adminTournament.addSignupQuestion }));
+    await user.click(screen.getByRole("button", { name: de.common.save }));
+
+    expect(await screen.findByText(de.adminTournament.signupQuestionProblem.noText)).toBeInTheDocument();
+    expect(mockFetch).not.toHaveBeenCalled();
+    expect(onRefetch).not.toHaveBeenCalled();
+  });
+
+  it("warns that deleting a question deletes its answers", () => {
+    renderWithProviders(<SignupQuestionsCard tournament={tournament} onRefetch={onRefetch} />);
+
+    expect(screen.getByText(de.adminTournament.signupQuestionsDeleteHint)).toBeInTheDocument();
+  });
+});
