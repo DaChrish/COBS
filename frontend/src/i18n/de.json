@@ -78,7 +78,7 @@
     "confirmInvalid": "Dieser Link ist ungültig, abgelaufen oder schon eingelöst. Hast du schon bestätigt, dann logg dich einfach ein.",
     "confirmReplaced": "Dieser Link wurde ersetzt. Nimm die neueste Mail.",
     "confirmClosed": "Die Anmeldung ist geschlossen.",
-    "confirmNameTaken": "Dein Name ist inzwischen vergeben. Bitte melde dich mit einem anderen Namen neu an."
+    "confirmNameTaken": "Diesen Namen gibt es inzwischen schon. Ist es dein Account, melde dich mit seinem Passwort neu an, sonst mit einem anderen Namen."
   },
   "joinLink": {
     "invalid": "Dieser Link ist ungültig. Frag den Turnierleiter nach dem aktuellen Link.",

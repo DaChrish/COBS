@@ -21,7 +21,7 @@ from cobs.auth.dependencies import (
 from cobs.auth.jwt import create_access_token, hash_password, verify_password
 from cobs.database import get_db
 from cobs.logic.areas import resolve_area_for_create
-from cobs.logic.pending import confirmed_with, start_pending
+from cobs.logic.pending import needs_confirmation, start_pending
 from cobs.logic.players import (
     add_player_to_tournament,
     broadcast_player_joined,
@@ -482,9 +482,13 @@ async def join_tournament(
     if tournament.status == TournamentStatus.FINISHED:
         raise HTTPException(status_code=400, detail="Tournament is finished")
 
-    if tournament.require_email and not confirmed_with(
-        await find_user_by_login_name(db, body.username), body.email
-    ):
+    # The password first: what follows must not tell a stranger anything
+    # about the account.
+    account = await find_user_by_login_name(db, body.username)
+    if account is not None and not verify_password(body.password, account.password_hash):
+        raise HTTPException(status_code=401, detail="Invalid password")
+
+    if await needs_confirmation(db, tournament, account, body.email):
         row = await start_pending(
             db,
             tournament,
@@ -534,7 +538,7 @@ async def join_tournament_authenticated(
     if tournament.status == TournamentStatus.FINISHED:
         raise HTTPException(status_code=400, detail="Turnier ist beendet")
 
-    if tournament.require_email and not confirmed_with(user, body.email):
+    if await needs_confirmation(db, tournament, user, body.email):
         row = await start_pending(
             db,
             tournament,
@@ -880,6 +884,16 @@ async def update_mail_settings(
             raise HTTPException(status_code=422, detail="host: Ungültiger Host")
         if password is None and tournament.mail_password_enc is None:
             raise HTTPException(status_code=422, detail="password: Passwort erforderlich")
+        moved = (host, port, address) != (
+            tournament.mail_host, tournament.mail_port, tournament.mail_username
+        )
+        if password is None and moved:
+            # The stored password belongs to the stored account: it is never
+            # sent to another server or used for another address.
+            raise HTTPException(
+                status_code=422,
+                detail="password: Bitte das Passwort neu eingeben, wenn sich Adresse, Host oder Port ändern",
+            )
         tournament.mail_host = host
         tournament.mail_port = port
         tournament.mail_username = address

@@ -1,3 +1,4 @@
+from html import escape
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -50,17 +51,17 @@ def confirmation_parts(
     )
     html = (
         f'<div style="{_DIV_STYLE}">\n'
-        f"<p>Hallo {username},<br>\n"
-        f"du bist noch nicht ganz für das {tournament_name} angemeldet;<br>\n"
+        f"<p>Hallo {escape(username)},<br>\n"
+        f"du bist noch nicht ganz für das {escape(tournament_name)} angemeldet;<br>\n"
         "bitte bestätige deine Anmeldung hier:</p>\n"
-        f'<p><a href="{url}" style="{_BUTTON_STYLE}">Anmeldung bestätigen</a></p>\n'
+        f'<p><a href="{escape(url)}" style="{_BUTTON_STYLE}">Anmeldung bestätigen</a></p>\n'
         f"<p>(Link läuft am {deadline} ab)</p>\n"
         "<p>Sobald du vollständig angemeldet bist bekommst du eine Bestätigungsmail.</p>\n"
         "<p>- - - English - - -</p>\n"
-        f"<p>Hi {username},<br>\n"
-        f"you are not quite registered for the {tournament_name}, yet;<br>\n"
+        f"<p>Hi {escape(username)},<br>\n"
+        f"you are not quite registered for the {escape(tournament_name)}, yet;<br>\n"
         "please confirm your registration here:</p>\n"
-        f'<p><a href="{url}" style="{_BUTTON_STYLE}">Confirm signup</a></p>\n'
+        f'<p><a href="{escape(url)}" style="{_BUTTON_STYLE}">Confirm signup</a></p>\n'
         f"<p>(link expires on {deadline})</p>\n"
         "<p>Once you are fully signed up you will get a confirmation mail.</p>\n"
         "</div>"
@@ -95,10 +96,10 @@ def completion_parts(
     )
     html = (
         f'<div style="{_DIV_STYLE}">\n'
-        f"<p>Hallo {username},<br>\n"
-        f"deine Anmeldung zum {tournament_name} ist vollständig, "
+        f"<p>Hallo {escape(username)},<br>\n"
+        f"deine Anmeldung zum {escape(tournament_name)} ist vollständig, "
         "schön, dass du dabei bist!!</p>\n"
-        f'<p><a href="{url}" style="{_BUTTON_STYLE}">Turnierseite</a></p>\n'
+        f'<p><a href="{escape(url)}" style="{_BUTTON_STYLE}">Turnierseite</a></p>\n'
         "<p>Dort kannst du zu gegebener Zeit (wir schreiben dir eine Mail) "
         "voten welche Cubes du spielen möchtest, und dort wirst du auch beim Event</p>\n"
         "<ul>\n"
@@ -107,9 +108,9 @@ def completion_parts(
         "<li>Ergebnisse eintragen.</li>\n"
         "</ul>\n"
         "<p>- - - English - - -</p>\n"
-        f"<p>Hi {username},<br>\n"
-        f"your signup for {tournament_name} is complete, so cool to have you!!</p>\n"
-        f'<p><a href="{url}" style="{_BUTTON_STYLE}">tournament page</a></p>\n'
+        f"<p>Hi {escape(username)},<br>\n"
+        f"your signup for {escape(tournament_name)} is complete, so cool to have you!!</p>\n"
+        f'<p><a href="{escape(url)}" style="{_BUTTON_STYLE}">tournament page</a></p>\n'
         "<p>There you'll in due time (we'll let you know via mail) be able to vote "
         "which cubes you want to play, and there you will also during the event</p>\n"
         "<ul>\n"

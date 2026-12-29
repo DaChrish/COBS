@@ -78,7 +78,7 @@
     "confirmInvalid": "This link is invalid, has expired or was already used. If you already confirmed, just log in.",
     "confirmReplaced": "This link was replaced. Use the most recent mail.",
     "confirmClosed": "Registration is closed.",
-    "confirmNameTaken": "Your name has been taken in the meantime. Please sign up again with another name."
+    "confirmNameTaken": "This name exists by now. If it is your account, sign up again with its password, otherwise with another name."
   },
   "joinLink": {
     "invalid": "This link is invalid. Ask the organizer for the current link.",
