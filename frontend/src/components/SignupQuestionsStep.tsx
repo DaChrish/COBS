@@ -9,6 +9,7 @@ export function SignupQuestionsStep({
   questions,
   answers,
   missingIds,
+  invalidIds,
   error,
   loading,
   submitLabel,
@@ -23,6 +24,8 @@ export function SignupQuestionsStep({
   answers: SignupAnswers;
   /** The questions the last submit found unanswered, marked under their field. */
   missingIds: string[];
+  /** The e-mail questions the last submit found malformed, marked under their field. */
+  invalidIds: string[];
   error: string;
   loading: boolean;
   submitLabel: string;
@@ -48,7 +51,10 @@ export function SignupQuestionsStep({
           <Text size="sm" c="dimmed">{t("join.questionsHint")}</Text>
         </Stack>
         <SignupQuestionFields questions={questions} answers={answers} onChange={onAnswersChange}
-          errors={Object.fromEntries(missingIds.map((id) => [id, t("join.answerRequired")]))} />
+          errors={Object.fromEntries([
+            ...missingIds.map((id) => [id, t("join.answerRequired")]),
+            ...invalidIds.map((id) => [id, t("join.emailInvalid")]),
+          ])} />
         <Group grow>
           <Button type="button" variant="default" disabled={loading} onClick={onBack}>
             {t("common.back")}

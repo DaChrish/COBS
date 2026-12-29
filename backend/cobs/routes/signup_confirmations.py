@@ -1,4 +1,5 @@
 import logging
+import uuid
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -17,7 +18,6 @@ from cobs.logic.signup_links import is_expired
 from cobs.models.tournament import Tournament
 from cobs.models.user import User
 from cobs.schemas.signup import ConfirmResponse
-from cobs.schemas.tournament import SignupAnswerInput
 
 router = APIRouter(tags=["signup-confirmations"])
 
@@ -55,11 +55,12 @@ async def confirm_signup(token: str, db: AsyncSession = Depends(get_db)):
         user.email = pending.email
         user.email_confirmed_at = now
 
-    answers = [
-        SignupAnswerInput(question_id=answer["question_id"], text=answer["text"])
-        for answer in pending.answers
-    ]
-    player, created = await add_player_to_tournament(db, tournament, user, answers)
+    checked_texts = {
+        uuid.UUID(answer["question_id"]): answer["text"] for answer in pending.answers
+    }
+    player, created = await add_player_to_tournament(
+        db, tournament, user, [], checked_texts=checked_texts
+    )
     username = pending.username
     email = pending.email
     tournament_id = tournament.id

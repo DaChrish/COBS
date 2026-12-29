@@ -10,8 +10,8 @@ from cobs.logic.players import (
     NAME_TAKEN_IN_TOURNAMENT,
     name_taken_in_tournament,
     signup_questions,
-    validate_answers,
 )
+from cobs.logic.signup import answer_texts
 from cobs.logic.signup_links import (
     normalize_email,
     pending_id_from_token,
@@ -110,10 +110,10 @@ async def start_pending(
         )
 
     questions = await signup_questions(db, tournament.id)
-    validated = validate_answers(questions, answers)
+    # Checked now, stored as text: confirming replays them without a second check.
     serialized = [
-        {"question_id": str(answer.question_id), "text": answer.text}
-        for answer in validated
+        {"question_id": str(question_id), "text": text}
+        for question_id, text in answer_texts(questions, answers).items()
     ]
 
     if existing is not None:

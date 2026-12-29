@@ -54,6 +54,7 @@
     "questionsHint": "Bitte beantworte die Fragen des Turniers; erst danach trittst du bei.",
     "answersMissing": "Bitte beantworte noch: {{questions}}",
     "answerRequired": "Bitte beantworten",
+    "emailInvalid": "Bitte eine gültige E-Mail-Adresse angeben",
     "joinFailed": "Beitreten fehlgeschlagen",
     "username": "Username",
     "password": "Password",
@@ -149,12 +150,18 @@
     "confirm": "Bestätigen",
     "back": "Zurück",
     "areYouSure": "Bist du sicher?",
-    "increase": "{{label}} erhöhen",
-    "decrease": "{{label}} verringern",
+    "iWin": "Ich gewinne",
+    "draw": "Unentschieden",
     "failed": "Ergebnis konnte nicht gemeldet werden",
     "refreshFailed": "Ergebnis gemeldet, aber die Ansicht konnte nicht aktualisiert werden: {{error}}",
     "timeout": "Keine Antwort vom Server. Es ist nicht sicher, ob dein Ergebnis angekommen ist. Prüf den Stand des Matches, bevor du erneut meldest.",
     "notSent": "Nichts gesendet: Du bist in diesem Match nicht mehr eingetragen. Lade die Seite neu."
+  },
+  "scorePicker": {
+    "other": "Anderes Ergebnis",
+    "wins": "{{player}} gewinnt",
+    "increase": "{{label}} erhöhen",
+    "decrease": "{{label}} verringern"
   },
   "hub": {
     "waitingForAdmin": "Warte auf Admin",
@@ -349,6 +356,15 @@
     "deleteSignupQuestionOption": "Option löschen",
     "addSignupQuestion": "Frage hinzufügen",
     "saveSignupQuestionsFailed": "Anmeldefragen konnten nicht gespeichert werden",
+    "signupQuestionsDeleteHint": "Wer eine Frage löscht, löscht auch die Antworten darauf. Text, Typ und Optionen lassen sich ändern, ohne dass Antworten verloren gehen.",
+    "signupQuestionsDeleteConfirmTitle": "Fragen löschen?",
+    "signupQuestionsDeleteConfirmText": "Mit den entfernten Fragen werden auch alle Antworten darauf gelöscht. Das lässt sich nicht rückgängig machen.",
+    "signupQuestionProblem": {
+      "noText": "Die Frage braucht einen Text in mindestens einer Sprache.",
+      "noOptions": "Eine Auswahlfrage braucht mindestens eine Option.",
+      "emptyOption": "Jede Option braucht einen Text in mindestens einer Sprache.",
+      "duplicateOption": "Zwei Optionen sind gleich."
+    },
     "signupAnswers": "Anmeldeantworten",
     "showAnswers": "Antworten",
     "exportCsv": "CSV exportieren",
@@ -701,7 +717,10 @@
       "lastSysadmin": "Es muss mindestens einen Sysadmin geben.",
       "guestNoRole": "Gäste können keine Rolle bekommen.",
       "guestNoCube": "Gäste können keine Cubes besitzen.",
-      "signupAnswersMissing": "Bitte alle Anmeldefragen beantworten."
+      "signupAnswersMissing": "Bitte alle Anmeldefragen beantworten.",
+      "signupEmailInvalid": "Bitte eine gültige E-Mail-Adresse angeben.",
+      "signupOptionInvalid": "Ungültige Auswahl.",
+      "signupQuestionAnswered": "Eine Frage mit Antworten würde gelöscht. Bitte die Seite neu laden und es erneut versuchen."
     },
     "validation": {
       "minLength_one": "mindestens {{count}} Zeichen",
