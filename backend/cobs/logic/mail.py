@@ -2,6 +2,7 @@ import logging
 from dataclasses import dataclass
 from datetime import datetime
 from email.message import EmailMessage
+from email.utils import formatdate, make_msgid
 
 import aiosmtplib
 
@@ -44,6 +45,9 @@ async def _send(account: MailAccount, message: Message) -> None:
     email["From"] = account.username or ""
     email["To"] = message.to
     email["Subject"] = message.subject
+    # Not every server adds these, and a mail without them looks like spam.
+    email["Date"] = formatdate(usegmt=True)
+    email["Message-ID"] = make_msgid(domain=(account.username or "").rpartition("@")[2] or None)
     email.set_content(message.text)
     email.add_alternative(message.html, subtype="html")
     implicit_tls = account.port == 465

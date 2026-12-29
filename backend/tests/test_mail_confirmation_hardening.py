@@ -264,6 +264,8 @@ async def test_send_names_one_recipient_and_a_timeout(monkeypatch):
     assert sent[0]["recipients"] == ["anna@example.com"]
     assert sent[0]["timeout"] == mail_module.SEND_TIMEOUT_SECONDS
     assert sent[0]["message"]["From"] == "club@example.com"
+    assert sent[0]["message"]["Date"]
+    assert sent[0]["message"]["Message-ID"].endswith("@example.com>")
 
 
 @pytest.mark.parametrize("port,password,use_tls,start_tls", [

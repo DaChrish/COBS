@@ -63,7 +63,7 @@
     "alreadyHaveAccount": "Schon einen Account?",
     "loginLink": "Login",
     "emailLabel": "Mailadresse",
-    "emailHint": "Darüber erreichst du die Turnierleitung. Änderungen hier brauchen eine neue Bestätigung.",
+    "emailHint": "Darüber erreicht dich die Turnierleitung. Änderungen hier brauchen eine neue Bestätigung.",
     "confirmMailFailed": "Die Bestätigungsmail konnte nicht verschickt werden. Deine Anmeldung wurde nicht gespeichert.",
     "pendingTitle": "Mail bestätigen",
     "pendingSent": "Mail an {{email}} geschickt, bitte klicke den Bestätigungslink in dieser Mail innerhalb von {{hours}}h (bis {{when}}) um deine Anmeldung abzuschließen.",
