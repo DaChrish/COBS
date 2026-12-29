@@ -68,15 +68,17 @@
     "pendingTitle": "Confirm mail",
     "pendingSent": "Mail sent to {{email}}, please click the confirmation link in that mail within {{hours}}h (until {{when}}) to complete your signup.",
     "pendingSpam": "No mail arrived after 10min? Check spam.",
-    "pendingWrongMail": "Is {{email}} correct? If not, submit the form again with the same name and password, this will overwrite everything incl. mail address.",
+    "pendingWrongMail": "Is {{email}} correct? If not, change your details and submit them again; this overwrites everything incl. the mail address.",
     "pendingResendHint": "You just want the same mail again? Alright, same mail, here we go!",
     "pendingResend": "Send confirmation mail again",
+    "pendingEdit": "Change details",
     "confirmTitle": "Confirm signup",
     "confirmButton": "Confirm now",
     "confirmDone": "You are registered!",
-    "confirmInvalid": "This link is invalid or has expired.",
+    "confirmInvalid": "This link is invalid, has expired or was already used. If you already confirmed, just log in.",
     "confirmReplaced": "This link was replaced. Use the most recent mail.",
-    "confirmClosed": "Registration is closed."
+    "confirmClosed": "Registration is closed.",
+    "confirmNameTaken": "Your name has been taken in the meantime. Please sign up again with another name."
   },
   "joinLink": {
     "invalid": "This link is invalid. Ask the organizer for the current link.",

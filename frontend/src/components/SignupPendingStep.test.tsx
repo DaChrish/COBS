@@ -11,6 +11,7 @@ function renderStep() {
       email="anna@example.com"
       expiresAt="2026-12-29T17:04:00Z"
       onResend={() => {}}
+      onEdit={() => {}}
       loading={false}
       error=""
     />

@@ -113,12 +113,13 @@ export function JoinPage() {
             <SignupPendingStep email={signup.pending.email} expiresAt={signup.pending.expires_at}
               onResend={() => void signup.run(
                 () => (user ? joinAuthenticated : joinAnonymous)(toSignupAnswers(signup.answers)))}
+              onEdit={signup.editPending}
               loading={signup.loading} error={signup.error} />
           ) : signup.step === "questions" ? (
             <SignupQuestionsStep questions={signup.questions} answers={signup.answers}
               missingIds={signup.missingIds} invalidIds={signup.invalidIds} error={signup.error} loading={signup.loading}
               submitLabel={t("join.joinButton")} emailRequired={signup.emailRequired}
-              email={signup.email} onEmailChange={signup.setEmail}
+              email={signup.email} emailInvalid={signup.emailInvalid} onEmailChange={signup.setEmail}
               onAnswersChange={signup.changeAnswers}
               onBack={signup.back} onSubmit={() => void submit(user ? joinAuthenticated : joinAnonymous)} />
           ) : (

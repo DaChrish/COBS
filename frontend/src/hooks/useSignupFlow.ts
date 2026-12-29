@@ -4,7 +4,7 @@ import { ApiError } from "../api/client";
 import type { PendingSignupResponse, SignupQuestion } from "../api/types";
 import type { SignupAnswers } from "../components/SignupQuestionFields";
 import { describeFailure } from "../utils/errors";
-import { invalidEmails, localizedQuestion, missingRequired } from "../utils/signupQuestions";
+import { invalidEmails, isMailAddress, localizedQuestion, missingRequired } from "../utils/signupQuestions";
 
 /** Two-step joining, shared by the join code page and the join link page:
  * the identity form first, the tournament's signup questions second. */
@@ -22,6 +22,8 @@ export function useSignupFlow(failureText: string, initialEmail = "") {
   const [email, setEmail] = useState(initialEmail);
   const [emailRequired, setEmailRequired] = useState(false);
   const [pending, setPending] = useState<PendingSignupResponse | null>(null);
+  // The mail address the last submit found missing or malformed.
+  const [emailInvalid, setEmailInvalid] = useState(false);
 
   // The session can arrive after the page mounted; keep the known address in sync.
   useEffect(() => {
@@ -40,6 +42,7 @@ export function useSignupFlow(failureText: string, initialEmail = "") {
     setAnswers((typed) => Object.fromEntries(Object.entries(typed).filter(([id]) => ids.has(id))));
     setMissingIds([]);
     setInvalidIds([]);
+    setEmailInvalid(false);
     setError("");
     setStep("questions");
     return true;
@@ -47,6 +50,19 @@ export function useSignupFlow(failureText: string, initialEmail = "") {
 
   const showPending = (next: PendingSignupResponse) => {
     setPending(next);
+  };
+
+  /** From the pending screen back to the questions step, with everything typed
+   * still there: the way to correct a mistyped mail address. */
+  const editPending = () => {
+    setPending(null);
+    setError("");
+  };
+
+  const changeEmail = (next: string) => {
+    setEmail(next);
+    setEmailInvalid(false);
+    setError("");
   };
 
   /** Back to the form; the typed answers stay for the next begin. */
@@ -71,8 +87,14 @@ export function useSignupFlow(failureText: string, initialEmail = "") {
     const missing = missingRequired(questions, answers);
     // A blank required e-mail counts as missing, not as malformed.
     const invalid = invalidEmails(questions, answers).filter((question) => !missing.includes(question));
+    const badEmail = emailRequired && !isMailAddress(email);
     setMissingIds(missing.map((question) => question.id));
     setInvalidIds(invalid.map((question) => question.id));
+    setEmailInvalid(badEmail);
+    if (badEmail) {
+      setError(t("join.emailInvalid"));
+      return false;
+    }
     if (missing.length > 0) {
       const names = missing.map((question) => localizedQuestion(question, i18n.language).text);
       setError(t("join.answersMissing", { questions: names.join(", ") }));
@@ -104,7 +126,7 @@ export function useSignupFlow(failureText: string, initialEmail = "") {
 
   return {
     questions, step, answers, missingIds, invalidIds, error, loading,
-    email, setEmail, emailRequired, pending, showPending,
+    email, setEmail: changeEmail, emailRequired, emailInvalid, pending, showPending, editPending,
     begin, back, changeAnswers, complete, run,
   };
 }

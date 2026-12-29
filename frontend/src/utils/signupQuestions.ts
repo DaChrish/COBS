@@ -30,6 +30,12 @@ export function missingRequired(
 /** The same pattern the server checks e-mail answers against. */
 const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
+/** True for exactly one plausible mail address, as the server accepts it. */
+export function isMailAddress(value: string): boolean {
+  const trimmed = value.trim();
+  return trimmed.length <= 254 && !trimmed.includes(",") && EMAIL_PATTERN.test(trimmed);
+}
+
 /** The e-mail questions whose answer is filled in but not an address, in the order they are shown. */
 export function invalidEmails(
   questions: SignupQuestion[],

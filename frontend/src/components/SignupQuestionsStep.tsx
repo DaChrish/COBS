@@ -15,6 +15,7 @@ export function SignupQuestionsStep({
   submitLabel,
   emailRequired,
   email,
+  emailInvalid = false,
   onEmailChange,
   onAnswersChange,
   onBack,
@@ -31,6 +32,8 @@ export function SignupQuestionsStep({
   submitLabel: string;
   emailRequired: boolean;
   email: string;
+  /** The last submit found the mail address missing or malformed. */
+  emailInvalid?: boolean;
   onEmailChange: (email: string) => void;
   onAnswersChange: (answers: SignupAnswers) => void;
   onBack: () => void;
@@ -43,7 +46,8 @@ export function SignupQuestionsStep({
       <Stack>
         {emailRequired && (
           <TextInput label={t("join.emailLabel")} description={t("join.emailHint")} required
-            type="email" autoComplete="email" value={email}
+            type="email" autoComplete="email" maxLength={254} value={email}
+            error={emailInvalid ? t("join.emailInvalid") : undefined}
             onChange={(e) => onEmailChange(e.target.value)} />
         )}
         <Stack gap={4}>
